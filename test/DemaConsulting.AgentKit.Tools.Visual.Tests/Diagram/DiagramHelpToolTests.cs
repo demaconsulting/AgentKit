@@ -1,4 +1,5 @@
 using DemaConsulting.AgentKit.Tools.Visual.Diagram;
+using DemaConsulting.HelpCards.Catalog;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Diagram;
@@ -49,54 +50,73 @@ public class DiagramHelpToolTests
     }
 
     /// <summary>
-    ///     Proves the index lists the top-level topics of the offered languages with their
-    ///     summaries, and none of the cards written for the application.
+    ///     Proves the index lists every top-level topic the pack serves with its summary, and
+    ///     neither the topics below them nor the cards hidden from the model.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
     public async Task DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics()
     {
-        // Arrange: the tool for every language
-        var tool = CreateTool(DiagramPackOptions.Default.Formats);
+        // Arrange: the tool for every language, and the catalog it serves
+        var formats = DiagramPackOptions.Default.Formats;
+        var catalog = DiagramHelpTool.CatalogFor(formats);
+        var tool = DiagramHelpTool.Create(catalog, formats);
 
         // Act: ask with no topic
         var index = Assert.IsType<string>(await tool.InvokeAsync([], TestContext.Current.CancellationToken));
 
-        // Assert: one line per top-level topic, no host-oriented card, and a pointer to topics
+        // Assert: one line per served top-level topic with its summary, nothing below the top level,
+        // no host-oriented card or unoffered format, and a pointer to topics
         var lines = index.Split('\n');
-        Assert.Contains(lines, line => line.StartsWith("mermaid ", StringComparison.Ordinal) && line.Contains("Mermaid diagrams", StringComparison.Ordinal));
+        Assert.NotEmpty(catalog.Roots);
+        foreach (var root in catalog.Roots)
+        {
+            Assert.Contains(lines, line => line.StartsWith(root.Id + " ", StringComparison.Ordinal) && line.EndsWith(root.Summary, StringComparison.Ordinal));
+        }
+
+        Assert.Contains(lines, line => line.StartsWith("mermaid ", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("scad ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("mermaid/flowchart", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("files ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("limits ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("pdf ", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.StartsWith("mathml ", StringComparison.Ordinal));
         Assert.Contains("with a topic id", index, StringComparison.Ordinal);
         Assert.True(index.Length < 4_000, $"The index was {index.Length} characters.");
     }
 
     /// <summary>
-    ///     Proves a topic returns its card, with the full text of each example source, and an
-    ///     alias finds the same card.
+    ///     Proves a topic returns its card, headed by its title, with the full text of each example
+    ///     source in a fenced block, and an alias finds the same card.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
     public async Task DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources()
     {
-        // Arrange: the tool for every language
-        var tool = CreateTool(DiagramPackOptions.Default.Formats);
+        // Arrange: the tool for every language, and the card it should serve
+        var formats = DiagramPackOptions.Default.Formats;
+        var catalog = DiagramHelpTool.CatalogFor(formats);
+        var tool = DiagramHelpTool.Create(catalog, formats);
+        var expected = Assert.IsType<HelpCard>(catalog.Find("mermaid/flowchart"));
 
-        // Act: ask for a card by its id, and by an alias
+        // Act: ask for the card by its id, and by an alias in another case with white space around it
         var card = Assert.IsType<string>(await InvokeAsync(tool, "mermaid/flowchart"));
         var alias = Assert.IsType<string>(await InvokeAsync(tool, " Mermaid/Graph "));
 
-        // Assert: the card's text, its example in a fenced block, and the same card by alias
-        Assert.StartsWith("# Flowcharts", card, StringComparison.Ordinal);
-        Assert.Contains("## Example sources", card, StringComparison.Ordinal);
-        Assert.Contains("```mermaid\n", card, StringComparison.Ordinal);
+        // Assert: the card's title and summary, every example's source in a fenced block of its
+        // language, and the same card by alias
+        Assert.StartsWith("# " + expected.Title + "\n", card, StringComparison.Ordinal);
+        Assert.Contains(expected.Summary, card, StringComparison.Ordinal);
+        Assert.NotEmpty(expected.Examples);
+        foreach (var example in expected.Examples)
+        {
+            Assert.Contains("```" + example.Language + "\n", card, StringComparison.Ordinal);
+            Assert.Contains(example.Content.TrimEnd(), card, StringComparison.Ordinal);
+        }
+
         Assert.Contains("flowchart LR", card, StringComparison.Ordinal);
         Assert.Equal(card, alias);
     }
-
     /// <summary>
     ///     Proves a card lists the topics below it, and the cards written for the application are
     ///     hidden from that list and cannot be found.
@@ -160,6 +180,7 @@ public class DiagramHelpToolTests
         Assert.Contains("Diagram help topics for mermaid:", index, StringComparison.Ordinal);
         Assert.DoesNotContain("plantuml", index, StringComparison.Ordinal);
         Assert.DoesNotContain("\nscad ", index, StringComparison.Ordinal);
+        Assert.DoesNotContain("mathml", index, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", plantuml, StringComparison.Ordinal);
     }
 

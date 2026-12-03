@@ -4,7 +4,7 @@ using System.Text;
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.Visual.Image;
 using DemaConsulting.AgentKit.Tools.Visual.Rendering;
-using DemaConsulting.CanvasNet.Viewer.Help;
+using DemaConsulting.HelpCards.Catalog;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Diagram;

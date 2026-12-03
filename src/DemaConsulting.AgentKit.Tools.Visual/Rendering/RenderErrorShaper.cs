@@ -80,6 +80,12 @@ internal static partial class RenderErrorShaper
     private const int MaxExcerptLength = 160;
 
     /// <summary>
+    ///     The longest summary, in characters, the viewer is taken to have written before a located
+    ///     message; see <see cref="StripLeadIn"/>.
+    /// </summary>
+    private const int MaxLeadInLength = 80;
+
+    /// <summary>
     ///     The text a host folder outside the working directory is replaced with.
     /// </summary>
     private const string OutsidePlaceholder = "<outside>";
@@ -257,6 +263,11 @@ internal static partial class RenderErrorShaper
         // neither of which tells a model anything.
         var text = Framing().Replace(message.Trim(), string.Empty);
 
+        // The viewer leads a format library's located message with a short summary of its own,
+        // such as "Mermaid syntax error: ", which the code already says; it is dropped so that the
+        // location prefix it hides can be read.
+        text = StripLeadIn(text);
+
         // The uniform location prefix every format writes.
         var location = LocationPrefix().Match(text);
         if (location.Success)
@@ -287,6 +298,36 @@ internal static partial class RenderErrorShaper
         }
 
         return text.Trim();
+    }
+
+    /// <summary>
+    ///     Removes the short summary the viewer writes before a format library's located message.
+    /// </summary>
+    /// <remarks>
+    ///     The viewer wraps a format library's failure as <c>"{summary}: {message}"</c>, for example
+    ///     <c>"Mermaid syntax error: diagram.mmd:2:5: mermaid-syntax-error: ..."</c>. The summary is
+    ///     removed only when what follows it is a location prefix, so a message without a location
+    ///     keeps its whole text, and a colon inside a message is never mistaken for one.
+    /// </remarks>
+    /// <param name="text">The message without its framing.</param>
+    /// <returns>The message from its location prefix on, or the message unchanged.</returns>
+    private static string StripLeadIn(string text)
+    {
+        // A text that already starts with its location has no summary in front of it.
+        if (LocationPrefix().IsMatch(text))
+        {
+            return text;
+        }
+
+        // The summary is one short phrase ending at the first ": "; anything longer is a message.
+        var end = text.IndexOf(": ", StringComparison.Ordinal);
+        if (end <= 0 || end > MaxLeadInLength || text.AsSpan(0, end).IndexOfAny('\r', '\n') >= 0)
+        {
+            return text;
+        }
+
+        var rest = text[(end + 2)..];
+        return LocationPrefix().IsMatch(rest) ? rest : text;
     }
 
     /// <summary>
