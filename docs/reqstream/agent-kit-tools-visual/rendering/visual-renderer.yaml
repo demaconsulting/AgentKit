@@ -18,6 +18,8 @@ sections:
                   The rendering library's default background is transparent, and a vision model
                   shown dark text on a transparent picture reads it as dark on black and misses it
                   (https://github.com/demaconsulting/CanvasNet/issues/168).
+                children:
+                  - AgentKit-OTS-CanvasNet-ViewerRender
                 tests:
                   - VisualRenderer_RenderAsync_Svg_IsDrawnOnOpaqueWhite
 
@@ -31,6 +33,8 @@ sections:
                   The pixel budget is the host's existing bound on what decoding an image may
                   cost. A render is the same cost under another name, so it observes the same
                   budget rather than a second setting for one limit.
+                children:
+                  - AgentKit-OTS-CanvasNet-PixelBudget
                 tests:
                   - VisualRenderer_RenderAsync_PictureOverThePixelBudget_FailsAsBudgetExceeded
 
@@ -90,6 +94,8 @@ sections:
                   A model-authored drawing can ask for minutes of work, and an agent's turn must
                   not wait that long without being told why. Counting the wait to start against the
                   timeout bounds what the caller experiences, not only what the library does.
+                children:
+                  - AgentKit-OTS-CanvasNet-Cancellation
                 tests:
                   - VisualRenderer_RenderAsync_RenderBeyondTheTimeout_FailsAsRenderTimeout
 
@@ -126,6 +132,8 @@ sections:
                   The notes of a lenient render say what was left out and where, which tells a
                   model more than the single error a strict render would stop at, and the picture
                   shows the rest of what it drew.
+                children:
+                  - AgentKit-OTS-CanvasNet-Diagnostics
                 tests:
                   - VisualRenderer_RenderAsync_UnsupportedFeature_IsReportedAsANote
 

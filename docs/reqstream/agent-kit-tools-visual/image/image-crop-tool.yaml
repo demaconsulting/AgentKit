@@ -57,6 +57,8 @@ sections:
                   aimed without reading the whole image again. With no destination named the
                   region is returned inline, adding no write decision to the request that did not
                   ask for one.
+                children:
+                  - AgentKit-OTS-CanvasNet-Decode
                 tests:
                   - ImageCropTool_Crop_PermittedPng_ReturnsCroppedImageContent
                   - ImageCropTool_Crop_PermittedJpeg_ReturnsPngContent
@@ -77,6 +79,9 @@ sections:
                   promise as preserved pixels rather than as a choice of format is what makes it
                   demonstrable: a round trip compares every channel of every pixel, including the
                   alpha channel an encoder might quietly discard.
+                children:
+                  - AgentKit-OTS-CanvasNet-Crop
+                  - AgentKit-OTS-CanvasNet-Encode
                 tests:
                   - ImageCropTool_Crop_ReturnedRegion_CarriesTheSourcePixelsExactly
 
@@ -133,6 +138,8 @@ sections:
                   pixel bound is read from the policy the host configured rather than from the
                   published default, so a host on a constrained container lowers the ceiling and
                   the tool refuses against the number that host chose.
+                children:
+                  - AgentKit-OTS-CanvasNet-HeaderProbe
                 tests:
                   - ImageCropTool_Crop_HeaderDeclaringMorePixelsThanTheDecodeBudget_IsRefusedNamingTheBudget
                   - ImageCropTool_Crop_HeaderDeclaringAnOversizedAxis_IsRefusedNamingTheBounds
@@ -154,6 +161,9 @@ sections:
                   stating the size it did declare is what tells the model so. No message reveals
                   the decoding library's own wording, which is developer-facing and may echo
                   values read out of the file.
+                children:
+                  - AgentKit-OTS-CanvasNet-BoundedInflate
+                  - AgentKit-OTS-CanvasNet-DecodeFeasibility
                 tests:
                   - ImageCropTool_Crop_FileWhoseExtensionLiesAboutItsContent_ReturnsDenialWithoutDimensions
                   - ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions

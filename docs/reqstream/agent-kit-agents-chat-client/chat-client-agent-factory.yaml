@@ -74,6 +74,8 @@ sections:
               not go through this package's factory and so did not get the decorator; on a provider
               such as Ollama through OllamaSharp its tool-returned images then never reached the
               model. Installing it must be one call in the pipeline builder the host already uses.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAI-ChatClientBuilder
             tests:
               - ChatClientAgentFactory_UseImagePromotion_InstallsDecoratorBeneathFunctionInvocation
               - ChatClientAgentFactory_UseImagePromotion_NullBuilder_Throws

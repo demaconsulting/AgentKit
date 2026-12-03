@@ -58,6 +58,8 @@ sections:
                   These are the visual formats an agent meets in a workspace that a provider cannot
                   render itself. Returning each as a PNG gives the model one kind of content to
                   look at, and the caption tells it what it is looking at and at what size.
+                children:
+                  - AgentKit-OTS-CanvasNet-ViewerRender
                 tests:
                   - ImageViewTool_View_SupportedFile_ReturnsAPngPicture
 

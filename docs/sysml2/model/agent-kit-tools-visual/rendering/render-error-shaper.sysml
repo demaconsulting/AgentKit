@@ -12,4 +12,7 @@ package AgentKitToolsVisual_RenderErrorShaper {
             requirementFiles = ("docs/reqstream/agent-kit-tools-visual/rendering/render-error-shaper.yaml");
         }
     }
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency RenderErrorShaper to OtsDependencies::CanvasNet;
 }

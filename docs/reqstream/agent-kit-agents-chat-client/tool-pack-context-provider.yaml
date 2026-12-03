@@ -19,6 +19,8 @@ sections:
               request without wiring them into the agent itself, and usually needs to tell the model
               how to use them. The agent framework's context-provider hook is where both are
               contributed per run.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAIAbstractions-AIContextProvider
             tests:
               - ToolPackContextProvider_Run_ToolsAndInstructionsReachTheChatClient
               - ToolPackContextProvider_WithoutToolOutput_NoReaderTools
@@ -69,6 +71,8 @@ sections:
               though the model had been told it could page through the output. The framework skips
               a failed run by default, yet a run that fails after a tool retained output has already
               issued a reference, so the retention is persisted after a failed run as well.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAIAbstractions-SessionStateBag
             tests:
               - ToolPackContextProvider_SerializeDeserializeSession_RetainedOutputPagesAfterRestore
               - ToolPackContextProvider_FailedRunAfterRetention_SnapshotStillPersisted

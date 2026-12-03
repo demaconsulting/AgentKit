@@ -30,6 +30,8 @@ sections:
                   These are the two most direct ways a document names a file outside the
                   workspace; either would let a model read, through a render, a file the policy
                   refuses it.
+                children:
+                  - AgentKit-OTS-CanvasNet-FileAccessPolicy
                 tests:
                   - VisualAccess_ToFileAccess_ParentFolderEscape_IsRefused
                   - VisualAccess_ToFileAccess_AbsolutePathOutside_IsRefused
@@ -118,6 +120,8 @@ sections:
                   A network fetch from a render would let a document reach other hosts, or leak
                   what the agent drew in a request. The rendering library never loads network
                   references; this is verified rather than assumed.
+                children:
+                  - AgentKit-OTS-CanvasNet-NoNetwork
                 tests:
                   - VisualAccess_ToFileAccess_NetworkReference_IsNeverFetched
 

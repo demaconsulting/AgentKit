@@ -11,32 +11,44 @@ it. `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Agents.AI`, `Microsoft.Ag
 real agents, session options, permission handlers, scripted runtime sessions and provider reports
 and observe that the required functionality behaves as required. `Microsoft.Copilot.SDK` is also
 exercised against the real Copilot runtime by the opt-in live Copilot suite, which is supplementary
-evidence outside the trace matrix. Every other OTS item is a build-and-verify pipeline tool,
+evidence outside the trace matrix. `CanvasNet` is a runtime library verified the same way. Every
+OTS tool is a build-and-verify pipeline tool that never ships,
 verified through a combination of self-validation CLI flags (where the tool provides a `--validate`
 or equivalent self-test mode) and pipeline-evidence-based verification (where a passing CI pipeline
 run, having produced and validated the expected output at each stage, constitutes proof that the
-tool executed correctly). Each item's individual verification document
-(`docs/verification/ots/{ots-name}.md`) records the detailed approach and named test scenarios.
+tool executed correctly). Each runtime item's verification document
+(`docs/verification/ots/{ots-name}.md`) and each tool's verification document
+(`docs/verification/ots/tools/{tool-name}.md`) records the detailed approach and named test scenarios.
 
-## OTS Items
+## Runtime OTS Items
 
 | OTS Item | Verification Approach |
 | --- | --- |
-| ApiMark | Pipeline evidence: FileAssert assertions on the generated API reference |
-| BuildMark | Self-validation CLI suite plus pipeline evidence via build-notes document |
 | CanvasNet | AgentKit tests: images built in-test, read, cropped, drawn and compared |
-| FileAssert | Self-validation CLI suite plus transitive evidence from document assertions |
 | Microsoft.Agents.AI | AgentKit integration tests building an agent from an IChatClient |
 | Microsoft.Agents.AI.Abstractions | AgentKit tests running, streaming and serializing the Copilot agent |
 | Microsoft.Copilot.SDK | AgentKit tests over the session seam; opt-in live suite as supplementary evidence |
 | Microsoft.Extensions.AI.Abstractions | AgentKit integration tests building and invoking guarded tools |
 | OllamaSharp | AgentKit tests: real client on loopback; reports read, num_ctx on the wire |
+
+## OTS Tools
+
+| OTS Tool | Verification Approach |
+| --- | --- |
+| ApiMark | Pipeline evidence: FileAssert assertions on the generated API reference |
+| BuildMark | Self-validation CLI suite plus pipeline evidence via build-notes document |
+| CanvasNet Tool | Self-validation CLI suite in the build-docs job before the first document |
+| FileAssert | Self-validation CLI suite plus transitive evidence from document assertions |
+| LintMark | Self-validation CLI suite in the quality-checks job |
 | Pandoc | Pipeline evidence: FileAssert assertions on each generated HTML document |
 | ReqStream | Self-validation CLI suite plus pipeline evidence via --enforce traceability |
 | ReviewMark | Self-validation CLI suite plus pipeline evidence via review plan/report |
 | SarifMark | Self-validation CLI suite plus pipeline evidence via SARIF markdown report |
 | SonarMark | Self-validation CLI suite plus pipeline evidence via SonarCloud report |
+| SonarScanner | Pipeline evidence: FileAssert check of the submitted analysis task (no self-validation) |
 | SysML2Tools | Self-validation CLI suite plus pipeline evidence via lint and rendered SVGs |
+| TextLint | Self-validation CLI suite in the quality-checks job |
 | VersionMark | Self-validation CLI suite plus pipeline evidence via version data |
 | WeasyPrint | Pipeline evidence: FileAssert assertions on each generated PDF document |
 | xUnit | Self-validation via discovery, execution, and TRX reporting of tests |
+| YamlLint | Self-validation CLI suite in the quality-checks job |

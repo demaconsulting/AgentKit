@@ -134,18 +134,23 @@ includes:
   - docs/reqstream/agent-kit-agents-ollama/ollama-context-window.yaml
   - docs/reqstream/agent-kit-agents-ollama/ollama-model-catalog.yaml
   - docs/reqstream/agent-kit-agents-ollama/platform-requirements.yaml
-  - docs/reqstream/ots/xunit.yaml
-  - docs/reqstream/ots/apimark.yaml
-  - docs/reqstream/ots/reqstream.yaml
-  - docs/reqstream/ots/buildmark.yaml
-  - docs/reqstream/ots/versionmark.yaml
-  - docs/reqstream/ots/sarifmark.yaml
-  - docs/reqstream/ots/sonarmark.yaml
-  - docs/reqstream/ots/sysml2tools.yaml
-  - docs/reqstream/ots/reviewmark.yaml
-  - docs/reqstream/ots/pandoc.yaml
-  - docs/reqstream/ots/weasyprint.yaml
-  - docs/reqstream/ots/fileassert.yaml
+  - docs/reqstream/ots/tools/xunit.yaml
+  - docs/reqstream/ots/tools/apimark.yaml
+  - docs/reqstream/ots/tools/reqstream.yaml
+  - docs/reqstream/ots/tools/buildmark.yaml
+  - docs/reqstream/ots/tools/versionmark.yaml
+  - docs/reqstream/ots/tools/sarifmark.yaml
+  - docs/reqstream/ots/tools/sonarmark.yaml
+  - docs/reqstream/ots/tools/sysml2tools.yaml
+  - docs/reqstream/ots/tools/reviewmark.yaml
+  - docs/reqstream/ots/tools/pandoc.yaml
+  - docs/reqstream/ots/tools/weasyprint.yaml
+  - docs/reqstream/ots/tools/fileassert.yaml
+  - docs/reqstream/ots/tools/canvasnet.yaml
+  - docs/reqstream/ots/tools/lintmark.yaml
+  - docs/reqstream/ots/tools/sonarscanner.yaml
+  - docs/reqstream/ots/tools/textlint.yaml
+  - docs/reqstream/ots/tools/yamllint.yaml
   - docs/reqstream/ots/canvasnet.yaml
   - docs/reqstream/ots/microsoft-extensions-ai-abstractions.yaml
   - docs/reqstream/ots/microsoft-agents-ai.yaml

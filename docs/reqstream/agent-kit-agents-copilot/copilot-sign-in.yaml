@@ -92,6 +92,8 @@ sections:
               load. Reading the store only through the Copilot CLI itself keeps the library free of
               platform credential-store code. Checking the reported account before reading the
               account list keeps the token tied to exactly the account the user chose.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication
             tests:
               - CopilotSignIn_LookUpCopilotCliAccount_ReadsCopilotHomeOrTheProfileDefault
               - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryAsHome_IsNotRead

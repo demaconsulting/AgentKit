@@ -12,4 +12,7 @@ package AgentKitCore_GuardedToolFactory {
             requirementFiles = ("docs/reqstream/agent-kit-core/guarded-tool-factory.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency GuardedToolFactory to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

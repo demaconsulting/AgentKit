@@ -25,4 +25,7 @@ package AgentKitAgentsCopilot_CopilotSummarizer {
     // as a redacted copy of the same kind, redacted with the runtime's sign-in, so no token it knows
     // reaches the exception.
     dependency CopilotSummarizer to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotSummarizer to OtsDependencies::MicrosoftCopilotSDK;
 }

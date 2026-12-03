@@ -633,7 +633,9 @@ if ($run['review-sets']) {
         }
         if ($currentSet) { $reviewSets += $currentSet }
 
+        # ots.sysml (runtime OTS) and tools.sysml (OTS tools) sit beside the system files but model no system
         $modelledSystems = Get-ChildItem docs/sysml2/model -File -Filter *.sysml -ErrorAction SilentlyContinue |
+            Where-Object { $_.BaseName -notin @('ots', 'tools') } |
             ForEach-Object { $_.BaseName }
 
         if ($reviewSets.Count -eq 0 -or $modelledSystems.Count -eq 0) {

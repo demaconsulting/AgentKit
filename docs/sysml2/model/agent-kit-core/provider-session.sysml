@@ -12,4 +12,7 @@ package AgentKitCore_ProviderSession {
             requirementFiles = ("docs/reqstream/agent-kit-core/provider-session.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ProviderSession to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

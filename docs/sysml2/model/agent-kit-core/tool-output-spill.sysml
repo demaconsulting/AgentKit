@@ -12,4 +12,7 @@ package AgentKitCore_ToolOutputSpill {
             requirementFiles = ("docs/reqstream/agent-kit-core/tool-output-spill.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolOutputSpill to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

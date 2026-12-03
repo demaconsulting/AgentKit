@@ -25,6 +25,10 @@ sections:
               structured data was then handed to the provider as a raw object it reported back by
               its compiler-generated type name and could not read. Selecting by shape keeps the
               first property and removes the second failure.
+            children:
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-FunctionFactory
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-Content
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-MarshalResult
             tests:
               - GuardedToolFactory_Create_DelegateDeclaredReturningObject_BinaryResultIsNotJsonSerialized
               - GuardedToolFactory_Create_DelegateDeclaredReturningObject_CaptionedImageSurvivesAsContentList
@@ -106,6 +110,8 @@ sections:
               some consumers read its method or properties. The tool returned by the factory resolves
               oversized outputs on the way out, and that must change nothing a consumer can observe
               about the tool itself.
+            children:
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-DelegatingFunction
             tests:
               - GuardedToolFactory_Create_ConstructedTool_PreservesEveryPieceOfMetadata
 

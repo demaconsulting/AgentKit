@@ -20,4 +20,7 @@ package AgentKitToolsVisual_VisualRenderer {
 
     // The renderer's bounds are the pack's options.
     dependency VisualRenderer to AgentKitToolsVisual_VisualOptions::VisualOptions;
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency VisualRenderer to OtsDependencies::CanvasNet;
 }

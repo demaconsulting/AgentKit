@@ -12,4 +12,7 @@ package AgentKitCore_ToolOutputSearchTool {
             requirementFiles = ("docs/reqstream/agent-kit-core/tool-output-search-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolOutputSearchTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

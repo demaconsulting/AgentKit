@@ -12,4 +12,7 @@ package AgentKitToolsVisual_ImageAutoCropTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools-visual/image/image-auto-crop-tool.yaml");
         }
     }
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency ImageAutoCropTool to OtsDependencies::CanvasNet;
 }

@@ -12,4 +12,7 @@ package AgentKitCore_ToolPack {
             requirementFiles = ("docs/reqstream/agent-kit-core/tool-pack.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolPack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

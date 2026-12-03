@@ -15,40 +15,61 @@ application provisions by referencing the SDK directly) and `Microsoft.Agents.AI
 agent and session base types, for the agent AgentKit carries over Copilot sessions), and `AgentKitAgentsOllama` carries
 `OllamaSharp` (the Ollama client library) — which is precisely what keeps that provider-specific dependency out of the
 chat-client adapter serving every `IChatClient` provider alike. Each is a third-party published library providing
-functionality not developed within the program, so each is an OTS item and appears in the table below; its integration
-is detailed in its dedicated design document, and the relevant system design records the dependency. Every other OTS
-item listed below is a build-time or quality-pipeline tool rather than a runtime library dependency: each provides one
-stage of the documentation, requirements-traceability, testing, and quality-reporting pipeline invoked by `build.ps1`,
-`lint.ps1`, and the `.github/workflows/build.yaml` CI workflow, and none of those tools are linked into, or shipped
-with, the compiled NuGet package. ApiMark is the one of those tools that runs as part of the package build itself rather
-than as a separate pipeline step; it is still build-time only — referenced with `PrivateAssets="All"` so it never
-becomes a transitive dependency, and never linked into or shipped as runtime code. Only its Markdown *output* is placed
-inside the package.
+functionality not developed within the program, so each is a runtime OTS item and appears in the first table below; its
+integration is detailed in its dedicated design document, and the relevant system design records the dependency. Every
+OTS tool listed below is a build-time or quality-pipeline tool rather than a runtime library dependency: each provides
+one stage of the documentation, requirements-traceability, testing, and quality-reporting pipeline invoked by
+`build.ps1`, `lint.ps1`, and the `.github/workflows/build.yaml` CI workflow, and none of those tools are linked into, or
+shipped with, the compiled NuGet package. ApiMark is the one of those tools that runs as part of the package build
+itself rather than as a separate pipeline step; it is still build-time only — referenced with `PrivateAssets="All"` so
+it never becomes a transitive dependency, and never linked into or shipped as runtime code. Only its Markdown *output*
+is placed inside the package.
 
-## OTS Items
+## Runtime OTS Items
 
-| OTS Item | Purpose |
+These are shipped with the AgentKit packages. Each is a part of the system that references it, and each unit that uses
+it records a dependency on it in the architecture model.
+
+| OTS Item | Used By (`DemaConsulting.AgentKit.*`) | Purpose |
+| --- | --- | --- |
+| CanvasNet | Tools.Visual | Image decoding, cropping, encoding; drawing documents |
+| Microsoft.Agents.AI | Agents.ChatClient | `ChatClientAgent`, an `AIAgent` built from an `IChatClient` |
+| Microsoft.Agents.AI.Abstractions | Agents.ChatClient, Agents.Copilot | `AIAgent`, `AgentSession`, context providers |
+| Microsoft.Copilot.SDK | Agents.Copilot | `CopilotClient`, session options, permission RPC, events |
+| Microsoft.Extensions.AI.Abstractions | Core, Agents.Ollama | The `AIFunction`/`AIContent` tool currency |
+| OllamaSharp | Agents.Ollama | Loaded-model report, context-length option |
+
+Each runtime item's design document (`docs/design/ots/{ots-name}.md`) records its Purpose, Features Used, and
+Integration Pattern; its requirements and verification evidence are recorded in `docs/reqstream/ots/{ots-name}.yaml`
+and `docs/verification/ots/{ots-name}.md`.
+
+## OTS Tools
+
+These build, test, document, and check the repository and never ship. They are the parts of the repository's
+Toolchain, not of any system.
+
+![Toolchain](ToolchainView.svg)
+
+| OTS Tool | Purpose |
 | --- | --- |
 | ApiMark | Generates Markdown API reference documentation from XML doc comments |
 | BuildMark | Generates build-notes documentation from GitHub Actions metadata |
-| CanvasNet | Imaging: header inspection, decoding, cropping, encoding; drawing documents |
+| CanvasNet Tool | Renders the diagrams of the documents (Pandoc filter) and the README images |
 | FileAssert | Validates generated documents (HTML/PDF) against acceptance criteria |
-| Microsoft.Agents.AI | Runtime library providing `ChatClientAgent`, which builds an `AIAgent` from an `IChatClient` |
-| Microsoft.Agents.AI.Abstractions | Agent Framework base types: `AIAgent`, `AgentSession`, `AgentResponseUpdate` |
-| Microsoft.Copilot.SDK | GitHub Copilot SDK: `CopilotClient`, session options, permission RPC, events |
-| Microsoft.Extensions.AI.Abstractions | Runtime library defining the `AIFunction`/`AIContent` tool currency |
-| OllamaSharp | Ollama client library: loaded-model report, context-length option |
+| LintMark | Lints and auto-fixes the Markdown files |
 | Pandoc | Converts Markdown documentation to HTML |
 | ReqStream | Enforces requirements-to-test traceability |
 | ReviewMark | Enforces file review coverage and currency |
 | SarifMark | Converts CodeQL SARIF results into a markdown report |
 | SonarMark | Generates a SonarCloud quality report |
+| SonarScanner | Submits the static analysis and coverage of the build to SonarCloud |
 | SysML2Tools | Validates the SysML2 architecture model and renders its views to SVG |
+| TextLint | Spell-checks the documentation, configuration, and source files |
 | VersionMark | Captures and publishes tool-version information |
 | WeasyPrint | Converts HTML documentation to PDF |
 | xUnit | Discovers and executes unit and integration tests |
+| YamlLint | Lints and auto-fixes the YAML files |
 
-Each item's individual design document (`docs/design/ots/{ots-name}.md`) records its Purpose,
-Features Used, and Integration Pattern. Each item's requirements and verification evidence are
-recorded in `docs/reqstream/ots/{ots-name}.yaml` and `docs/verification/ots/{ots-name}.md`
-respectively.
+Each tool's design document (`docs/design/ots/tools/{tool-name}.md`) records its Purpose, Features Used, and
+Integration Pattern; its requirements and verification evidence are recorded in
+`docs/reqstream/ots/tools/{tool-name}.yaml` and `docs/verification/ots/tools/{tool-name}.md`.

@@ -48,6 +48,8 @@ sections:
                 justification: |
                   The library's card names its examples without carrying them, and an example is the
                   quickest route to a source that draws.
+                children:
+                  - AgentKit-OTS-CanvasNet-HelpCatalog
                 tests:
                   - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
 

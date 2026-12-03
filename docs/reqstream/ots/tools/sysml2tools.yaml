@@ -27,3 +27,12 @@ sections:
               - SysML2Tools_RenderSvgSelfTest
               - SysML2Tools_SoftwareStructureViewSvg
               - SysML2Tools_AgentKitCoreViewSvg
+              - SysML2Tools_AgentKitAgentsChatClientViewSvg
+              - SysML2Tools_AgentKitAgentsCopilotViewSvg
+              - SysML2Tools_AgentKitAgentsOllamaViewSvg
+              - SysML2Tools_FileViewSvg
+              - SysML2Tools_MarkdownViewSvg
+              - SysML2Tools_TodoViewSvg
+              - SysML2Tools_MemoryViewSvg
+              - SysML2Tools_AgentViewSvg
+              - SysML2Tools_ToolchainViewSvg

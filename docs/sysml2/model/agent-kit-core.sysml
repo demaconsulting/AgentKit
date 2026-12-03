@@ -1,5 +1,6 @@
 package AgentKitCore {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitCore_RealPathResolver::*;
     public import AgentKitCore_PathRule::*;
     public import AgentKitCore_PathPolicy::*;
@@ -98,5 +99,6 @@ package AgentKitCore {
         part modelCatalog : ModelCatalog;
         part modelSettings : ModelSettings;
         part modelSettingsChatClient : ModelSettingsChatClient;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

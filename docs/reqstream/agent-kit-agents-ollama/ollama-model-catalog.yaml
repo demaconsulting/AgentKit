@@ -22,6 +22,8 @@ sections:
               of the projector alone would hide a vision model; the server's own report has no such
               gap. A capability the server did not report is not set, which keeps a model that
               cannot see out of a vision application.
+            children:
+              - AgentKit-OTS-OllamaSharp-ModelDetails
             tests:
               - OllamaModelCatalog_ListAsync_CapturedServer_DescribesTheVisionModels
               - OllamaModelCatalog_GetAsync_VisionWithoutProjector_IsVision

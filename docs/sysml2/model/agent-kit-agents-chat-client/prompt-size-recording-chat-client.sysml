@@ -12,4 +12,7 @@ package AgentKitAgentsChatClient_PromptSizeRecordingChatClient {
             requirementFiles = ("docs/reqstream/agent-kit-agents-chat-client/prompt-size-recording-chat-client.yaml");
         }
     }
+
+    // Relies on the Microsoft.Agents.AI runtime OTS item.
+    dependency PromptSizeRecordingChatClient to OtsDependencies::MicrosoftAgentsAI;
 }

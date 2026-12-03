@@ -33,6 +33,8 @@ sections:
               else available - what the file could support, what Ollama defaults to - describes
               something other than the instance, so the loaded figure is the only measurement worth
               preferring over an assumption.
+            children:
+              - AgentKit-OTS-OllamaSharp-ModelReports
             tests:
               - OllamaContextWindow_Select_ModelLoaded_PrefersTheLengthTheServerEnforces
 
@@ -70,6 +72,8 @@ sections:
               symmetric - assuming less costs summarizer calls, assuming more loses history the
               provider has already discarded - and naming it as assumed is what stops a caller
               treating it as a measurement.
+            children:
+              - AgentKit-OTS-OllamaSharp-Queries
             tests:
               - OllamaContextWindow_Select_NothingReported_AssumesTheOllamaDefault
               - OllamaContextWindow_ReadAsync_NothingLoaded_AssumesTheOllamaDefault

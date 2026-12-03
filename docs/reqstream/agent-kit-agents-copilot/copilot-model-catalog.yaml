@@ -32,6 +32,8 @@ sections:
               a token the runtime was given, so only a redacted copy of it is kept. Any other failure,
               such as a lost connection quoting the runtime's standard error or an RPC error carrying
               the service's data, can quote one too, so it is never handed on as the SDK's own.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-ModelListing
             tests:
               - CopilotModelCatalog_ListAsync_ClientNotConnected_FailsWithTheSignInMessage
               - CopilotModelCatalog_ExplainListFailure_QuotingAToken_KeepsOnlyARedactedCause

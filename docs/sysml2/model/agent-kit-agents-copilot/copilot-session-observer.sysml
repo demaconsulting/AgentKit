@@ -12,4 +12,7 @@ package AgentKitAgentsCopilot_CopilotSessionObserver {
             requirementFiles = ("docs/reqstream/agent-kit-agents-copilot/copilot-session-observer.yaml");
         }
     }
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotSessionObserver to OtsDependencies::MicrosoftCopilotSDK;
 }

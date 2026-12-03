@@ -19,4 +19,10 @@ package AgentKitAgentsOllama_OllamaModelCatalog {
     dependency OllamaModelCatalog to AgentKitCore_ModelCatalog::ModelCatalog;
     dependency OllamaModelCatalog to AgentKitCore_ModelInfo::ModelInfo;
     dependency OllamaModelCatalog to OllamaContextWindow;
+
+    // Relies on the OllamaSharp runtime OTS item.
+    dependency OllamaModelCatalog to OtsDependencies::OllamaSharp;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency OllamaModelCatalog to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

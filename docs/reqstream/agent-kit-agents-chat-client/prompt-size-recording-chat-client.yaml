@@ -25,6 +25,8 @@ sections:
               that is the prompt of the last request the turn made: by then the tool calls and their
               results are part of the conversation being sent. Sitting beneath the function-invoking
               layer is what makes each request visible separately.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAI-FunctionInvokingChatClient
             tests:
               - PromptSizeRecordingChatClient_GetResponse_SeveralRequests_KeepsTheMostRecentPrompt
               - PromptSizeRecordingChatClient_GetResponse_BeneathToolInvocation_KeepsTheLastPromptWhileTheTurnReportsTheSum

@@ -27,4 +27,7 @@ package AgentKitToolsVisual_DiagramRenderTool {
 
     // A shaped failure names only a help topic the help tool serves.
     dependency DiagramRenderTool to AgentKitToolsVisual_DiagramHelpTool::DiagramHelpTool;
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency DiagramRenderTool to OtsDependencies::CanvasNet;
 }

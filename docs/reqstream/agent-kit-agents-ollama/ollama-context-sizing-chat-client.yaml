@@ -21,6 +21,8 @@ sections:
               accounts against true for the whole conversation rather than only at the start. A
               request the caller gave no options for is still a request, and so is one whose options
               carry no property bag at all, so both name the size too.
+            children:
+              - AgentKit-OTS-OllamaSharp-ContextLengthOption
             tests:
               - >-
                 OllamaContextSizingChatClient_GetResponseAsync_EveryRequest_CarriesTheStatedContextLength

@@ -20,4 +20,7 @@ package AgentKitAgentsCopilot_CopilotSignIn {
 
     // Finding the GitHub CLI and node on PATH follows the installed-CLI unit's safe search rules.
     dependency CopilotSignIn to AgentKitAgentsCopilot_CopilotCli::CopilotCli;
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotSignIn to OtsDependencies::MicrosoftCopilotSDK;
 }

@@ -12,4 +12,7 @@ package AgentKitCore_AgentSessionOptions {
             requirementFiles = ("docs/reqstream/agent-kit-core/agent-session-options.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency AgentSessionOptions to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

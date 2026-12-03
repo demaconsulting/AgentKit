@@ -24,4 +24,7 @@ package AgentKitToolsVisual_DiagramPack {
 
     // The pack creates the render tool in its preview mode.
     dependency DiagramPack to AgentKitToolsVisual_DiagramRenderTool::DiagramRenderTool;
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency DiagramPack to OtsDependencies::CanvasNet;
 }

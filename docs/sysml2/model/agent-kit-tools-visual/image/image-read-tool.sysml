@@ -12,4 +12,7 @@ package AgentKitToolsVisual_ImageReadTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools-visual/image/image-read-tool.yaml");
         }
     }
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency ImageReadTool to OtsDependencies::CanvasNet;
 }

@@ -12,4 +12,7 @@ package AgentKitAgentsChatClient_ToolPackContextProvider {
             requirementFiles = ("docs/reqstream/agent-kit-agents-chat-client/tool-pack-context-provider.yaml");
         }
     }
+
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency ToolPackContextProvider to OtsDependencies::MicrosoftAgentsAIAbstractions;
 }
