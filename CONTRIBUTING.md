@@ -50,14 +50,13 @@ We follow a standard GitHub workflow for contributions:
 - [.NET SDK][dotnet-download] 8.0, 9.0, or 10.0
 - Git
 - [PowerShell 7+][pwsh] to run `build.ps1`, `fix.ps1`, and `lint.ps1`
-- [Python 3][python] (`lint.ps1` installs the YAML linters `yamllint` and `yamlfix` into a local `.venv`)
 - A code editor (Visual Studio, VS Code, or Rider recommended)
 - Only to run the Copilot samples or the opt-in live Copilot suite: the [GitHub Copilot CLI][copilot-cli] 1.0.113
   or later (check it with `copilot --no-auto-update --version`), and a GitHub sign-in through `copilot login`,
   `gh auth login` or `GH_TOKEN`. The live suite's bundled variant needs no CLI; `build.ps1` needs neither
 
-The remaining linters (TextLint for spell-checking and LintMark for Markdown) are .NET local tools restored by
-`dotnet tool restore`; no Node.js or npm installation is required.
+The linters (YamlLint for YAML, TextLint for spell-checking, and LintMark for Markdown) are .NET local tools restored
+by `dotnet tool restore`; no Python, Node.js, or npm installation is required.
 
 ### Getting Started
 
@@ -311,7 +310,6 @@ Thank you for contributing to AgentKit!
 [code-of-conduct]: https://github.com/demaconsulting/AgentKit/blob/main/CODE_OF_CONDUCT.md
 [dotnet-download]: https://dotnet.microsoft.com/download
 [pwsh]: https://learn.microsoft.com/powershell/scripting/install/installing-powershell
-[python]: https://www.python.org/downloads/
 [csharp-conventions]: https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/coding-style/coding-conventions
 [reqstream]: https://github.com/demaconsulting/ReqStream
 [nuget-trusted-publishing]: https://learn.microsoft.com/nuget/nuget-org/trusted-publishing
