@@ -89,7 +89,7 @@ Reported capabilities map to flags case-insensitively: `vision` to `Vision`, `to
 | No description at all | No | "Ollama did not describe this model." |
 
 A model described by an older server also carries an `Info` notice that Ollama did not report
-capabilities (the server is too old to) and that the capabilities were inferred. The oldest Ollama
+capabilities (the server is too old to report capabilities) and that the capabilities were inferred. The oldest Ollama
 release that reports capabilities is named in code only. A model with no description
 carries no capabilities and no adjustments.
 
