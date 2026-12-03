@@ -361,7 +361,7 @@ sections:
         title: >-
           The library shall run the GitHub Copilot CLI installed on the machine as the Copilot runtime
           by default — the CLI the host names, or one it finds where the usual installation methods
-          put it, passing over editor launchers — accepting only a CLI at least the minimum version
+          put it, passing over editor launchers — accepting only a CLI at least the supported minimum
           the library supports, and shall run the runtime the Copilot SDK bundles instead only when
           the host chooses it, under the same confinement either way.
         tags: [security]

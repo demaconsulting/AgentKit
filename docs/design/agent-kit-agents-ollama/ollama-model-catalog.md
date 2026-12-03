@@ -85,11 +85,12 @@ Reported capabilities map to flags case-insensitively: `vision` to `Vision`, `to
 | No `completion`, but `embedding` | No | "embedding-only model" |
 | Neither `completion` nor `embedding` | No | "Model does not support chat completion." |
 | `completion` without `tools` | No | "Model does not support tool calling." |
-| No capability list (older server) | No | "Ollama 0.6.4 or later is required to confirm tool support." |
+| No capability list (older server) | No | A message that a newer Ollama is required to confirm tool support |
 | No description at all | No | "Ollama did not describe this model." |
 
-A model described by an older server also carries an `Info` notice, "Ollama did not report
-capabilities (server older than 0.6.4); capabilities were inferred." A model with no description
+A model described by an older server also carries an `Info` notice that Ollama did not report
+capabilities (the server is too old to) and that the capabilities were inferred. The oldest Ollama
+release that reports capabilities is named in code only. A model with no description
 carries no capabilities and no adjustments.
 
 Efforts, each with its provider-neutral equivalent:

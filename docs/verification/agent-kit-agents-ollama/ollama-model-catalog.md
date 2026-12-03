@@ -115,7 +115,7 @@ support tool calling." and still reports vision.
 **Test**: `OllamaModelCatalog_Map_PreCapabilityServerWithProjector_InfersVision`
 
 A description with a projector and no capability list yields vision and nothing else, is unusable
-with the message requiring Ollama 0.6.4 or later, and carries the inferred-capabilities notice.
+with the message requiring a newer Ollama, and carries the inferred-capabilities notice.
 
 #### AgentKitAgentsOllama-OllamaModelCatalog-InfersCapabilitiesFromAnOlderServer: From Vision Keys Only
 

@@ -17,7 +17,7 @@ sections:
               separate projector.
             justification: |
               An application that shows only vision models has to know which models can see, and
-              the server knows: since Ollama 0.6.4 its description of a model lists what the model
+              the server knows: from the supported minimum Ollama release on, its description of a model lists what the model
               can do. A newer engine embeds vision in the model itself, with no projector, so a test
               of the projector alone would hide a vision model; the server's own report has no such
               gap. A capability the server did not report is not set, which keeps a model that

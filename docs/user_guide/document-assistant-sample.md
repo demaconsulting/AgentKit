@@ -88,9 +88,9 @@ dotnet run --project samples/document-assistant -- \
   --prompt "List the files, read welcome.txt, then describe diagram.png"
 ```
 
-The Copilot provider needs the GitHub Copilot CLI, at least the minimum version AgentKit checks at start, installed on
-the machine (check the version AgentKit runs with `copilot --no-auto-update --version`; see *Installing the Copilot
-CLI*). The sample references no Copilot SDK package of its own, so its build downloads nothing and its output carries no
+The Copilot provider needs the latest GitHub Copilot CLI installed on the machine (AgentKit reports an error if it is
+too old; check the version AgentKit runs with `copilot --no-auto-update --version`; see *Installing the Copilot CLI*).
+The sample references no Copilot SDK package of its own, so its build downloads nothing and its output carries no
 runtime. It signs in as the GitHub user signed in to the Copilot CLI (`copilot login`) or the GitHub CLI
 (`gh auth login`, with `gh` on `PATH`), or with a token in `GH_TOKEN`; see *Signing In*. AgentKit starts the runtime
 itself, with the shell's `COPILOT_`/`GITHUB_COPILOT_` variables withheld apart from an allow-listed credential, network

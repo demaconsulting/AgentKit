@@ -66,8 +66,8 @@ dotnet add package DemaConsulting.AgentKit.Agents.ChatClient   # any IChatClient
 dotnet add package DemaConsulting.AgentKit.Agents.Copilot      # the GitHub Copilot runtime
 ```
 
-An application on the GitHub Copilot runtime needs the GitHub Copilot CLI, at least the minimum version
-given under *Installing the Copilot CLI*,
+An application on the GitHub Copilot runtime needs the latest GitHub Copilot CLI (AgentKit reports an error if it is
+too old; see *Installing the Copilot CLI*)
 installed on the machine it runs on — AgentKit finds it and runs it as a confined runtime, so the
 application ships no runtime of its own:
 
@@ -836,8 +836,8 @@ Each provider has one rule of its own:
 - **Copilot tool calling** is treated as supported unless the service says otherwise. The service
   reports no tool-calling flag for any model, and its runtime is itself a tool-calling agent runtime.
   A model the service reports as unable to call tools is unusable.
-- **Ollama capabilities** come from the server's own report, which Ollama 0.6.4 and later provide. A
-  model is usable when it reports both completion and tools. On an older server, vision is inferred
+- **Ollama capabilities** come from the server's own report; install the latest Ollama. A
+  model is usable when it reports both completion and tools. On a server too old to report them, vision is inferred
   from the model file and the model is unusable, because tool support cannot be confirmed.
 
 ## Choosing Effort, Tier and Window
@@ -1047,8 +1047,9 @@ npm install -g @github/copilot                      # any platform with Node.js
 curl -fsSL https://gh.io/copilot-install | bash     # macOS and Linux (install script)
 ```
 
-**The CLI must be version 1.0.113 or later** (`CopilotCli.MinimumVersion`): the first CLI that speaks
-the protocol of the `Microsoft.Copilot.SDK` this release of AgentKit is built on. AgentKit starts
+**Install the latest CLI; AgentKit reports an error if it is too old.** The oldest CLI it accepts
+(`CopilotCli.MinimumVersion`) is the first that speaks the protocol of the `Microsoft.Copilot.SDK`
+this release of AgentKit is built on. AgentKit starts
 the CLI with `--no-auto-update`, which makes it run the version **built into the installed
 executable**, not a newer one that auto-update or `copilot update` downloaded. Check the version
 AgentKit will run with:
@@ -1592,8 +1593,8 @@ for answer quality across a long conversation, not to save money.
 This release changes the default runtime from the one the SDK bundles to the Copilot CLI installed on
 the machine. These are breaking changes, accepted while the package is pre-1.0:
 
-- **The default runtime is the installed CLI.** A machine running the application needs the Copilot
-  CLI, at least the minimum version; see *Installing the Copilot CLI*. To keep the bundled runtime, pass
+- **The default runtime is the installed CLI.** A machine running the application needs the latest
+  Copilot CLI; see *Installing the Copilot CLI*. To keep the bundled runtime, pass
   `runtimeSource: CopilotRuntimeSource.Bundled` to `CopilotRuntimeOptions` and keep the host's direct
   `Microsoft.Copilot.SDK` reference. Otherwise that reference can be removed, which removes the
   runtime from the application's output.
