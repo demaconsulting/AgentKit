@@ -23,11 +23,11 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Rendering;
 ///     added to shares the gate by design.
 ///     </para>
 ///     <para>
-///     <b>Opaque white, always.</b> The library's default background is transparent, and a vision
-///     model shown dark text on a transparent PNG sees it on black and cannot read it
-///     (<see href="https://github.com/demaconsulting/CanvasNet/issues/168">CanvasNet #168</see>).
-///     Every render therefore flattens onto white, and a picture that still carries transparency
-///     is flattened again before it is encoded.
+///     <b>Opaque white, always.</b> A vision model shown dark text on a transparent PNG sees it on
+///     black and cannot read it. Every render therefore sets a white background explicitly, rather
+///     than relying on the library's default, so the output does not change with a library
+///     release, and a picture that still carries transparency is flattened again before it is
+///     encoded.
 ///     </para>
 ///     <para>
 ///     <b>Lenient, with every note reported.</b> A feature the library does not draw is a note,

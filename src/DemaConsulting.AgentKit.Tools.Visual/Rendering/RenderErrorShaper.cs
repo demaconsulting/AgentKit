@@ -23,22 +23,19 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Rendering;
 /// <remarks>
 ///     <para>
 ///     <b>Why AgentKit shapes the failure itself.</b> The rendering library raises a format's
-///     syntax error as a general "could not be drawn" exception wrapping the format library's own
-///     exception, with no stable code and with the location only inside the message text
-///     (<see href="https://github.com/demaconsulting/CanvasNet/issues/166">CanvasNet #166</see>).
-///     A model handed that message raw sees the library's framing, a host path, and hints written
-///     for a command line. Shaping it is what makes the draw → read the error → fix → draw again
+///     error as a <c>ViewerException</c> with a stable code, wrapping the format library's own
+///     exception, but its message is written for a developer. A model handed that message raw
+///     sees the library's framing, a host path, and hints written for a host or a command line. Shaping it is what makes the draw → read the error → fix → draw again
 ///     loop work on the first retry.
 ///     </para>
 ///     <para>
 ///     <b>Classification is by exception type, never by message text.</b> The chain of inner
 ///     exceptions is walked and the most specific known type decides the code: a file-access
 ///     refusal anywhere in the chain wins, then a budget, then an unsupported feature, then the
-///     format library the exception belongs to, then corrupt input. Message text is not a stable
-///     contract, and at least one message is known to be misleading — malformed Vega-Lite JSON is
-///     reported as nesting too deep
-///     (<see href="https://github.com/demaconsulting/CanvasNet/issues/163">CanvasNet #163</see>)
-///     — so a classifier reading words would report a syntax error as a budget problem.
+///     format library the exception belongs to, then corrupt input. Exception types and the
+///     library's own codes are its contract; message text is not, and a release may reword any
+///     message, so classifying by type keeps the code a model reads stable however a failure is
+///     phrased.
 ///     </para>
 ///     <para>
 ///     <b>The location is read from the typed exception where there is one,</b> and otherwise

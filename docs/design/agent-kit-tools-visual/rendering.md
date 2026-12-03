@@ -93,9 +93,11 @@ Mermaid node's picture, a Vega-Lite chart's image marks and data file, a PlantUM
 OpenSCAD include, at every level of nesting, because the library consults one policy for all of
 them. The subsystem does not inspect documents for references itself.
 
-**Opaque white is not optional.** The library's default background is transparent, which a vision
-model reads as dark text on black. The renderer sets white for every render and flattens again any
-picture that still carries transparency, so no tool can return a transparent picture.
+**Opaque white is not optional.** A vision model shown dark text on a transparent picture reads it
+as dark on black. The renderer sets white for every render rather than relying on the library's
+default, so the background is part of this package's contract and does not change with a library
+release, and it flattens again any picture that still carries transparency, so no tool can return a
+transparent picture.
 
 **Known limitations of the pinned library** are recorded in the system design; see *AgentKitToolsVisual
 System Design*, *Known Limitations*.

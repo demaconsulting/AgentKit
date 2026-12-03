@@ -15,9 +15,11 @@ sections:
                   The renderer shall draw every picture on an opaque white background and encode it
                   without transparency.
                 justification: |
-                  The rendering library's default background is transparent, and a vision model
-                  shown dark text on a transparent picture reads it as dark on black and misses it
-                  (https://github.com/demaconsulting/CanvasNet/issues/168).
+                  A vision model shown dark text on a transparent picture reads it as dark on black
+                  and misses it. Setting the background explicitly, rather than relying on the
+                  rendering library's default, keeps every picture opaque white whatever the
+                  library's release, and flattening any remaining transparency covers a source that
+                  carries its own.
                 children:
                   - AgentKit-OTS-CanvasNet-ViewerRender
                 tests:

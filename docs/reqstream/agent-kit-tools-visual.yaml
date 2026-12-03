@@ -247,14 +247,13 @@ sections:
         tags: [system]
         justification: |
           A model fixes what it drew by reading why the render failed. The rendering library's
-          own failures carry no stable code and bury the location in a message framed for a
-          developer (https://github.com/demaconsulting/CanvasNet/issues/166), and its hints are
+          own failure messages are framed for a developer, may name a host path, and carry hints
           written for a host or a command line, so the library shapes every failure itself. A
           picture that is empty, or one whose embedded image was refused, is reported as a failure
           too, because a model shown it would describe what it expected rather than what is
-          there. Pictures are drawn on opaque white because the rendering library's default is a
-          transparent background, on which a vision model reads dark text as dark on black
-          (https://github.com/demaconsulting/CanvasNet/issues/168).
+          there. Pictures are drawn on opaque white because a vision model reads dark text on a
+          transparent background as dark on black, and the background is set explicitly so that
+          every picture is the same whatever the rendering library's default.
         children:
           - AgentKitToolsVisual-Rendering-ActionableFailures
           - AgentKitToolsVisual-Diagram-RenderTool-ShapedFailure
