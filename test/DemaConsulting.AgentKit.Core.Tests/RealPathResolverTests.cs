@@ -8,6 +8,7 @@ namespace DemaConsulting.AgentKit.Core.Tests;
 ///     neither follows nor detects links. The scenarios below therefore state the normalization
 ///     contract and the rejection of a path no caller should have supplied.
 /// </remarks>
+[Collection("ProcessEnvironment")]
 public class RealPathResolverTests
 {
     /// <summary>
@@ -98,4 +99,13 @@ public class RealPathResolverTests
         // Act & Assert: the empty-string boundary is distinct from the null case
         Assert.Throws<ArgumentException>(() => RealPathResolver.Resolve(string.Empty));
     }
+}
+
+/// <summary>
+///     The collection of tests that read or change process-wide state - the current directory, an
+///     environment variable, or the console: they run alone, never in parallel with another test.
+/// </summary>
+[CollectionDefinition("ProcessEnvironment", DisableParallelization = true)]
+public sealed class ProcessEnvironmentCollection
+{
 }
