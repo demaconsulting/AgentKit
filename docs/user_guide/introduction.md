@@ -1105,16 +1105,18 @@ In*.
 ### Bundling the Runtime Instead
 
 A host that cannot rely on an installed CLI runs the runtime `Microsoft.Copilot.SDK` bundles, by
-opting in and referencing the SDK directly, at the version `DemaConsulting.AgentKit.Agents.Copilot`
-depends on:
+opting in and referencing the SDK directly:
 
 ```csharp
 var options = new CopilotRuntimeOptions(dataDirectory, runtimeSource: CopilotRuntimeSource.Bundled);
 ```
 
 ```bash
-dotnet add package Microsoft.Copilot.SDK --version <the version AgentKit depends on>
+dotnet add package Microsoft.Copilot.SDK
 ```
+
+Match the version AgentKit references: set the reference to the `Microsoft.Copilot.SDK` version listed in the package
+dependencies of `DemaConsulting.AgentKit.Agents.Copilot`.
 
 The SDK downloads its native runtime when the project that references it builds — about 100 MB from
 the Copilot CLI releases on GitHub, verified against the release's published checksums — but only for

@@ -545,7 +545,8 @@ as that account. When that account does not offer the model named, choose a low-
 offer (the catalog scenario, L16, logs the account's models).
 
 To try a CLI version without touching the machine's own installation, download the standalone CLI
-release archive for the platform (`gh release download v<version> --repo github/copilot-cli`), check it
+release archive for the platform (`gh release download TAG --repo github/copilot-cli`, where `TAG` is the release's
+tag, `v` followed by the version to try), check it
 against the release's `SHA256SUMS.txt`, extract it to a scratch folder and name it with
 `AGENTKIT_COPILOT_LIVE_CLI_PATH`. Point `LOCALAPPDATA` (Windows) or `XDG_CACHE_HOME` (elsewhere) at
 a scratch folder in that shell only, **after** the build: the CLI unpacks its package into that cache,
