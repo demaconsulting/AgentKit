@@ -39,7 +39,7 @@ observable.
 #### The Measurements This Precedence Rests On
 
 The removal of a published-maximum rung from this precedence was decided by measurement against a
-live Ollama 0.34.1 server, not by argument. For `qwen3.5:9b`:
+live Ollama server, not by argument. For `qwen3.5:9b`:
 
 | Source | Tokens |
 | --- | --- |
@@ -73,7 +73,7 @@ Unit tests reside in `OllamaContextWindowTests.cs` and `OllamaContextWindowReadT
   made**. The reading tests start a WireMock.Net server on loopback and stop it with the test that
   started it
 - **Mocking**: The precedence tests use hand-built `OllamaSharp` report values. The reading tests
-  use WireMock.Net to replay payloads captured verbatim from a live Ollama 0.34.1 server, so that
+  use WireMock.Net to replay payloads captured verbatim from a live Ollama server, so that
   the real `OllamaApiClient` executes its own request shaping and deserialization
 - **Isolation**: Each test constructs its own reports and, where one is needed, its own server and
   client; no state is shared

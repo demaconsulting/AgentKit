@@ -65,7 +65,7 @@ sections:
               AgentKit's own test, which offers the crop tool a PNG declaring sixteen by sixteen
               pixels whose data inflates to half a gigabyte and asserts both the refusal and that
               decoding it allocated a small fraction of that size, proves the bound holds; it fails
-              against the 0.1.0 release, which allocated over a gigabyte for that file.
+              against the earlier release this package depended on, which allocated over a gigabyte for that file.
             tests:
               - ImageCropTool_Crop_PngInflatingBeyondItsDeclaredSize_IsRefusedWithoutInflatingIt
 

@@ -100,7 +100,7 @@ Design*. It is taken **without** `PrivateAssets` because it is needed at run tim
 application that attaches the family. It was chosen on the property that its decoders are safe
 managed code and its packages carry no native binaries, which is what makes parsing hostile input
 consistent with this library's thesis. It is a prerelease pin, and a stable release of this package
-waits on a stable CanvasNet 0.2.0; see *CanvasNet Design*.
+waits on a stable CanvasNet release; see *CanvasNet Design*.
 
 The package does **not** depend on AgentKitTools. The image family's refusal for an `.svg` file
 names `image_view`, a tool of this same family, so no tool of the text family is named and no

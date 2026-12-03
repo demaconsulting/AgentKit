@@ -66,7 +66,8 @@ dotnet add package DemaConsulting.AgentKit.Agents.ChatClient   # any IChatClient
 dotnet add package DemaConsulting.AgentKit.Agents.Copilot      # the GitHub Copilot runtime
 ```
 
-An application on the GitHub Copilot runtime needs the GitHub Copilot CLI, version 1.0.113 or later,
+An application on the GitHub Copilot runtime needs the GitHub Copilot CLI, at least the minimum version
+given under *Installing the Copilot CLI*,
 installed on the machine it runs on — AgentKit finds it and runs it as a confined runtime, so the
 application ships no runtime of its own:
 
@@ -1056,10 +1057,10 @@ AgentKit will run with:
 copilot --no-auto-update --version
 ```
 
-`copilot --version` can report a different version. With an installed 1.0.106 executable and 1.0.114 already in the
-CLI's package cache, `copilot --version` reported 1.0.114, while `copilot --no-auto-update --version` reported 1.0.106 —
-the version built into the executable, which is the one AgentKit runs. If the built-in version is too old, upgrade the
-installation itself: `winget upgrade GitHub.Copilot`, `brew upgrade --cask copilot-cli`,
+`copilot --version` can report a different version. With an older executable installed and a newer release already in
+the CLI's package cache, `copilot --version` reported the newer release, while `copilot --no-auto-update --version`
+reported the older one — the version built into the executable, which is the one AgentKit runs. If the built-in version
+is too old, upgrade the installation itself: `winget upgrade GitHub.Copilot`, `brew upgrade --cask copilot-cli`,
 `npm install -g @github/copilot@latest`, or run the install script again. `CopilotRuntime.StartAsync` checks the version
 before it starts anything and refuses an older CLI with a message that says all of this.
 
@@ -1104,14 +1105,15 @@ In*.
 ### Bundling the Runtime Instead
 
 A host that cannot rely on an installed CLI runs the runtime `Microsoft.Copilot.SDK` bundles, by
-opting in and referencing the SDK directly:
+opting in and referencing the SDK directly, at the version `DemaConsulting.AgentKit.Agents.Copilot`
+depends on:
 
 ```csharp
 var options = new CopilotRuntimeOptions(dataDirectory, runtimeSource: CopilotRuntimeSource.Bundled);
 ```
 
 ```bash
-dotnet add package Microsoft.Copilot.SDK --version 2.0.1
+dotnet add package Microsoft.Copilot.SDK --version <the version AgentKit depends on>
 ```
 
 The SDK downloads its native runtime when the project that references it builds — about 100 MB from
@@ -1589,7 +1591,7 @@ This release changes the default runtime from the one the SDK bundles to the Cop
 the machine. These are breaking changes, accepted while the package is pre-1.0:
 
 - **The default runtime is the installed CLI.** A machine running the application needs the Copilot
-  CLI, version 1.0.113 or later; see *Installing the Copilot CLI*. To keep the bundled runtime, pass
+  CLI, at least the minimum version; see *Installing the Copilot CLI*. To keep the bundled runtime, pass
   `runtimeSource: CopilotRuntimeSource.Bundled` to `CopilotRuntimeOptions` and keep the host's direct
   `Microsoft.Copilot.SDK` reference. Otherwise that reference can be removed, which removes the
   runtime from the application's output.
@@ -1652,7 +1654,7 @@ GitHub host:
 ### Migrating from the Earlier Adapter
 
 Earlier releases of this package wrapped the Agent Framework's `Microsoft.Agents.AI.GitHub.Copilot`
-adapter over `GitHub.Copilot.SDK` 1.0.x. Moving to the current release:
+adapter over the earlier `GitHub.Copilot.SDK` package. Moving to the current release:
 
 - Replace `using GitHub.Copilot;` with `using Microsoft.Copilot;`, and `using Microsoft.Copilot.Rpc;`
   where you reference permission decisions.

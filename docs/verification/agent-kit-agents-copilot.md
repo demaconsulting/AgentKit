@@ -861,7 +861,7 @@ sign-in folder was left behind.
 
 When L-S3 came to require the refusal of the token without its host, and L-S3 and L-S5 to check a refusal for secrets
 before any assertion that echoes it and to log only its length, the two were re-run on 2026-11-22, on the same machine,
-installed CLI 1.0.114 and model `gpt-5.6-luna`, with `COPILOT_CLI_PATH` removed from the shell first, filtered to those
+installed CLI and model `gpt-5.6-luna`, with `COPILOT_CLI_PATH` removed from the shell first, filtered to those
 two tests; both passed. The account was on the machine's GitHub Enterprise Cloud host, as before. L-S3 signed in as
 `GitHubToken` on that host, and the same token without the host was refused with the host hint and without the token;
 L-S5 was refused listing all four sources and carrying no secret.
@@ -877,30 +877,32 @@ When the installed Copilot CLI became the default runtime, the suite — now 26 
 on 2026-11-21, on the same machine and model, once on each runtime source, with `COPILOT_CLI_PATH`
 removed from the shell first and each run's log written to its own folder through
 `AGENTKIT_COPILOT_LIVE_LOG_DIRECTORY`. Before the runs, the machine's WinGet installation reported
-1.0.114 both to `copilot --version` and to `copilot --no-auto-update --version`.
+the same version, newer than the minimum, both to `copilot --version` and to
+`copilot --no-auto-update --version`.
 
 - **Installed CLI, found by discovery.** Built with `CopilotSkipCliDownload` set, so the output held no
   bundled runtime, and run with `AGENTKIT_COPILOT_LIVE_RUNTIME` set to `installed` and no CLI path.
   Discovery chose the WinGet `copilot.exe` under
   `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.Copilot_…`, the first on `PATH`, ahead of the
   Visual Studio Code launcher that follows it. All 26 tests passed, in 8 minutes 17 seconds. L0
-  reported that CLI, version 1.0.114 and protocol 4; the start, including discovery and the version
+  reported that CLI, its version and protocol 4; the start, including discovery and the version
   probe, took 4 seconds. L3 listed 15 Windows built-ins; L9 rotated three times; L11's in-process
   control failed with `FFI runtime library not found` on the bogus folder while the owned runtime
   exposed exactly the two supplied tools; L15 listed no plugin, skill, instruction source or agent,
   with a system prompt of 3,252 tokens against 3,461 for the control.
 - **Bundled runtime.** Built without the property, so the SDK provisioned its runtime into the
   suite's output, and run with `AGENTKIT_COPILOT_LIVE_RUNTIME` set to `bundled`. All 26 tests passed,
-  in 6 minutes 23 seconds; L0 reported no CLI path, version 1.0.114 and protocol 4, and the start took
+  in 6 minutes 23 seconds; L0 reported no CLI path, the same version and protocol 4, and the start took
   1 second. L3, L9, L11 and L15 observed the same as on the installed CLI, with 3,463 tokens for L15's
   control.
-- **Refusal of a CLI older than the minimum.** The standalone CLI 1.0.106 release for Windows, from a
+- **Refusal of a CLI older than the minimum.** A standalone CLI release for Windows older than the
+  minimum, from a
   scratch folder, named with `AGENTKIT_COPILOT_LIVE_CLI_PATH`, with `LOCALAPPDATA` pointed at a
   scratch folder in that shell only, so the CLI unpacked its package there rather than into the
   user's cache; only L0 was run. The probe, including that first unpacking, took 37 seconds, and the
   start was refused before any runtime started. The fixture's log recorded: "Runtime start refused:
-  InvalidOperationException: The Copilot CLI at '…\106\copilot.exe' is version 1.0.106, which is too
-  old for AgentKit: it needs version 1.0.113 or later, which speaks SDK protocol version 4. AgentKit
+  InvalidOperationException: The Copilot CLI at '…\copilot.exe' is version …, which is too
+  old for AgentKit: it needs version … or later, which speaks SDK protocol version 4. AgentKit
   starts the CLI with --no-auto-update, which runs the version built into the installed executable;
   check that version with 'copilot --no-auto-update --version'. A newer version that auto-update or
   'copilot update' downloaded is kept in the CLI's package cache, and 'copilot --version' can report
@@ -908,11 +910,13 @@ removed from the shell first and each run's log written to its own folder throug
   AgentKit runs. Upgrade the installation itself: …", followed by the upgrade command per
   installation method (`winget upgrade GitHub.Copilot`, `brew upgrade --cask copilot-cli`,
   `npm install -g @github/copilot@latest`, the install script again) and the `cliPath` and
-  `CopilotRuntimeSource.Bundled` alternatives. The elided folder is the scratch folder.
+  `CopilotRuntimeSource.Bundled` alternatives. The elided folder is the scratch folder, and the elided
+  versions are the CLI's version and the minimum.
 - **Refusal of the last version before the minimum.** Re-recorded later on 2026-11-21 with a stand-in
-  console program, `copilot.exe`, built in a scratch folder, that prints `GitHub Copilot CLI 1.0.112.`
-  and exits, named the same way; only L0 was run. The start was refused 0.2 seconds after it began,
-  before any runtime started, with the same text naming the stand-in's path and version 1.0.112.
+  console program, `copilot.exe`, built in a scratch folder, that prints the banner of the last
+  version before the minimum and exits, named the same way; only L0 was run. The start was refused
+  0.2 seconds after it began, before any runtime started, with the same text naming the stand-in's
+  path and version.
 - **Refusal of a batch file.** An empty `copilot.cmd` in a scratch folder, named the same way; only L0
   was run. The start was refused when the options were built, before any process started, with
   "ArgumentException: The Copilot CLI path '…\copilot.cmd' is a batch file, which Windows runs through
@@ -921,38 +925,40 @@ removed from the shell first and each run's log written to its own folder throug
   npm-loader.js (under %APPDATA%\npm\node_modules\@github\copilot), which AgentKit runs with node.
   (Parameter 'cliPath')". The file was never run.
 - **The version that runs.** Measured beforehand with scratch caches, leaving the user's cache
-  untouched: the standalone 1.0.106 executable, with a cache that already held an unpacked 1.0.114,
-  reported 1.0.106 to `--no-auto-update --version` and 1.0.114 without the switch — the newest cached
-  package. The machine's WinGet executable had itself been upgraded earlier that day, so its built-in
-  version was 1.0.114 and both commands reported 1.0.114. The installation, not a downloaded package,
-  decides the version AgentKit runs.
+  untouched: the standalone executable older than the minimum, with a cache that already held an
+  unpacked newer release, reported its own version to `--no-auto-update --version` and the newer one
+  without the switch — the newest cached package. The machine's WinGet executable had itself been
+  upgraded earlier that day, so its built-in version was the newest and both commands reported it.
+  The installation, not a downloaded package, decides the version AgentKit runs.
 - **Earlier evidence.** Earlier on 2026-11-21, before the refusal text took its present wording and
-  with the same discovery, probe and launch code, the standalone CLI 1.0.113 release (checked against
-  the release's `SHA256SUMS.txt`), named by `AGENTKIT_COPILOT_LIVE_CLI_PATH` with a scratch
-  `LOCALAPPDATA`, passed all 26 tests, and `@github/copilot` 1.0.113 installed with npm into a scratch
-  prefix and named by its `npm-loader.js`, which AgentKit probes and the SDK runs under `node`, passed
-  L0 and L1, reporting version 1.0.113 and protocol 4 and exactly the two supplied tools.
+  with the same discovery, probe and launch code, the standalone CLI release at exactly the minimum
+  (checked against the release's `SHA256SUMS.txt`), named by `AGENTKIT_COPILOT_LIVE_CLI_PATH` with a
+  scratch `LOCALAPPDATA`, passed all 26 tests, and `@github/copilot` at the same version, installed
+  with npm into a scratch prefix and named by its `npm-loader.js`, which AgentKit probes and the SDK
+  runs under `node`, passed L0 and L1, reporting that version and protocol 4 and exactly the two
+  supplied tools.
 
 Afterwards the scratch folders, including those of the re-recorded refusals, were deleted, and the
-machine's `copilot --version` and `copilot --no-auto-update --version` still reported 1.0.114 and its
+machine's `copilot --version` and `copilot --no-auto-update --version` still reported the same version
+as before and its
 package cache held the same versions as before the runs. Later runs of the CI job record their results
 in the `live-copilot-suite-<variant>` artifacts of each workflow run.
 
 When the model catalog was added, before the installed CLI became the default, its three tests, L16 to L18, were run on
-2026-11-21 on the same machine, on the bundled runtime, the only source then, with the model `claude-haiku-5.5` and SDK
-2.0.1; only those three were run that day, and all three passed. The uncached query and the client's cached listing both
-returned 24 entries, including the automatic choice, which the catalog skipped. The catalog described `claude-haiku-5.5`
-with tier windows of 228,000 (`default`) and 1,000,000 (`long_context`). Sessions created at the effort `low` reported a
-usage limit of 100,000 in `default` and 872,000 in `long_context`: the prompt budget the runtime enforces, which is
-smaller than the tier's total window. This is the observation recorded under "Context Tiers and the Reported Limit" in
-*CopilotModelCatalog Unit Design*. The effort `not-an-effort` was refused with "Model 'claude-haiku-5.5' does not
-support reasoning effort 'not-an-effort'. Supported: low, medium, high, xhigh, max."
+2026-11-21 on the same machine, on the bundled runtime, the only source then, with the model `claude-haiku-5.5` and the
+SDK version then referenced; only those three were run that day, and all three passed. The uncached query and the
+client's cached listing both returned 24 entries, including the automatic choice, which the catalog skipped. The catalog
+described `claude-haiku-5.5` with tier windows of 228,000 (`default`) and 1,000,000 (`long_context`). Sessions created
+at the effort `low` reported a usage limit of 100,000 in `default` and 872,000 in `long_context`: the prompt budget the
+runtime enforces, which is smaller than the tier's total window. This is the observation recorded under "Context Tiers
+and the Reported Limit" in *CopilotModelCatalog Unit Design*. The effort `not-an-effort` was refused with "Model
+'claude-haiku-5.5' does not support reasoning effort 'not-an-effort'. Supported: low, medium, high, xhigh, max."
 
 After the branch was rebased onto the installed CLI default, L16 to L18 were run again on 2026-11-22,
 on the same machine and model, on the installed CLI found by discovery: built with
 `CopilotSkipCliDownload` set, run with `AGENTKIT_COPILOT_LIVE_RUNTIME` set to `installed`, no CLI path
 and `COPILOT_CLI_PATH` removed from the shell first, and filtered to `CopilotModelCatalogLiveTests`.
-The fixture started the WinGet `copilot.exe`, version 1.0.114 and protocol 4. All three tests passed,
+The fixture started the WinGet `copilot.exe`, at the machine's installed version and protocol 4. All three tests passed,
 in 36 seconds. The uncached query and the client's cached listing again both returned 24 entries,
 and the catalog skipped the automatic choice. It described `claude-haiku-5.5` as usable, with tool
 calls, vision and reasoning, tier windows of 228,000 (`default`) and 1,000,000 (`long_context`), and

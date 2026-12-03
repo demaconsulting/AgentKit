@@ -183,7 +183,7 @@ sections:
               after the caller's environment, which is why the second client exists. AgentKit's tests
               build these options — the client token, the helper's CodingAgent options on the same
               executable, the session provider and its arguments — and prove the SDK types carry them;
-              the opt-in live suite shows the runtime honors them (L-S1 to L-S4). In version 2.0.1 the
+              the opt-in live suite shows the runtime honors them (L-S1 to L-S4). In the referenced version the
               account list fails to deserialize any account other than a stored sign-in, so the package
               reads it only after the status reports a stored sign-in, and treats a failure as a
               finding (L-S1, with the GitHub CLI hidden from the helper).

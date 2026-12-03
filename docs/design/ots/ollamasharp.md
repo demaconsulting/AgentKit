@@ -28,8 +28,8 @@ must stay free of any one of them.
 - The `IChatClient` implementation's mapping of the provider-neutral request options AgentKit's model
   selection travels on: `ChatOptions.Reasoning.Effort` becomes Ollama's `think` (`None` as `false`;
   `Low`, `Medium` and `High` as the matching string; `ExtraHigh` as `"high"`), and `ChatOptions.ModelId`
-  becomes the request's `model`. This was read from OllamaSharp's `AbstractionMapper` at tag 5.5.2,
-  the version referenced
+  becomes the request's `model`. This was read from OllamaSharp's `AbstractionMapper` at the tag
+  of the version referenced in the project file
 - For `OllamaModelCatalog` only: `ListLocalModelsAsync`, the server's model listing (`/api/tags`),
   and `ShowModelAsync`, each model's description (`/api/show`). Of `ShowModelResponse` the catalog
   reads `Capabilities`; `Info.ExtraInfo`, for `{arch}.context_length` and the `{arch}.vision.*` keys;

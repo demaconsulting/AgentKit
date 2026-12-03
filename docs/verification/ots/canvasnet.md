@@ -91,10 +91,10 @@ whose pixel data inflates to half a gigabyte, is offered to the image crop tool,
 the tool performs is then repeated on the same bytes while the calling thread's allocation is
 measured — that step is synchronous, so the per-thread counter is unaffected by concurrent tests.
 
-**Expected**: The undecodable refusal naming the declared size, with the decode step having allocated
-less than a quarter of the inflated size — so the decoder rejected the pixel data without inflating it.
-The same scenario run against the 0.1.0 release allocated over a gigabyte and failed, which is
-what shows the scenario observes the bound rather than passing regardless of it.
+**Expected**: The undecodable refusal naming the declared size, with the decode step having allocated less than a
+quarter of the inflated size — so the decoder rejected the pixel data without inflating it. The same scenario run
+against the earlier release this package depended on allocated over a gigabyte and failed, which is what shows the
+scenario observes the bound rather than passing regardless of it.
 
 **Requirement coverage**: `AgentKit-OTS-CanvasNet-BoundedInflate`.
 

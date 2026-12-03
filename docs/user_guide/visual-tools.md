@@ -261,7 +261,7 @@ delivers tool images directly. Text preview needs no image delivery at all.
 ## Known Limitations
 
 `DemaConsulting.AgentKit.Tools.Visual` draws through the CanvasNet libraries, currently a prerelease
-of version 0.2.0; a stable release of the package waits on a stable CanvasNet 0.2.0.
+(the version pinned in the project file); a stable release of the package waits on a stable CanvasNet release.
 
 `VisualOptions` sets only one of the library's resource limits, the OpenSCAD triangle limit
 (`ScadMaxTriangles`). Vega-Lite, Mermaid and PlantUML drawings are drawn under the library's default
