@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DemaConsulting.AgentKit.Tools.Visual.Diagram;
 using DemaConsulting.HelpCards.Catalog;
 using Microsoft.Extensions.AI;
@@ -12,7 +13,7 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Diagram;
 ///     library's real help catalog filtered as a pack filters it, because what the tool promises is
 ///     the text a model reads.
 /// </remarks>
-public class DiagramHelpToolTests
+public partial class DiagramHelpToolTests
 {
     /// <summary>
     ///     Proves the published tool name is the family-qualified name the pack claims.
@@ -103,20 +104,22 @@ public class DiagramHelpToolTests
         var card = Assert.IsType<string>(await InvokeAsync(tool, "mermaid/flowchart"));
         var alias = Assert.IsType<string>(await InvokeAsync(tool, " Mermaid/Graph "));
 
-        // Assert: the card's title and summary, every example's source in a fenced block of its
-        // language, and the same card by alias
+        // Assert: the card's title and summary, every example's whole source as the body of a
+        // fenced block of its language, and the same card by alias
         Assert.StartsWith("# " + expected.Title + "\n", card, StringComparison.Ordinal);
         Assert.Contains(expected.Summary, card, StringComparison.Ordinal);
         Assert.NotEmpty(expected.Examples);
+        var blocks = FencedBlocks(card);
         foreach (var example in expected.Examples)
         {
-            Assert.Contains("```" + example.Language + "\n", card, StringComparison.Ordinal);
-            Assert.Contains(example.Content.TrimEnd(), card, StringComparison.Ordinal);
+            var source = Normalize(example.Content);
+            Assert.Contains(blocks, block => block.Language == example.Language && block.Body == source);
         }
 
-        Assert.Contains("flowchart LR", card, StringComparison.Ordinal);
+        Assert.Contains(blocks, block => block.Language == "mermaid" && block.Body.Contains("flowchart LR", StringComparison.Ordinal));
         Assert.Equal(card, alias);
     }
+
     /// <summary>
     ///     Proves a card lists the topics below it, and the cards written for the application are
     ///     hidden from that list and cannot be found.
@@ -133,9 +136,11 @@ public class DiagramHelpToolTests
         var options = Assert.IsType<string>(await InvokeAsync(tool, "mermaid/options"));
         var files = Assert.IsType<string>(await InvokeAsync(tool, "files"));
 
-        // Assert: the topics below are listed, without the options card; host cards are refused
-        Assert.Contains("- mermaid/flowchart", mermaid, StringComparison.Ordinal);
-        Assert.DoesNotContain("- mermaid/options", mermaid, StringComparison.Ordinal);
+        // Assert: the card's own list of the topics below it names the flowchart card, the options
+        // card appears nowhere on the card, and host cards are refused
+        var below = Section(mermaid, "Cards");
+        Assert.Contains("- mermaid/flowchart\n", below, StringComparison.Ordinal);
+        Assert.DoesNotContain("mermaid/options", mermaid, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", options, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", files, StringComparison.Ordinal);
     }
@@ -193,6 +198,56 @@ public class DiagramHelpToolTests
     {
         return DiagramHelpTool.Create(DiagramHelpTool.CatalogFor(formats), formats);
     }
+
+    /// <summary>
+    ///     Finds every fenced code block of a card: its info string and its body, without the fence
+    ///     lines and with line endings normalized.
+    /// </summary>
+    /// <param name="card">The card text.</param>
+    /// <returns>The blocks, in the order they appear.</returns>
+    private static List<(string Language, string Body)> FencedBlocks(string card)
+    {
+        return FencedBlock().Matches(Normalize(card))
+            .Select(match => (match.Groups["lang"].Value.Trim(), Normalize(match.Groups["body"].Value)))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     Gets the text of one second-level section of a card, from its heading to the next
+    ///     second-level heading or the end.
+    /// </summary>
+    /// <param name="card">The card text.</param>
+    /// <param name="heading">The heading text, without the leading <c>## </c>.</param>
+    /// <returns>The section's text after its heading line, ending with a line feed.</returns>
+    private static string Section(string card, string heading)
+    {
+        var text = Normalize(card) + "\n";
+        var marker = "\n## " + heading + "\n";
+        var start = text.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"The card has no '## {heading}' section.");
+        start += marker.Length;
+        var end = text.IndexOf("\n## ", start, StringComparison.Ordinal);
+        return end < 0 ? text[start..] : text[start..(end + 1)];
+    }
+
+    /// <summary>
+    ///     Normalizes line endings to line feeds and removes trailing white space, so a block body
+    ///     can be compared with an example's content exactly.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The normalized text.</returns>
+    private static string Normalize(string text)
+    {
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+    }
+
+    /// <summary>
+    ///     Matches a fenced code block: an opening fence of three or more backticks with an info
+    ///     string, the body, and a closing fence of the same length on its own line.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex(@"^(?<fence>`{3,})(?<lang>[^`\n]*)\n(?<body>.*?)\n\k<fence>[ \t]*$", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex FencedBlock();
 
     /// <summary>
     ///     Invokes the tool for one topic exactly as a runtime would.

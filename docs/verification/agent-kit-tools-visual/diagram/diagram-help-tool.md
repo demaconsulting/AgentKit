@@ -57,18 +57,17 @@ with its summary, including `mermaid` and `scad`; no nested topic and no `files`
 
 **Test**: `DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources`
 
-`mermaid/flowchart` returns the card headed by the card's title, with its summary and, for each of
-its examples, the example's source in a fence of the example's language — a `mermaid` fence holding
-a flowchart; `Mermaid/Graph` (an alias, in other case, with spaces) returns the same text. Also
-evidence for `AgentKit-OTS-CanvasNet-HelpCatalog`, `AgentKit-OTS-HelpCards-Lookup` and
-`AgentKit-OTS-HelpCards-Render`.
+`mermaid/flowchart` returns the card headed by the card's title, with its summary and, for each of its examples, a
+fenced block of the example's language whose body is exactly the example's source — a `mermaid` block holding a
+flowchart; `Mermaid/Graph` (an alias, in other case, with spaces) returns the same text. Also evidence for
+`AgentKit-OTS-CanvasNet-HelpCatalog`, `AgentKit-OTS-HelpCards-Lookup` and `AgentKit-OTS-HelpCards-Render`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-HostCardsHidden: Host-Oriented Cards Are Hidden
 
 **Test**: `DiagramHelpTool_Help_HostOrientedCards_AreHidden`
 
-The `mermaid` card lists `mermaid/flowchart` but not `mermaid/options`; `mermaid/options` and
-`files` are refused as `TargetNotFound`. Also evidence for `AgentKit-OTS-HelpCards-TagFilter`.
+The `mermaid` card lists `mermaid/flowchart` in its `## Cards` section and names `mermaid/options` nowhere;
+`mermaid/options` and `files` are refused as `TargetNotFound`. Also evidence for `AgentKit-OTS-HelpCards-TagFilter`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-UnknownTopicSuggests: An Unknown Topic Is Refused With Suggestions
 
