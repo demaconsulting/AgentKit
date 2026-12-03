@@ -2154,6 +2154,14 @@ reviews:
       - "docs/verification/ots/microsoft-copilot-sdk.md"                    # OTS verification
       - "test/DemaConsulting.AgentKit.Agents.Copilot.LiveTests/**/*.cs"      # opt-in live integration suite
 
+  # OTS-MicrosoftExtensionsAI Review (one per OTS item)
+  - id: OTS-MicrosoftExtensionsAI
+    title: Review that Microsoft.Extensions.AI Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/microsoft-extensions-ai.yaml"                   # OTS requirements
+      - "docs/design/ots/microsoft-extensions-ai.md"                        # OTS integration design
+      - "docs/verification/ots/microsoft-extensions-ai.md"                  # OTS verification
+
   # OTS-MicrosoftExtensionsAIAbstractions Review (one per OTS item)
   - id: OTS-MicrosoftExtensionsAIAbstractions
     title: Review that Microsoft.Extensions.AI.Abstractions Provides Required Functionality

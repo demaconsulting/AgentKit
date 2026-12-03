@@ -18,4 +18,7 @@ package AgentKitToolsVisual_ImagePack {
 
     // The pack is configured by the host's rendering options and checks their one cross-value rule.
     dependency ImagePack to AgentKitToolsVisual_VisualOptions::VisualOptions;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ImagePack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

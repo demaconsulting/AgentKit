@@ -15,4 +15,7 @@ package AgentKitToolsVisual_ImageCropTool {
 
     // Relies on the CanvasNet runtime OTS item.
     dependency ImageCropTool to OtsDependencies::CanvasNet;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ImageCropTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

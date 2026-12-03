@@ -9,7 +9,8 @@ carries none of its own. `AgentKitToolsVisual` carries one, `CanvasNet` (taken t
 imaging library the image family reads dimensions, extracts regions and draws documents with; it is a runtime dependency
 rather than a build-time one, so it is referenced without `PrivateAssets` and reaches a consuming application
 transitively. The three provider-specific packages each carry runtime dependencies of their own, deliberately kept out
-of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI` (the Microsoft Agent Framework runtime),
+of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI` (the Microsoft Agent Framework runtime, which
+brings the `Microsoft.Extensions.AI` chat-client middleware),
 `AgentKitAgentsCopilot` carries `Microsoft.Copilot.SDK` (the GitHub Copilot SDK, whose native runtime the hosting
 application provisions by referencing the SDK directly) and `Microsoft.Agents.AI.Abstractions` (the Agent Framework's
 agent and session base types, for the agent AgentKit carries over Copilot sessions), and `AgentKitAgentsOllama` carries
@@ -27,8 +28,9 @@ is placed inside the package.
 
 ## Runtime OTS Items
 
-These are shipped with the AgentKit packages. Each is a part of the system that references it, and each unit that uses
-it records a dependency on it in the architecture model.
+These are shipped with the AgentKit packages, directly or transitively. Each is a part of every system with a unit
+that imports it, and each such unit records a dependency on it in the architecture model. The Used By column lists
+those packages.
 
 | OTS Item | Used By (`DemaConsulting.AgentKit.*`) | Purpose |
 | --- | --- | --- |
@@ -36,7 +38,8 @@ it records a dependency on it in the architecture model.
 | Microsoft.Agents.AI | Agents.ChatClient | `ChatClientAgent`, an `AIAgent` built from an `IChatClient` |
 | Microsoft.Agents.AI.Abstractions | Agents.ChatClient, Agents.Copilot | `AIAgent`, `AgentSession`, context providers |
 | Microsoft.Copilot.SDK | Agents.Copilot | `CopilotClient`, session options, permission RPC, events |
-| Microsoft.Extensions.AI.Abstractions | Core, Agents.Ollama | The `AIFunction`/`AIContent` tool currency |
+| Microsoft.Extensions.AI | Agents.ChatClient | `FunctionInvokingChatClient`, `ChatClientBuilder` |
+| Microsoft.Extensions.AI.Abstractions | Core, Tools, Tools.Visual, Agents.* | `AIFunction`/`AIContent` tool currency |
 | OllamaSharp | Agents.Ollama | Loaded-model report, context-length option |
 
 Each runtime item's design document (`docs/design/ots/{ots-name}.md`) records its Purpose, Features Used, and

@@ -12,4 +12,7 @@ package AgentKitTools_AgentRunTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/agent/agent-run-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency AgentRunTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

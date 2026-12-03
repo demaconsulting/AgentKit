@@ -17,6 +17,9 @@ package AgentKitAgentsChatClient_ChatClientProviderSessionFactory {
     // settings decorator.
     dependency ChatClientProviderSessionFactory to AgentKitCore_ModelSettingsChatClient::ModelSettingsChatClient;
 
-    // Relies on the Microsoft.Agents.AI runtime OTS item.
-    dependency ChatClientProviderSessionFactory to OtsDependencies::MicrosoftAgentsAI;
+    // Relies on the Microsoft.Extensions.AI runtime OTS item.
+    dependency ChatClientProviderSessionFactory to OtsDependencies::MicrosoftExtensionsAI;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ChatClientProviderSessionFactory to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

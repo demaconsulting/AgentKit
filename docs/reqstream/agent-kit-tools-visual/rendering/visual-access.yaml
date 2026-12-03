@@ -46,6 +46,8 @@ sections:
                   is not. The policy judges the real path of the opened file and refuses links
                   below the starting folder, so the written path alone cannot carry a reference
                   out of the grant.
+                children:
+                  - AgentKit-OTS-CanvasNet-FileAccessPolicy
                 tests:
                   - VisualAccess_ToFileAccess_LinkEscape_IsRefused
 
@@ -58,6 +60,8 @@ sections:
                   A deny pattern is how an application keeps secrets inside an otherwise readable
                   workspace. A render that honored the grant's root but not its patterns would
                   draw exactly the file the application excluded.
+                children:
+                  - AgentKit-OTS-CanvasNet-FileAccessPolicy
                 tests:
                   - VisualAccess_ToFileAccess_DenyPatternInsideTheGrant_IsRefused
 
@@ -81,6 +85,8 @@ sections:
                 justification: |
                   An included text file is drawn as text, and a data file's values are drawn as a
                   chart, so either discloses content as surely as a picture does.
+                children:
+                  - AgentKit-OTS-CanvasNet-FileAccessPolicy
                 tests:
                   - VisualAccess_ToFileAccess_IncludedFileOutside_IsRefused
 

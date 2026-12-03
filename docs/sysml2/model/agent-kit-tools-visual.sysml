@@ -30,5 +30,6 @@ package AgentKitToolsVisual {
         part renderingSubsystem : Rendering;
         part visualOptions : VisualOptions;
         part canvasNet : CanvasNet;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

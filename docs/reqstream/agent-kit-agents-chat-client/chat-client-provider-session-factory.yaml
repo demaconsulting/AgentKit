@@ -42,7 +42,7 @@ sections:
               provoked the rotation, and two sessions run at once would overwrite each other's
               reading, which the concurrency this contract promises does not allow.
             children:
-              - AgentKit-OTS-MicrosoftAgentsAI-FunctionInvokingChatClient
+              - AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient
             tests:
               - ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript
               - ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum

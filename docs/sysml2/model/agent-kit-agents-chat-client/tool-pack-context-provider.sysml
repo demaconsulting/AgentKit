@@ -13,6 +13,12 @@ package AgentKitAgentsChatClient_ToolPackContextProvider {
         }
     }
 
+    // Relies on the Microsoft.Agents.AI runtime OTS item.
+    dependency ToolPackContextProvider to OtsDependencies::MicrosoftAgentsAI;
+
     // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
     dependency ToolPackContextProvider to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolPackContextProvider to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

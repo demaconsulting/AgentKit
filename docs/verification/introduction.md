@@ -265,6 +265,8 @@ The following runtime OTS items are also covered:
 - **Microsoft.Copilot.SDK** — the GitHub Copilot SDK providing `CopilotClient`, the session options
   shared by session creation and resumption, the session lifecycle and event stream, and the
   permission RPC
+- **Microsoft.Extensions.AI** — the chat-client middleware `Microsoft.Agents.AI` brings, providing
+  `FunctionInvokingChatClient` and `ChatClientBuilder`
 - **Microsoft.Extensions.AI.Abstractions** — the runtime library providing the
   `AIFunction`/`AIContent` tool currency
 - **OllamaSharp** — the Ollama client library providing the loaded-model report carrying a running

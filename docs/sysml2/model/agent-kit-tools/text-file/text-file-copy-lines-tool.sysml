@@ -12,4 +12,7 @@ package AgentKitTools_TextFileCopyLinesTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-copy-lines-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileCopyLinesTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

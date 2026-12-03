@@ -12,4 +12,7 @@ package AgentKitTools_TextFileSearchTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-search-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileSearchTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

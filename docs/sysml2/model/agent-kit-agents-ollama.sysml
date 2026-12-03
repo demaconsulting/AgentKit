@@ -32,7 +32,7 @@ package AgentKitAgentsOllama {
         part ollamaContextWindow : OllamaContextWindow;
         part ollamaContextSizingChatClient : OllamaContextSizingChatClient;
         part ollamaModelCatalog : OllamaModelCatalog;
-        part ollamaSharp : OllamaSharp;
         part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
+        part ollamaSharp : OllamaSharp;
     }
 }

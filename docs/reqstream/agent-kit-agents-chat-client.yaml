@@ -67,7 +67,7 @@ sections:
         children:
           - AgentKitAgentsChatClient-ChatClientAgentFactory-UseImagePromotion
           - AgentKitAgentsChatClient-ChatClientAgentFactory-UseImagePromotionRefusesAboveFunctionInvocation
-          - AgentKit-OTS-MicrosoftAgentsAI-ChatClientBuilder
+          - AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder
         tests:
           - AgentKitAgentsChatClient_ImagePromotion_BuilderExtension_PromotesBeneathFunctionInvocation
 
@@ -166,7 +166,7 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-SeedsTheCreatedSession
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RejectsInvalidArguments
-          - AgentKit-OTS-MicrosoftAgentsAI-FunctionInvokingChatClient
+          - AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient
         tests:
           - AgentKitAgentsChatClient_Session_AnswersAndReportsTheProvidersOccupancy
           - AgentKitAgentsChatClient_Session_RotatesOnTheProvidersUsage_AndSeedsTheReplacement

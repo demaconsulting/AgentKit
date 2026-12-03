@@ -75,7 +75,7 @@ sections:
               such as Ollama through OllamaSharp its tool-returned images then never reached the
               model. Installing it must be one call in the pipeline builder the host already uses.
             children:
-              - AgentKit-OTS-MicrosoftAgentsAI-ChatClientBuilder
+              - AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder
             tests:
               - ChatClientAgentFactory_UseImagePromotion_InstallsDecoratorBeneathFunctionInvocation
               - ChatClientAgentFactory_UseImagePromotion_NullBuilder_Throws
@@ -89,6 +89,8 @@ sections:
               promotes nothing and images are silently dropped again — the failure it exists to
               prevent. Refusing the misplaced pipeline when it is built, naming the correct order,
               turns a silent defect into one the host sees immediately.
+            children:
+              - AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder
             tests:
               - ChatClientAgentFactory_UseImagePromotion_AboveFunctionInvocation_Throws
 

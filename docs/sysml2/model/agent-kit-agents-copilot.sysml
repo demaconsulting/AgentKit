@@ -65,7 +65,8 @@ package AgentKitAgentsCopilot {
         part copilotSignIn : CopilotSignIn;
         part copilotSummarizer : CopilotSummarizer;
         part copilotTurnChannel : CopilotTurnChannel;
-        part microsoftCopilotSDK : MicrosoftCopilotSDK;
         part microsoftAgentsAIAbstractions : MicrosoftAgentsAIAbstractions;
+        part microsoftCopilotSDK : MicrosoftCopilotSDK;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

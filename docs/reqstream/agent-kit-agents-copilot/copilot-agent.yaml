@@ -112,6 +112,8 @@ sections:
               snapshot, as it is for the Agent Framework's own chat-client agent and the earlier
               adapter. Restoring a present but malformed state bag as an empty one would let the
               next run continue with wrong session metadata, and the earlier adapter refused it too.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAIAbstractions-AIAgent
             tests:
               - CopilotAgent_SerializeSession_RoundTripsTheSessionIdAndStateBag
               - CopilotAgent_DeserializeSession_NonObject_Throws

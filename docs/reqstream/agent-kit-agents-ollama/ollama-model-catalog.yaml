@@ -65,6 +65,8 @@ sections:
               choice is refused before the session starts rather than discovered by the server. The
               figure is a ceiling only: the running instance is usually far below it, which is why
               the window reading never accounts against it.
+            children:
+              - AgentKit-OTS-OllamaSharp-ModelDetails
             tests:
               - OllamaModelCatalog_ListAsync_CapturedServer_DescribesTheVisionModels
               - OllamaModelCatalog_Map_NoContextLength_ReportsNoCeiling
@@ -114,6 +116,8 @@ sections:
               The catalog contract lists models in the provider's order, and a host that groups or
               sorts its picker does so itself. A catalog that re-sorted one provider's models and not
               another's would give the same contract two meanings.
+            children:
+              - AgentKit-OTS-OllamaSharp-ModelDetails
             tests:
               - OllamaModelCatalog_ListAsync_KeepsTheServersOrder
               - OllamaModelCatalog_ListAsync_CapturedServer_DescribesTheVisionModels

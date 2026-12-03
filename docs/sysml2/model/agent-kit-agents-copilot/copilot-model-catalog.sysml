@@ -24,6 +24,6 @@ package AgentKitAgentsCopilot_CopilotModelCatalog {
     // the runtime's sign-in, and any other read failure is relayed as a redacted copy.
     dependency CopilotModelCatalog to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
 
-    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
-    dependency CopilotModelCatalog to OtsDependencies::MicrosoftCopilotSDK;
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency CopilotModelCatalog to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

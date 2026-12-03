@@ -273,6 +273,8 @@ The following runtime OTS items are also covered:
   resume session options, the permission RPC, the session lifecycle, the session event stream, and
   the build-time provisioning of the native Copilot runtime, the model listing, and the per-session
   inference options (reasoning effort and context tier)
+- **Microsoft.Extensions.AI** — the chat-client middleware `Microsoft.Agents.AI` brings, providing
+  `FunctionInvokingChatClient` and `ChatClientBuilder`
 - **Microsoft.Extensions.AI.Abstractions** — the runtime library providing the
   `AIFunction`/`AIContent` tool currency, and the request options (reasoning, output limit and model
   identifier) a model selection travels on

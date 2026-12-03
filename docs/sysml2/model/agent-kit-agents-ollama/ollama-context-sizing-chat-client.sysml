@@ -17,9 +17,6 @@ package AgentKitAgentsOllama_OllamaContextSizingChatClient {
     // beside the settings decorator that looks it up.
     dependency OllamaContextSizingChatClient to AgentKitCore_ModelSettingsChatClient::ModelSettingsChatClient;
 
-    // Relies on the OllamaSharp runtime OTS item.
-    dependency OllamaContextSizingChatClient to OtsDependencies::OllamaSharp;
-
     // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
     dependency OllamaContextSizingChatClient to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

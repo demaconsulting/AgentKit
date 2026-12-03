@@ -12,4 +12,7 @@ package AgentKitTools_TextFileReadTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-read-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileReadTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

@@ -156,4 +156,5 @@ includes:
   - docs/reqstream/ots/microsoft-agents-ai.yaml
   - docs/reqstream/ots/microsoft-agents-ai-abstractions.yaml
   - docs/reqstream/ots/microsoft-copilot-sdk.yaml
+  - docs/reqstream/ots/microsoft-extensions-ai.yaml
   - docs/reqstream/ots/ollamasharp.yaml

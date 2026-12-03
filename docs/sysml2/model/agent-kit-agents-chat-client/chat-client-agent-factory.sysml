@@ -18,4 +18,13 @@ package AgentKitAgentsChatClient_ChatClientAgentFactory {
 
     // Relies on the Microsoft.Agents.AI runtime OTS item.
     dependency ChatClientAgentFactory to OtsDependencies::MicrosoftAgentsAI;
+
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
+    // Relies on the Microsoft.Extensions.AI runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftExtensionsAI;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

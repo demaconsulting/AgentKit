@@ -12,4 +12,7 @@ package AgentKitTools_MarkdownPack {
             requirementFiles = ("docs/reqstream/agent-kit-tools/markdown/markdown-pack.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MarkdownPack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

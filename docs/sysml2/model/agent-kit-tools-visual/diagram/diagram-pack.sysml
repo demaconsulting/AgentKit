@@ -27,4 +27,7 @@ package AgentKitToolsVisual_DiagramPack {
 
     // Relies on the CanvasNet runtime OTS item.
     dependency DiagramPack to OtsDependencies::CanvasNet;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency DiagramPack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

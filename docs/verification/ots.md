@@ -5,7 +5,8 @@ This document describes the overall Off-The-Shelf (OTS) verification strategy fo
 ## Overview
 
 The OTS items this repository depends on fall into two groups, each verified in the way that suits
-it. `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Agents.AI`, `Microsoft.Agents.AI.Abstractions`,
+it. `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.AI`, `Microsoft.Agents.AI`,
+`Microsoft.Agents.AI.Abstractions`,
 `Microsoft.Copilot.SDK` and `OllamaSharp` are runtime libraries with no self-validation CLI; per
 `software-items.md` each is verified through AgentKit's own integration tests, which build and invoke
 real agents, session options, permission handlers, scripted runtime sessions and provider reports
@@ -28,6 +29,7 @@ tool executed correctly). Each runtime item's verification document
 | Microsoft.Agents.AI | AgentKit integration tests building an agent from an IChatClient |
 | Microsoft.Agents.AI.Abstractions | AgentKit tests running, streaming and serializing the Copilot agent |
 | Microsoft.Copilot.SDK | AgentKit tests over the session seam; opt-in live suite as supplementary evidence |
+| Microsoft.Extensions.AI | AgentKit tests running a real function-invocation loop and pipeline builder |
 | Microsoft.Extensions.AI.Abstractions | AgentKit integration tests building and invoking guarded tools |
 | OllamaSharp | AgentKit tests: real client on loopback; reports read, num_ctx on the wire |
 

@@ -128,6 +128,7 @@ input-files:
   - docs/verification/ots/microsoft-agents-ai.md
   - docs/verification/ots/microsoft-agents-ai-abstractions.md
   - docs/verification/ots/microsoft-copilot-sdk.md
+  - docs/verification/ots/microsoft-extensions-ai.md
   - docs/verification/ots/microsoft-extensions-ai-abstractions.md
   - docs/verification/ots/ollamasharp.md
   - docs/verification/ots/tools/apimark.md

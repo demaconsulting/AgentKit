@@ -40,5 +40,7 @@ package AgentKitAgentsChatClient {
         part toolPackContextProvider : ToolPackContextProvider;
         part microsoftAgentsAI : MicrosoftAgentsAI;
         part microsoftAgentsAIAbstractions : MicrosoftAgentsAIAbstractions;
+        part microsoftExtensionsAI : MicrosoftExtensionsAI;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

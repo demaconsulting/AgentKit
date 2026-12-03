@@ -1,0 +1,42 @@
+---
+# Microsoft.Extensions.AI OTS Software Requirements
+#
+# Requirements for the Microsoft.Extensions.AI chat-client middleware library, which
+# AgentKitAgentsChatClient receives transitively through Microsoft.Agents.AI.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: Microsoft.Extensions.AI Requirements
+        requirements:
+          - id: AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient
+            title: >-
+              Microsoft.Extensions.AI shall provide FunctionInvokingChatClient, which answers a model's
+              tool calls and asks again until the model answers.
+            justification: |
+              FunctionInvokingChatClient ships in Microsoft.Extensions.AI, which the Microsoft Agent
+              Framework runtime (Microsoft.Agents.AI) brings and which ChatClientAgent runs its own
+              loop through. AgentKit
+              does not implement a tool-calling loop; the session factory installs this one above the
+              client an application supplied, because a session declares its tools on every request
+              and a bare client would emit tool calls nothing answers. AgentKit's tests that seed a
+              tool into a session and watch it run, and that observe the usage the loop reports
+              across the requests it made, prove the loop behaves as the placement around it assumes.
+            tags: [ots]
+            tests:
+              - ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript
+              - PromptSizeRecordingChatClient_GetResponse_BeneathToolInvocation_KeepsTheLastPromptWhileTheTurnReportsTheSum
+          - id: AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder
+            title: >-
+              Microsoft.Extensions.AI shall provide ChatClientBuilder, through which a chat client
+              pipeline is composed from decorating clients.
+            justification: |
+              ChatClientBuilder lives in Microsoft.Extensions.AI, which this package receives through
+              Microsoft.Agents.AI rather than referencing directly. Its Use method composes a
+              decorating client into a pipeline, outermost first, and is how a host installs AgentKit's
+              image-promoting decorator in a pipeline it builds. AgentKit's tests that build pipelines
+              through it and observe the composed order prove it composes as required.
+            tags: [ots]
+            tests:
+              - ChatClientAgentFactory_UseImagePromotion_InstallsDecoratorBeneathFunctionInvocation
+              - ChatClientAgentFactory_UseImagePromotion_AboveFunctionInvocation_Throws

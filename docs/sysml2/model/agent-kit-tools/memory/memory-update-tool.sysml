@@ -12,4 +12,7 @@ package AgentKitTools_MemoryUpdateTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/memory/memory-update-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MemoryUpdateTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

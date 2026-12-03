@@ -35,9 +35,12 @@ package AgentKitAgentsCopilot_CopilotAgentFactory {
     // Create hands the agent the runtime's sign-in, whose tokens a session error is redacted of.
     dependency CopilotAgentFactory to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
 
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency CopilotAgentFactory to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
     // Relies on the Microsoft.Copilot.SDK runtime OTS item.
     dependency CopilotAgentFactory to OtsDependencies::MicrosoftCopilotSDK;
 
-    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
-    dependency CopilotAgentFactory to OtsDependencies::MicrosoftAgentsAIAbstractions;
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency CopilotAgentFactory to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

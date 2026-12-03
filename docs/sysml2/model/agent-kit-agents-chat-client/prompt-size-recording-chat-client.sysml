@@ -13,6 +13,6 @@ package AgentKitAgentsChatClient_PromptSizeRecordingChatClient {
         }
     }
 
-    // Relies on the Microsoft.Agents.AI runtime OTS item.
-    dependency PromptSizeRecordingChatClient to OtsDependencies::MicrosoftAgentsAI;
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency PromptSizeRecordingChatClient to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

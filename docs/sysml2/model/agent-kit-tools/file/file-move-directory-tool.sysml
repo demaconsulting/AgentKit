@@ -12,4 +12,7 @@ package AgentKitTools_FileMoveDirectoryTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-move-directory-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileMoveDirectoryTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

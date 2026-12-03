@@ -12,4 +12,7 @@ package AgentKitTools_MemoryReviseTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/memory/memory-revise-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MemoryReviseTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

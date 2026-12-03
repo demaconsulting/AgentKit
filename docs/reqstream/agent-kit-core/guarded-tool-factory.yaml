@@ -59,6 +59,8 @@ sections:
               from the delegate, which is meaningless to a model and unstable across
               recompilation. Validating at the factory is also what makes the naming convention
               unavoidable, because a tool built any other way is not a supported tool.
+            children:
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-FunctionFactory
             tests:
               - GuardedToolFactory_Create_UnprefixedName_ThrowsArgumentException
               - GuardedToolFactory_Create_ReservedName_ThrowsArgumentException

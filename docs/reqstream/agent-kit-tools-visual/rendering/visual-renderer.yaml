@@ -46,6 +46,8 @@ sections:
                 justification: |
                   The largest side bounds both the memory of a render and the size of the picture
                   a model receives, whatever width the model asked for or the source declared.
+                children:
+                  - AgentKit-OTS-CanvasNet-ViewerRender
                 tests:
                   - VisualRenderer_RenderAsync_WidthBeyondTheLargestSide_IsReduced
                   - VisualRenderer_RenderAsync_NaturalSizeBeyondTheLargestSide_IsDrawnAtTheLargestSide
@@ -82,6 +84,8 @@ sections:
                   A model of a few lines can produce millions of triangles and hundreds of
                   megabytes of geometry. The triangle count is what drives that memory, so it is
                   what is bounded.
+                children:
+                  - AgentKit-OTS-CanvasNet-PixelBudget
                 tests:
                   - VisualRenderer_RenderAsync_ModelOverTheTriangleLimit_IsRefused
 
@@ -177,6 +181,8 @@ sections:
                   A model reading a document needs to know how many pages there are to ask for the
                   others, and a page that does not exist must be stated rather than replaced by
                   another.
+                children:
+                  - AgentKit-OTS-CanvasNet-ViewerRender
                 tests:
                   - VisualRenderer_RenderAsync_DocumentPage_IsDrawnWithThePageCount
 

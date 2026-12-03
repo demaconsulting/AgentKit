@@ -12,4 +12,7 @@ package AgentKitTools_TextFileWriteTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-write-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileWriteTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

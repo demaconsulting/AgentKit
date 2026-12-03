@@ -43,6 +43,16 @@ package OtsDependencies {
         }
     }
 
+    part def MicrosoftExtensionsAI {
+        doc /* OTS: Microsoft.Extensions.AI, the chat-client middleware (FunctionInvokingChatClient, ChatClientBuilder), shipped through Microsoft.Agents.AI. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/microsoft-extensions-ai.md");
+            verificationFiles = ("docs/verification/ots/microsoft-extensions-ai.md");
+            requirementFiles = ("docs/reqstream/ots/microsoft-extensions-ai.yaml");
+        }
+    }
+
     part def MicrosoftExtensionsAIAbstractions {
         doc /* OTS: Microsoft.Extensions.AI.Abstractions, the AIFunction and AIContent tool currency. */
 

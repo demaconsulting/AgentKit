@@ -12,4 +12,7 @@ package AgentKitAgentsChatClient_ChatClientSummarizer {
             requirementFiles = ("docs/reqstream/agent-kit-agents-chat-client/chat-client-summarizer.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ChatClientSummarizer to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

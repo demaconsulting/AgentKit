@@ -23,9 +23,12 @@ package AgentKitAgentsCopilot_CopilotAgent {
     // token it knows reaches the exception.
     dependency CopilotAgent to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
 
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency CopilotAgent to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
     // Relies on the Microsoft.Copilot.SDK runtime OTS item.
     dependency CopilotAgent to OtsDependencies::MicrosoftCopilotSDK;
 
-    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
-    dependency CopilotAgent to OtsDependencies::MicrosoftAgentsAIAbstractions;
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency CopilotAgent to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

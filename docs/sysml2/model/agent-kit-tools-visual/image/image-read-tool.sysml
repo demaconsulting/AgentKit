@@ -15,4 +15,7 @@ package AgentKitToolsVisual_ImageReadTool {
 
     // Relies on the CanvasNet runtime OTS item.
     dependency ImageReadTool to OtsDependencies::CanvasNet;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ImageReadTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

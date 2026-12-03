@@ -12,4 +12,7 @@ package AgentKitTools_MemoryPack {
             requirementFiles = ("docs/reqstream/agent-kit-tools/memory/memory-pack.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MemoryPack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

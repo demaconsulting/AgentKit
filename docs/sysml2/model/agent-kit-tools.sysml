@@ -1,5 +1,6 @@
 package AgentKitTools {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitTools_TextFileSubsystem::*;
     public import AgentKitTools_FileSubsystem::*;
     public import AgentKitTools_MarkdownSubsystem::*;
@@ -32,5 +33,6 @@ package AgentKitTools {
         part todo : Todo;
         part memory : Memory;
         part agent : Agent;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }
