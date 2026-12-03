@@ -23,4 +23,7 @@ package AgentKitAgentsCopilot_CopilotModelCatalog {
     // A listing failure keeps only a redacted copy of the client's failure as its cause, made with
     // the runtime's sign-in, and any other read failure is relayed as a redacted copy.
     dependency CopilotModelCatalog to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency CopilotModelCatalog to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

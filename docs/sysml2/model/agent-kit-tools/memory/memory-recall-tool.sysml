@@ -12,4 +12,7 @@ package AgentKitTools_MemoryRecallTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/memory/memory-recall-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MemoryRecallTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

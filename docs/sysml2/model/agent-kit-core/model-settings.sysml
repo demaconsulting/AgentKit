@@ -23,4 +23,7 @@ package AgentKitCore_ModelSettings {
 
     // Settings are validated against a model description and the capabilities it reports.
     dependency ModelSettings to ModelInfo;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ModelSettings to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

@@ -12,4 +12,7 @@ package AgentKitTools_FileDeleteTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-delete-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileDeleteTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

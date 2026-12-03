@@ -679,21 +679,9 @@ third-party published library, `Microsoft.Extensions.AI.Abstractions` is an OTS 
 integration is recorded in *OTS Integration Design* (`docs/design/ots.md`) and its dedicated
 *Microsoft.Extensions.AI.Abstractions Design*.
 
-The following OTS items are used for building and verifying this system and are not consumed at
-runtime; see *OTS Integration Design* (`docs/design/ots.md`) and each item's dedicated design
-document for details:
-
-- **BuildMark** — generates build-notes documentation; see *BuildMark Design*
-- **FileAssert** — validates generated documents against acceptance criteria; see
-  *FileAssert Design*
-- **Pandoc** — converts Markdown documentation to HTML; see *Pandoc Design*
-- **ReqStream** — enforces requirements-to-test traceability; see *ReqStream Design*
-- **ReviewMark** — enforces file review coverage and currency; see *ReviewMark Design*
-- **SarifMark** — converts CodeQL SARIF results to markdown; see *SarifMark Design*
-- **SonarMark** — generates SonarCloud quality reports; see *SonarMark Design*
-- **VersionMark** — captures and publishes tool-version information; see *VersionMark Design*
-- **WeasyPrint** — converts HTML documentation to PDF; see *WeasyPrint Design*
-- **xUnit** — executes unit and integration tests; see *xUnit Design*
+The build, test, documentation, and compliance tools are not dependencies of this system: none is
+consumed at run time, and they are modeled as the parts of the repository's Toolchain in *OTS
+Integration Design* (`docs/design/ots.md`).
 
 ## Risk Control Measures
 

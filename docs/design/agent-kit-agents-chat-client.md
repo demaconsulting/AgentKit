@@ -74,7 +74,9 @@ System Design*. Isolating it in its own
 package is exactly what that dependency justifies: Core stays small and slow-moving, and an
 application that never builds an agent through this adapter never takes the dependency. The system
 references Core (for `ImagePromotingChatClient` and the session contracts) and `Microsoft.Agents.AI`
-(for `AIAgent` and `ChatClientAgent`) and nothing else. It shares no code with, and takes no
+(for `AIAgent` and `ChatClientAgent`) and nothing else. `Microsoft.Agents.AI` brings
+`Microsoft.Extensions.AI`, whose `FunctionInvokingChatClient` and `ChatClientBuilder` the session factory and
+the agent factory use; see *Microsoft.Extensions.AI Design*. It shares no code with, and takes no
 reference on, the Copilot adapter.
 
 ## Structure

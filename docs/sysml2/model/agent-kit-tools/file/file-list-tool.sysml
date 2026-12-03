@@ -12,4 +12,7 @@ package AgentKitTools_FileListTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-list-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileListTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

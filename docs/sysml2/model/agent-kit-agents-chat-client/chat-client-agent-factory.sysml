@@ -15,4 +15,16 @@ package AgentKitAgentsChatClient_ChatClientAgentFactory {
 
     // A supplied model selection is applied to every request through Core's settings decorator.
     dependency ChatClientAgentFactory to AgentKitCore_ModelSettingsChatClient::ModelSettingsChatClient;
+
+    // Relies on the Microsoft.Agents.AI runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftAgentsAI;
+
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
+    // Relies on the Microsoft.Extensions.AI runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftExtensionsAI;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ChatClientAgentFactory to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

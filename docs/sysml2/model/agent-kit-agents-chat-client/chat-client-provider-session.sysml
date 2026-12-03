@@ -12,4 +12,7 @@ package AgentKitAgentsChatClient_ChatClientProviderSession {
             requirementFiles = ("docs/reqstream/agent-kit-agents-chat-client/chat-client-provider-session.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ChatClientProviderSession to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

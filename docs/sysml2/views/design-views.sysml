@@ -118,4 +118,9 @@ package AgentKitDesignViews {
         expose Agent::*;
         render asInterconnectionDiagram;
     }
+
+    view ToolchainView : InterconnectionView {
+        expose OtsTools::Toolchain;
+        filter not (@SysML::Documentation);
+    }
 }

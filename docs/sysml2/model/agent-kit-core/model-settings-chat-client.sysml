@@ -16,4 +16,7 @@ package AgentKitCore_ModelSettingsChatClient {
 
     // The decorator applies a validated selection, which shows the settings were checked against the model.
     dependency ModelSettingsChatClient to ModelSettings;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ModelSettingsChatClient to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

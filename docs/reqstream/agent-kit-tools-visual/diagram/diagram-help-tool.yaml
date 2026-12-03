@@ -48,6 +48,8 @@ sections:
                 justification: |
                   The library's card names its examples without carrying them, and an example is the
                   quickest route to a source that draws.
+                children:
+                  - AgentKit-OTS-CanvasNet-HelpCatalog
                 tests:
                   - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
 
@@ -60,6 +62,8 @@ sections:
                 justification: |
                   A model reading how a host configures file access or strict mode learns nothing it
                   can act on and may try to do what it describes.
+                children:
+                  - AgentKit-OTS-CanvasNet-HelpCatalog
                 tests:
                   - DiagramHelpTool_Help_HostOrientedCards_AreHidden
 
@@ -79,5 +83,7 @@ sections:
                 justification: |
                   Help for a language the render tool refuses would lead the model to write source it
                   cannot draw.
+                children:
+                  - AgentKit-OTS-CanvasNet-HelpCatalog
                 tests:
                   - DiagramHelpTool_Help_UnofferedLanguage_IsNotServed

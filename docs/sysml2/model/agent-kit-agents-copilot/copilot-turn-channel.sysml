@@ -18,4 +18,7 @@ package AgentKitAgentsCopilot_CopilotTurnChannel {
     // asking it to discover MCP servers, through the runtime's explained start, so a runtime that
     // cannot start is explained on this path as it is when the runtime is first started.
     dependency CopilotTurnChannel to CopilotRuntime;
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotTurnChannel to OtsDependencies::MicrosoftCopilotSDK;
 }

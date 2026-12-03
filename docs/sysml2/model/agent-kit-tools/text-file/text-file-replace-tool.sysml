@@ -12,4 +12,7 @@ package AgentKitTools_TextFileReplaceTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-replace-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileReplaceTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

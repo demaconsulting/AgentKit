@@ -15,4 +15,7 @@ package AgentKitAgentsOllama_OllamaContextWindow {
 
     // The window reading takes the model and its stated window from a validated model selection.
     dependency OllamaContextWindow to AgentKitCore_ModelSettings::ModelSettings;
+
+    // Relies on the OllamaSharp runtime OTS item.
+    dependency OllamaContextWindow to OtsDependencies::OllamaSharp;
 }

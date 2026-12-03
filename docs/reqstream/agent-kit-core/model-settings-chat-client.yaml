@@ -18,6 +18,8 @@ sections:
               An IChatClient has no session to configure once; each request carries its own options.
               A choice applied to the first request and not the rest would let later requests — the
               ones after a tool ran — run on the provider's defaults without anything reporting it.
+            children:
+              - AgentKit-OTS-MicrosoftExtensionsAIAbstractions-ReasoningOptions
             tests:
               - ModelSettingsChatClient_GetResponseAsync_AppliesTheSelection
               - ModelSettingsChatClient_GetStreamingResponseAsync_AppliesTheSelection

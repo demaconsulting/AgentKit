@@ -12,4 +12,7 @@ package AgentKitTools_MarkdownOutlineTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/markdown/markdown-outline-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MarkdownOutlineTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

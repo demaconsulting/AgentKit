@@ -259,15 +259,12 @@ software items, specifically:
 - **OllamaModelCatalog (Unit)** — Describes the models an Ollama server holds: their capabilities,
   whether an agent can run on them, their efforts, and their trained length as a ceiling
 
-The following OTS items are also covered:
+The following runtime OTS items are also covered:
 
-- **BuildMark** — build-notes documentation tool
-- **ApiMark** — public API surface tracking tool
 - **CanvasNet** — the runtime imaging library providing image header inspection including
   decode feasibility, PNG and JPEG decoding with PNG decompression bounded by the declared size,
   rectangular region extraction and PNG encoding, and through its Viewer the confined, bounded
   drawing of documents and diagrams
-- **FileAssert** — document assertion tool
 - **Microsoft.Agents.AI** — the runtime library providing `ChatClientAgent`, which builds an
   `AIAgent` from an `IChatClient`
 - **Microsoft.Agents.AI.Abstractions** — the Agent Framework's abstractions library providing the
@@ -276,21 +273,35 @@ The following OTS items are also covered:
   resume session options, the permission RPC, the session lifecycle, the session event stream, and
   the build-time provisioning of the native Copilot runtime, the model listing, and the per-session
   inference options (reasoning effort and context tier)
+- **Microsoft.Extensions.AI** — the chat-client middleware `Microsoft.Agents.AI` brings, providing
+  `FunctionInvokingChatClient` and `ChatClientBuilder`
 - **Microsoft.Extensions.AI.Abstractions** — the runtime library providing the
   `AIFunction`/`AIContent` tool currency, and the request options (reasoning, output limit and model
   identifier) a model selection travels on
 - **OllamaSharp** — the Ollama client library providing the loaded-model report carrying a running
   instance's context length, the carriage of a context-length option onto the wire, the model listing
   and per-model description, and the mapping of a reasoning effort to Ollama's `think` option
+
+The following OTS tools build, test, document, and check the repository; they never ship and are
+the parts of the repository's Toolchain rather than of any system:
+
+- **ApiMark** — public API surface tracking tool
+- **BuildMark** — build-notes documentation tool
+- **CanvasNet Tool** — diagram and image rendering tool (Pandoc filter and README images)
+- **FileAssert** — document assertion tool
+- **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
 - **SonarMark** — SonarCloud quality report tool
+- **SonarScanner** — SonarCloud static analysis scanner
 - **SysML2Tools** — architecture model lint and diagram rendering tool
+- **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
+- **YamlLint** — YAML lint and auto-fix tool
 
 The document also opens with a product-capability chapter. AgentKit's three provider capabilities —
 GitHub Copilot support, `IChatClient` support, and support for a model served by Ollama — are

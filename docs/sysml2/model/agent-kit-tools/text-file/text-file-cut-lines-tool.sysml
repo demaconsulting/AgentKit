@@ -12,4 +12,7 @@ package AgentKitTools_TextFileCutLinesTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-cut-lines-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileCutLinesTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

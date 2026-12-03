@@ -45,6 +45,8 @@ sections:
               runtime arguments, such as an approve-all switch or an additional MCP configuration,
               could widen what reaches the model, so they are not expressible. The confinement is the
               same code path for both executables, so choosing one never weakens it.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-EmptyModeSpawnedRuntime
             tests:
               - CopilotRuntime_BuildClientOptions_Bundled_SpawnsTheProvisionedRuntimeOverStdio
               - CopilotRuntime_BuildClientOptions_InstalledCli_SpawnsTheResolvedCliOverStdio
@@ -111,6 +113,8 @@ sections:
               out of the data directory and makes the runtime ignore ambient sign-ins, and the host
               only through COPILOT_GH_HOST, one of the pass-through variables, so the runtime's
               confinement is the same whichever source signs it in.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication
             tests:
               - CopilotRuntime_BuildClientOptions_SignInPlan_CarriesTheTokenAndHost
               - CopilotRuntime_BuildClientOptions_NoTokenOrHost_LeavesTheEnvironmentUnchanged
@@ -290,6 +294,8 @@ sections:
               or summarizer that reached the client after disposal would bring the runtime the host
               had stopped back to life. Each open, resume and release therefore reads the client from
               the runtime and fails with the runtime's disposal before the SDK is reached.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-EmptyModeSpawnedRuntime
             tests:
               - CopilotRuntime_StartOwned_FailedStart_DisposesTheClient
               - CopilotRuntime_StartOwned_Canceled_DisposesTheClient

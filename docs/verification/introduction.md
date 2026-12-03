@@ -252,15 +252,12 @@ constituent software items, specifically:
 - **OllamaModelCatalog (Unit)** — Describes the models an Ollama server holds: their capabilities,
   whether an agent can run on them, their efforts, and their trained length as a ceiling
 
-The following OTS items are also covered:
+The following runtime OTS items are also covered:
 
-- **BuildMark** — build-notes documentation tool
-- **ApiMark** — public API surface tracking tool
 - **CanvasNet** — the runtime imaging library providing image header inspection including
   decode feasibility, PNG and JPEG decoding with PNG decompression bounded by the declared size,
   rectangular region extraction and PNG encoding, and through its Viewer the confined, bounded
   drawing of documents and diagrams
-- **FileAssert** — document assertion tool
 - **Microsoft.Agents.AI** — the runtime library providing `ChatClientAgent`, which builds an
   `AIAgent` from an `IChatClient`
 - **Microsoft.Agents.AI.Abstractions** — the runtime library providing the `AIAgent` base type and
@@ -268,19 +265,33 @@ The following OTS items are also covered:
 - **Microsoft.Copilot.SDK** — the GitHub Copilot SDK providing `CopilotClient`, the session options
   shared by session creation and resumption, the session lifecycle and event stream, and the
   permission RPC
+- **Microsoft.Extensions.AI** — the chat-client middleware `Microsoft.Agents.AI` brings, providing
+  `FunctionInvokingChatClient` and `ChatClientBuilder`
 - **Microsoft.Extensions.AI.Abstractions** — the runtime library providing the
   `AIFunction`/`AIContent` tool currency
 - **OllamaSharp** — the Ollama client library providing the loaded-model report carrying a running
   instance's context length, and the carriage of a context-length option onto the wire
+
+The following OTS tools build, test, document, and check the repository; they never ship and are
+the parts of the repository's Toolchain rather than of any system:
+
+- **ApiMark** — public API surface tracking tool
+- **BuildMark** — build-notes documentation tool
+- **CanvasNet Tool** — diagram and image rendering tool (Pandoc filter and README images)
+- **FileAssert** — document assertion tool
+- **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
 - **SonarMark** — SonarCloud quality report tool
+- **SonarScanner** — SonarCloud static analysis scanner
 - **SysML2Tools** — architecture model lint and diagram rendering tool
+- **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **xUnit** — unit-testing framework
+- **YamlLint** — YAML lint and auto-fix tool
 
 This verification documentation covers the same software items as the design documentation. It also
 opens with a product-capability chapter, covering the three provider capabilities that are
@@ -325,10 +336,15 @@ trees. In-house items have artifacts in these parallel locations:
 - Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
 - Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
-OTS items have parallel artifacts in:
+Runtime OTS items have parallel artifacts in:
 
 - Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
 - Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+
+OTS tools have parallel artifacts in:
+
+- Requirements: `docs/reqstream/ots/tools/{tool-name}.yaml` (kebab-case)
+- Verification: `docs/verification/ots/tools/{tool-name}.md` (kebab-case)
 
 Review-sets: defined in `.reviewmark.yaml`
 

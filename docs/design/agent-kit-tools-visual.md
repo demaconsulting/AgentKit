@@ -107,17 +107,9 @@ project reference to AgentKitTools is needed.
 The dependency runs in exactly one direction: Tools Visual depends on Core, never the reverse, and
 no other capability package depends on Tools Visual.
 
-The following OTS items are used for building and verifying this system and are not consumed at
-runtime; see *OTS Integration Design* (`docs/design/ots.md`) and each item's dedicated design
-document for details:
-
-- **ApiMark** — generates the package's API reference; see *ApiMark Design*
-- **FileAssert** — validates generated documents against acceptance criteria; see
-  *FileAssert Design*
-- **ReqStream** — enforces requirements-to-test traceability; see *ReqStream Design*
-- **ReviewMark** — enforces file review coverage and currency; see *ReviewMark Design*
-- **SysML2Tools** — lints the architecture model and renders its diagrams; see *SysML2Tools Design*
-- **xUnit** — executes unit and integration tests; see *xUnit Design*
+The build, test, documentation, and compliance tools are not dependencies of this system: none is
+consumed at run time, and they are modeled as the parts of the repository's Toolchain in *OTS
+Integration Design* (`docs/design/ots.md`).
 
 ## Risk Control Measures
 

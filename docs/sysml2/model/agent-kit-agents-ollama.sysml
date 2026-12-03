@@ -1,5 +1,6 @@
 package AgentKitAgentsOllama {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitAgentsOllama_OllamaContextWindow::*;
     public import AgentKitAgentsOllama_OllamaContextSizingChatClient::*;
     public import AgentKitAgentsOllama_OllamaModelCatalog::*;
@@ -31,5 +32,7 @@ package AgentKitAgentsOllama {
         part ollamaContextWindow : OllamaContextWindow;
         part ollamaContextSizingChatClient : OllamaContextSizingChatClient;
         part ollamaModelCatalog : OllamaModelCatalog;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
+        part ollamaSharp : OllamaSharp;
     }
 }

@@ -92,6 +92,8 @@ sections:
               load. Reading the store only through the Copilot CLI itself keeps the library free of
               platform credential-store code. Checking the reported account before reading the
               account list keeps the token tied to exactly the account the user chose.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication
             tests:
               - CopilotSignIn_LookUpCopilotCliAccount_ReadsCopilotHomeOrTheProfileDefault
               - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryAsHome_IsNotRead
@@ -162,6 +164,8 @@ sections:
               needs one, never handed a silent fallback to another sign-in when its provider fails.
               Rounding a lifetime up keeps a lifetime of more than one hour, which the token type
               guarantees, above the runtime's one-hour minimum.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication
             tests:
               - CopilotSignIn_ResolveAsync_Provider_IsAskedForTheEffectiveHost
               - CopilotSignIn_ResolveAsync_ProviderReturnsNull_Throws

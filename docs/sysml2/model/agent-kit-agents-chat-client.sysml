@@ -1,5 +1,6 @@
 package AgentKitAgentsChatClient {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitAgentsChatClient_ChatClientAgentFactory::*;
     public import AgentKitAgentsChatClient_ChatClientProviderSession::*;
     public import AgentKitAgentsChatClient_ChatClientProviderSessionFactory::*;
@@ -37,5 +38,9 @@ package AgentKitAgentsChatClient {
         part promptSizeRecordingChatClient : PromptSizeRecordingChatClient;
         part chatClientSummarizer : ChatClientSummarizer;
         part toolPackContextProvider : ToolPackContextProvider;
+        part microsoftAgentsAI : MicrosoftAgentsAI;
+        part microsoftAgentsAIAbstractions : MicrosoftAgentsAIAbstractions;
+        part microsoftExtensionsAI : MicrosoftExtensionsAI;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

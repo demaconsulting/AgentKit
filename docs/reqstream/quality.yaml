@@ -48,6 +48,7 @@ sections:
           - AgentKit-OTS-SarifMark
           - AgentKit-OTS-SarifMark-Enforcement
           - AgentKit-OTS-SonarMark
+          - AgentKit-OTS-SonarScanner-Analysis
 
       - id: Quality-PeerReview
         title: The repository shall rely on ReviewMark to enforce peer-review tracking and reporting.
@@ -79,6 +80,8 @@ sections:
         children:
           - AgentKit-OTS-Pandoc
           - AgentKit-OTS-WeasyPrint
+          - AgentKit-OTS-CanvasNetTool-PandocFilter
+          - AgentKit-OTS-CanvasNetTool-Render
 
       - id: Quality-RequirementsTraceability
         title: >-
@@ -108,6 +111,25 @@ sections:
         children:
           - AgentKit-OTS-SysML2Tools-Lint
           - AgentKit-OTS-SysML2Tools-Render
+
+      - id: Quality-Linting
+        title: >-
+          The repository shall lint its YAML, Markdown, and spelling on every CI run and fail the
+          build on any finding.
+        tags: [quality]
+        justification: |
+          Well-formed YAML, consistently formatted Markdown, and correct spelling keep the
+          configuration and the compliance documents trustworthy for maintainers and reviewers.
+          CI only lints and fails on findings; repairing what can be repaired automatically is a
+          local fix.ps1 step. This grouping requirement links the OTS requirements of the lint and
+          auto-fix tools to the quality root so they participate in orphan detection without being
+          falsely reported as disconnected from library functionality.
+        children:
+          - AgentKit-OTS-YamlLint-Lint
+          - AgentKit-OTS-YamlLint-Fix
+          - AgentKit-OTS-LintMark-Lint
+          - AgentKit-OTS-LintMark-Fix
+          - AgentKit-OTS-TextLint-SpellCheck
 
       - id: Quality-ApiReferenceGeneration
         title: The repository shall rely on ApiMark to generate API reference documentation for each shipped package.

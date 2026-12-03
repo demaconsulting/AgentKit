@@ -12,4 +12,7 @@ package AgentKitTools_FileDeleteDirectoryTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-delete-directory-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileDeleteDirectoryTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

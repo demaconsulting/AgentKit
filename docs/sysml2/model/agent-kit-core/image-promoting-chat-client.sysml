@@ -12,4 +12,7 @@ package AgentKitCore_ImagePromotingChatClient {
             requirementFiles = ("docs/reqstream/agent-kit-core/image-promoting-chat-client.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ImagePromotingChatClient to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

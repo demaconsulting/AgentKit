@@ -12,4 +12,7 @@ package AgentKitTools_TodoListTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/todo/todo-list-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TodoListTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

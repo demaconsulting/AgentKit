@@ -22,4 +22,13 @@ package AgentKitAgentsCopilot_CopilotAgent {
     // runtime's sign-in, and a turn's or an open's runtime or SDK failure is relayed as a redacted copy, so no
     // token it knows reaches the exception.
     dependency CopilotAgent to AgentKitAgentsCopilot_CopilotSignIn::CopilotSignIn;
+
+    // Relies on the Microsoft.Agents.AI.Abstractions runtime OTS item.
+    dependency CopilotAgent to OtsDependencies::MicrosoftAgentsAIAbstractions;
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotAgent to OtsDependencies::MicrosoftCopilotSDK;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency CopilotAgent to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

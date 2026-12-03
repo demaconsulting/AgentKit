@@ -12,4 +12,7 @@ package AgentKitToolsVisual_VisualAccess {
             requirementFiles = ("docs/reqstream/agent-kit-tools-visual/rendering/visual-access.yaml");
         }
     }
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency VisualAccess to OtsDependencies::CanvasNet;
 }

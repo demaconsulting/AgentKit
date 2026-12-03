@@ -24,4 +24,10 @@ package AgentKitToolsVisual_ImageViewTool {
 
     // A file the tool cannot draw is refused through the family's one media-type map.
     dependency ImageViewTool to AgentKitToolsVisual_ImageMediaTypes::ImageMediaTypes;
+
+    // Relies on the CanvasNet runtime OTS item.
+    dependency ImageViewTool to OtsDependencies::CanvasNet;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ImageViewTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

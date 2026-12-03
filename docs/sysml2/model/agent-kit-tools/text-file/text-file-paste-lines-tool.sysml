@@ -12,4 +12,7 @@ package AgentKitTools_TextFilePasteLinesTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-paste-lines-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFilePasteLinesTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

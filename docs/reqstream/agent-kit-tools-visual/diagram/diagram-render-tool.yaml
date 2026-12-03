@@ -52,6 +52,8 @@ sections:
                 justification: |
                   A model that cannot see checks its drawing by what the drawing contains; the saved
                   file is what the document it is writing will reference.
+                children:
+                  - AgentKit-OTS-CanvasNet-Positions
                 tests:
                   - DiagramRenderTool_Render_TextPreview_SavesAndDescribesThePicture
                   - DiagramRenderTool_Render_TextPreviewWithoutSaveAs_IsRefused

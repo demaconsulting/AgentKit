@@ -12,4 +12,7 @@ package AgentKitTools_TodoRemoveTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/todo/todo-remove-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TodoRemoveTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

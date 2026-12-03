@@ -24,4 +24,7 @@ package AgentKitAgentsCopilot_CopilotRuntime {
     // CLI token helper, the refusal's text and the session token provider - belongs to the sign-in
     // unit; the runtime starts with what it resolved.
     dependency CopilotRuntime to CopilotSignIn;
+
+    // Relies on the Microsoft.Copilot.SDK runtime OTS item.
+    dependency CopilotRuntime to OtsDependencies::MicrosoftCopilotSDK;
 }

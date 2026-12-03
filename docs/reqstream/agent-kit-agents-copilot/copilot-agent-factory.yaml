@@ -91,6 +91,8 @@ sections:
               which needs the live session to do it.
               Any one channel silently reverting to the permissive value would widen the agent
               without changing anything the host wrote, so each is asserted rather than assumed.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionOptions
             tests:
               - CopilotAgentFactory_BuildSessionConfig_InjectedCapability_IsWithheld
               - CopilotAgentFactory_BuildSessionConfig_GitHubMcpServer_IsDisabled
@@ -171,6 +173,8 @@ sections:
               still refused; a consolidation must run on a session offering nothing, which produces an
               empty allow-list and a handler that approves nothing — the strongest confinement this
               factory can express rather than the weakest.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionOptions
             tests:
               - CopilotAgentFactory_BothPaths_DeriveTheSameConfinement
               - CopilotAgentFactory_BuildResumeSessionConfig_DerivesTheSameConfinement
@@ -225,6 +229,8 @@ sections:
               handler without anything the factory configured changing. Pinning the manual mode keeps
               the handler the only authority over what a session may do, whatever mode ambient
               configuration or policy would otherwise choose.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionOptions
             tests:
               - CopilotAgentFactory_BuildSessionConfig_PermissionMode_IsPinnedToManual
 
@@ -269,6 +275,8 @@ sections:
               an existing conversation the runtime's defaults — every built-in tool, and permission
               requests no handler answers. A resumed session is therefore confined afresh rather than
               trusted to remember.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionOptions
             tests:
               - CopilotAgentFactory_BuildResumeSessionConfig_DerivesTheSameConfinement
 
@@ -294,6 +302,8 @@ sections:
               conversation, including when a later run resumes it, so the same settings reach every
               configuration path. An effort or tier the user did not choose is the runtime's to
               decide, so nothing is sent for it.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-InferenceOptions
             tests:
               - CopilotAgentFactory_BuildSessionConfig_Selection_SetsModelEffortAndTier
               - CopilotAgentFactory_BuildSessionConfig_SelectionWithoutChoices_LeavesInferenceUntouched

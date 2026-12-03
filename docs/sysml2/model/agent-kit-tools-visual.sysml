@@ -1,5 +1,6 @@
 package AgentKitToolsVisual {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitToolsVisual_ImageSubsystem::*;
     public import AgentKitToolsVisual_DiagramSubsystem::*;
     public import AgentKitToolsVisual_RenderingSubsystem::*;
@@ -28,5 +29,7 @@ package AgentKitToolsVisual {
         part diagram : Diagram;
         part renderingSubsystem : Rendering;
         part visualOptions : VisualOptions;
+        part canvasNet : CanvasNet;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

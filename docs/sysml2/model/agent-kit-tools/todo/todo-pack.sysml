@@ -12,4 +12,7 @@ package AgentKitTools_TodoPack {
             requirementFiles = ("docs/reqstream/agent-kit-tools/todo/todo-pack.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TodoPack to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

@@ -12,4 +12,7 @@ package AgentKitTools_MemoryForgetTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/memory/memory-forget-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency MemoryForgetTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

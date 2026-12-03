@@ -12,4 +12,7 @@ package AgentKitCore_ToolOutputReadTool {
             requirementFiles = ("docs/reqstream/agent-kit-core/tool-output-read-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolOutputReadTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

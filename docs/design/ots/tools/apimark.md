@@ -131,4 +131,4 @@ The ApiMark CLI tool remains deliberately *not* added to `.config/dotnet-tools.j
 `--validate` self-test covers only version and help display; it does not self-test generation, so
 adding it would capture a tool version in `.versionmark.yaml` without producing any evidence that
 generation works. The evidence used instead is FileAssert asserting the real generated output —
-see `docs/verification/ots/apimark.md`.
+see `docs/verification/ots/tools/apimark.md`.

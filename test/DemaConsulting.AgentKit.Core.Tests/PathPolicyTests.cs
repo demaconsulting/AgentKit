@@ -19,6 +19,7 @@ namespace DemaConsulting.AgentKit.Core.Tests;
 ///     directory is spelled differently from the path handed in does not perturb the expectations.
 ///     </para>
 /// </remarks>
+[Collection("ProcessEnvironment")]
 public class PathPolicyTests
 {
     // ---------------------------------------------------------------------------------------------

@@ -16,4 +16,7 @@ package AgentKitAgentsOllama_OllamaContextSizingChatClient {
     // The decorator reports the window it applies through Core's IContextWindowChatClient, declared
     // beside the settings decorator that looks it up.
     dependency OllamaContextSizingChatClient to AgentKitCore_ModelSettingsChatClient::ModelSettingsChatClient;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency OllamaContextSizingChatClient to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

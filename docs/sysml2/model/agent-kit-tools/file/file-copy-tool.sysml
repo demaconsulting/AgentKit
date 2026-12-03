@@ -12,4 +12,7 @@ package AgentKitTools_FileCopyTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-copy-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileCopyTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

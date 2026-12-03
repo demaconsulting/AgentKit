@@ -67,4 +67,7 @@ package AgentKitCore_ModelInfo {
     // The derived host capability is the vision member of the host-capability vocabulary tool packs
     // are gated on.
     dependency ModelInfo to ToolPack;
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ModelInfo to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

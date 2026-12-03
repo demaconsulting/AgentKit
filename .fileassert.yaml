@@ -1,7 +1,7 @@
 ---
 # FileAssert document validation tests for AgentKit.
 # Tests are tagged by document group to allow per-group execution during the build pipeline.
-# Tags: api-docs, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
+# Tags: api-docs, sonarscanner, build-notes, code-quality, code-review, design, verification, user-guide, requirements.
 #
 # NOTE: build-notes through user-guide tests provide OTS evidence for Pandoc and WeasyPrint
 # and run before ReqStream. The requirements tests run after ReqStream and validate the
@@ -9,6 +9,9 @@
 #
 # NOTE: api-docs tests provide OTS evidence for ApiMark and run in the build matrix job,
 # immediately after the build that produces the generated API reference.
+#
+# NOTE: the sonarscanner test provides OTS evidence for SonarScanner, which has no self-validation;
+# it runs in the build matrix job right after the scanner's 'end' step.
 #
 # NOTE: the code-review tests also provide OTS evidence for ReviewMark's review-plan coverage
 # reporting; they assert the real plan ReviewMark generated earlier in the same job.
@@ -107,6 +110,17 @@ tests:
         count: 1
         text:
           - contains: "The pack carries no state"
+
+  # --- SONARSCANNER ANALYSIS ---
+
+  - name: SonarScanner_AnalysisSubmitted
+    description: "SonarScanner submitted the analysis of the build to SonarCloud"
+    tags: [sonarscanner]
+    files:
+      - pattern: ".sonarqube/**/report-task.txt"
+        count: 1
+        text:
+          - contains: "ceTaskId="
 
   # --- BUILD NOTES ---
   - name: Pandoc_BuildNotesHtml
@@ -326,6 +340,96 @@ tests:
     tags: [design]
     files:
       - pattern: "docs/design/generated/RenderingView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_AgentKitAgentsChatClientViewSvg
+    description: "AgentKit ChatClient Agents View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/AgentKitAgentsChatClientView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_AgentKitAgentsCopilotViewSvg
+    description: "AgentKit Copilot Agents View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/AgentKitAgentsCopilotView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_AgentKitAgentsOllamaViewSvg
+    description: "AgentKit Ollama Agents View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/AgentKitAgentsOllamaView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_FileViewSvg
+    description: "AgentKit Tools File View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/FileView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_MarkdownViewSvg
+    description: "AgentKit Tools Markdown View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/MarkdownView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_TodoViewSvg
+    description: "AgentKit Tools Todo View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/TodoView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_MemoryViewSvg
+    description: "AgentKit Tools Memory View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/MemoryView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_AgentViewSvg
+    description: "AgentKit Tools Agent View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/AgentView.svg"
+        count: 1
+        xml:
+          - query: "//*[local-name()='svg']"
+            count: 1
+
+  - name: SysML2Tools_ToolchainViewSvg
+    description: "Toolchain View diagram was rendered by SysML2Tools"
+    tags: [design]
+    files:
+      - pattern: "docs/design/generated/ToolchainView.svg"
         count: 1
         xml:
           - query: "//*[local-name()='svg']"

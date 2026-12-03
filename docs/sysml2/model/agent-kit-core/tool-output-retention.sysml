@@ -12,4 +12,7 @@ package AgentKitCore_ToolOutputRetention {
             requirementFiles = ("docs/reqstream/agent-kit-core/tool-output-retention.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency ToolOutputRetention to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

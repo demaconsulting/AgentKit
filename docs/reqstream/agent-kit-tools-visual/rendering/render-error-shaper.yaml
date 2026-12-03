@@ -38,6 +38,8 @@ sections:
                   location is read from the format library's typed exception where there is one and
                   otherwise from the uniform prefix every format writes, so it is reported for
                   every format.
+                children:
+                  - AgentKit-OTS-CanvasNet-Diagnostics
                 tests:
                   - RenderErrorShaper_Shape_SyntaxError_StatesCodeLineColumnAndCaret
                   - RenderErrorShaper_Shape_MalformedSvg_IsCorruptInputWithItsPosition

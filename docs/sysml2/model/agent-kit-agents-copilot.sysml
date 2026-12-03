@@ -1,5 +1,6 @@
 package AgentKitAgentsCopilot {
     private import SoftwareItemMetadata::*;
+    private import OtsDependencies::*;
     public import AgentKitAgentsCopilot_CopilotAgent::*;
     public import AgentKitAgentsCopilot_CopilotAgentFactory::*;
     public import AgentKitAgentsCopilot_CopilotCli::*;
@@ -64,5 +65,8 @@ package AgentKitAgentsCopilot {
         part copilotSignIn : CopilotSignIn;
         part copilotSummarizer : CopilotSummarizer;
         part copilotTurnChannel : CopilotTurnChannel;
+        part microsoftAgentsAIAbstractions : MicrosoftAgentsAIAbstractions;
+        part microsoftCopilotSDK : MicrosoftCopilotSDK;
+        part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
     }
 }

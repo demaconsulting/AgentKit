@@ -12,4 +12,7 @@ package AgentKitTools_FileCreateDirectoryTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/file/file-create-directory-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency FileCreateDirectoryTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

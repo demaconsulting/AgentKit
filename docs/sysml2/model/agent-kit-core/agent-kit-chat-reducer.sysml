@@ -12,4 +12,7 @@ package AgentKitCore_AgentKitChatReducer {
             requirementFiles = ("docs/reqstream/agent-kit-core/agent-kit-chat-reducer.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency AgentKitChatReducer to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

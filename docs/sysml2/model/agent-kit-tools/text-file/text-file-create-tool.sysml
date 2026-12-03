@@ -12,4 +12,7 @@ package AgentKitTools_TextFileCreateTool {
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file/text-file-create-tool.yaml");
         }
     }
+
+    // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
+    dependency TextFileCreateTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;
 }

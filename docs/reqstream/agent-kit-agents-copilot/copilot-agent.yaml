@@ -57,6 +57,8 @@ sections:
               repeats text the deltas already carried, so it is delivered as text only when no delta
               carried it. A sub-agent's traffic was never part of this conversation, so it is not
               presented as if it were.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
             tests:
               - CopilotAgent_RunStreaming_TextDeltas_AreStreamedAsTextContent
               - CopilotAgent_RunStreaming_MessageWithoutDeltas_IsDeliveredAsText
@@ -72,6 +74,8 @@ sections:
             justification: |
               A caller that does not stream must get the same answer as one that does; deriving the
               response from the stream makes the two run methods unable to disagree.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAIAbstractions-AIAgent
             tests:
               - CopilotAgent_Run_ReturnsTheStreamedContentAsOneResponse
 
@@ -85,6 +89,8 @@ sections:
               the model must receive it. Sending it in memory, rather than writing it to a temporary
               file for the runtime to read, needs no file-read permission the confinement would
               refuse and leaves nothing on disk.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle
             tests:
               - CopilotAgent_Run_DataContent_IsSentAsABlobAttachment
               - CopilotAgent_Run_PromptJoinsTheInputMessagesText
@@ -106,6 +112,8 @@ sections:
               snapshot, as it is for the Agent Framework's own chat-client agent and the earlier
               adapter. Restoring a present but malformed state bag as an empty one would let the
               next run continue with wrong session metadata, and the earlier adapter refused it too.
+            children:
+              - AgentKit-OTS-MicrosoftAgentsAIAbstractions-AIAgent
             tests:
               - CopilotAgent_SerializeSession_RoundTripsTheSessionIdAndStateBag
               - CopilotAgent_DeserializeSession_NonObject_Throws

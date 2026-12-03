@@ -86,6 +86,8 @@ sections:
               so neither the margin nor the flag has to be trusted on its own: observing the
               announcement is what turns a silent divergence between the engine's transcript and the
               conversation the provider holds into a fact the session above can refuse on.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
             tests:
               - CopilotSessionObserver_OnEvent_TruncationEvent_MarksHistoryRewritten
               - CopilotSessionObserver_OnEvent_CompactionEvent_MarksHistoryRewritten

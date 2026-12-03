@@ -62,6 +62,11 @@ tools:
     command: dotnet tool list
     regex: '(?i)demaconsulting\.textlint\.tool\s+(?<version>\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?)'
 
+  # YamlLint (DemaConsulting.YamlLint.Tool from dotnet tool list)
+  yamllint:
+    command: dotnet tool list
+    regex: '(?i)demaconsulting\.yamllint\.tool\s+(?<version>\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?)'
+
   # LintMark (DemaConsulting.LintMark from dotnet tool list)
   lintmark:
     command: dotnet tool list
