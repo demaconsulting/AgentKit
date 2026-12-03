@@ -79,7 +79,7 @@ own size for a width of 1600.
 
 **Test**: `VisualRenderer_RenderAsync_ModelOverTheTriangleLimit_IsRefused`
 
-A sphere drawn under the default limit succeeds, and under a limit of 100 fails as `scad-error`
+A sphere drawn under the default limit succeeds, and under a limit of 100 fails as `budget-exceeded`
 naming the limit — so the configured limit, not the model, decided.
 
 ##### AgentKitToolsVisual-Rendering-VisualRenderer-Timeout: A Render Beyond the Timeout Times Out
@@ -154,7 +154,8 @@ Page 2 of a two-page PDF reports page 2 of 2; page 3 fails as `page-out-of-range
 **Test**: `VisualRenderer_RenderAsync_DescriptionRequested_ListsFeaturesAndColors`
 
 A flowchart drawn with a description lists a feature carrying the label `Publish` and dominant colors
-in the form `#rrggbb nn%`; drawn without one, it lists neither.
+in the form `#rrggbb nn%`; drawn without one, it lists neither. Also evidence for
+`AgentKit-OTS-CanvasNet-Positions`.
 
 ##### AgentKitToolsVisual-Rendering-VisualRenderer-WarmUp: Warming Up Completes
 

@@ -112,6 +112,8 @@ words:
   - inodes
   - TOCTOU
   - canvasnet
+  - helpcards
+  - mathml
   - grayscale
   - truecolor
   - RGBA

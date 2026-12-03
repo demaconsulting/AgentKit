@@ -17,13 +17,11 @@ sections:
                   budget, an unsupported feature, the format library, and corrupt input — and never
                   by the words of its message.
                 justification: |
-                  Message text is not a stable contract and is sometimes misleading: malformed
-                  Vega-Lite JSON is reported as nesting too deep
-                  (https://github.com/demaconsulting/CanvasNet/issues/163), which a classifier
-                  reading words would report as a budget problem. The format library's exceptions
-                  arrive wrapped without a stable code
-                  (https://github.com/demaconsulting/CanvasNet/issues/166), so the types are the
-                  dependable signal.
+                  Exception types and the rendering library's own codes are its contract; message
+                  text is not, and a library release may reword a message at any time. Classifying
+                  by type keeps the code a model reads stable however a failure is phrased, and
+                  never mistakes a syntax error whose message mentions a limit for a budget
+                  problem.
                 tests:
                   - RenderErrorShaper_Classify_MisleadingMessage_IsClassifiedByType
                   - RenderErrorShaper_Classify_RefusedFileInTheChain_IsFileAccessDenied

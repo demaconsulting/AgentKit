@@ -177,7 +177,7 @@ public class VisualRendererTests
 
         // Assert: the limit is what refused it
         Assert.True(admitted.Succeeded);
-        Assert.Equal(ErrorCodes.ScadError, refused.Failure?.Code);
+        Assert.Equal(ErrorCodes.BudgetExceeded, refused.Failure?.Code);
         Assert.Contains("limit 100", refused.Failure!.Message, StringComparison.Ordinal);
     }
 

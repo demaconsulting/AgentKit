@@ -91,10 +91,12 @@ reaches this package transitively through Core rather than as a direct dependenc
 Integration Design* (`docs/design/ots.md`) and *Microsoft.Extensions.AI.Abstractions Design*.
 
 The one direct runtime NuGet dependency is `CanvasNet.Viewer`, which brings the CanvasNet core and
-its format libraries (SVG, PDF, PPTX, VSDX, Mermaid, PlantUML, Vega-Lite, OpenSCAD) transitively at
+its format libraries (SVG, PDF, PPTX, VSDX, Mermaid, PlantUML, Vega-Lite, OpenSCAD, MathML) transitively at
 the same version. The region tools use the core to read what an image declares about itself and to
 extract and re-encode a region of one; the Rendering subsystem uses the Viewer to draw documents and
-diagrams. It is taken **without** `PrivateAssets` because it is needed at run time by any
+diagrams. It also brings `DemaConsulting.HelpCards`, the help-card engine of the Viewer's drawing
+help, which the Diagram subsystem uses to filter, find and render that help; see *HelpCards
+Design*. It is taken **without** `PrivateAssets` because it is needed at run time by any
 application that attaches the family. It was chosen on the property that its decoders are safe
 managed code and its packages carry no native binaries, which is what makes parsing hostile input
 consistent with this library's thesis. It is a prerelease pin, and a stable release of this package
@@ -222,30 +224,14 @@ and it is withheld; see *DiagramPack Unit Design*.
 
 ### Known Limitations
 
-The rendering library is a prerelease, and the following behaviors of the pinned version are known
-and handled here rather than fixed here. They apply to `image_view` and `diagram_render` alike:
+The rendering library is a prerelease. The following limitations of the pinned version and of how
+this package uses it apply to `image_view` and `diagram_render` alike:
 
-- **Format failures carry no stable code or structured location**
-  ([CanvasNet #166](https://github.com/demaconsulting/CanvasNet/issues/166)). This is why the
-  package shapes failures itself, classifying by exception type and reading the location from the
-  typed exception or the message prefix.
-- **Malformed Vega-Lite JSON is reported as nesting too deep**
-  ([CanvasNet #163](https://github.com/demaconsulting/CanvasNet/issues/163)). The shaped failure is
-  classified correctly by type, as a Vega-Lite error, but its message still states the misleading
-  cause.
-- **A bad PlantUML line can make the diagram be detected as a deployment diagram**
-  ([CanvasNet #164](https://github.com/demaconsulting/CanvasNet/issues/164)), so the message may
-  name the wrong diagram kind; the location still points at the line to fix.
-- **A Vega-Lite encoding without a type renders without a diagnostic**
-  ([CanvasNet #165](https://github.com/demaconsulting/CanvasNet/issues/165)). The picture is
-  returned as drawn; it is caught only if it is empty enough for the near-empty check.
-- **The Vega-Lite, Mermaid and PlantUML budgets cannot be set through the render options**
-  ([CanvasNet #167](https://github.com/demaconsulting/CanvasNet/issues/167)). The library's own
-  defaults apply to those formats; the pixel budget, the binary ceiling, the largest side and the
-  timeout still bound every render.
-- **The default background is transparent**
-  ([CanvasNet #168](https://github.com/demaconsulting/CanvasNet/issues/168)), which a vision model
-  reads as dark text on black. Every render therefore sets an opaque white background.
+- **Only the OpenSCAD limit is configurable here.** The library accepts its own resource limits for
+  Vega-Lite, Mermaid and PlantUML through the render options, but `VisualOptions` exposes only
+  `ScadMaxTriangles`, so those formats are drawn under the library's default limits (for example at
+  most 2,000 Mermaid nodes), reported as `budget-exceeded` when exceeded; the pixel budget, the
+  binary ceiling, the largest side and the timeout still bound every render.
 - **A platform that cannot report the real path of an opened file** (Linux without `/proc`) has
   every referenced file refused, because the mapped policy needs the real path; it fails closed.
 

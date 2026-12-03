@@ -13,6 +13,16 @@ package OtsDependencies {
         }
     }
 
+    part def HelpCards {
+        doc /* OTS: DemaConsulting.HelpCards (through DemaConsulting.CanvasNet.Viewer), the help-card engine that filters, finds and renders the CanvasNet Viewer's drawing help. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/helpcards.md");
+            verificationFiles = ("docs/verification/ots/helpcards.md");
+            requirementFiles = ("docs/reqstream/ots/helpcards.yaml");
+        }
+    }
+
     part def MicrosoftAgentsAI {
         doc /* OTS: Microsoft.Agents.AI, the Microsoft Agent Framework runtime providing ChatClientAgent. */
 

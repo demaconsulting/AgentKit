@@ -2,7 +2,7 @@ package AgentKitToolsVisual_DiagramHelpTool {
     private import SoftwareItemMetadata::*;
 
     part def DiagramHelpTool {
-        doc /* Publishes the diagram_help tool, serving the rendering library's drawing help filtered to the offered languages with the cards written for the application and for formats the family does not draw from source hidden: with no topic, one line per top-level topic and its summary; with a topic id or alias, the topic's card followed by the full text of its example sources; with a topic it does not serve, a refusal suggesting served topics that contain it. */
+        doc /* Publishes the diagram_help tool, serving the rendering library's drawing help cards through the HelpCards engine, filtered to the offered languages with the cards of every other format and the cards written for the application hidden: with no topic, one line per top-level topic and its summary; with a topic id or alias, the topic's card followed by the full text of its example sources; with a topic it does not serve, a refusal suggesting served topics that contain it. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Tools.Visual/Diagram/DiagramHelpTool.cs");
@@ -15,6 +15,9 @@ package AgentKitToolsVisual_DiagramHelpTool {
 
     // Relies on the CanvasNet runtime OTS item.
     dependency DiagramHelpTool to OtsDependencies::CanvasNet;
+
+    // Relies on the HelpCards runtime OTS item.
+    dependency DiagramHelpTool to OtsDependencies::HelpCards;
 
     // Relies on the Microsoft.Extensions.AI.Abstractions runtime OTS item.
     dependency DiagramHelpTool to OtsDependencies::MicrosoftExtensionsAIAbstractions;

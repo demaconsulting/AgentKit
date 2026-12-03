@@ -16,8 +16,9 @@ rectangular sub-region of such a buffer, and
 encoding a buffer back to a form that reproduces every pixel exactly when decoded again. The Viewer
 must draw each supported format at a requested size, background and page; consult a caller-supplied
 file-access policy for every referenced file; never fetch a network reference; honor a pixel budget,
-a triangle limit and a cancellation token; and report source errors with their locations and
-unsupported features as notes.
+a triangle limit and a cancellation token; report source errors with their locations and
+unsupported features as notes; and carry its drawing help as help cards per format with example
+sources, tagged so that the cards written for the hosting application can be told apart.
 
 ### Verification Approach
 
@@ -143,12 +144,14 @@ which draw through the real library:
 - **Diagnostics** — `RenderErrorShaper_Shape_SyntaxError_StatesCodeLineColumnAndCaret` observes the
   location of a broken source in each format, and
   `VisualRenderer_RenderAsync_UnsupportedFeature_IsReportedAsANote` a note with its code and line.
-- **Help catalog** — `DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources` reads a card
+- **Help cards** — `DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources` reads a card
   with its example source and by an alias; `DiagramHelpTool_Help_HostOrientedCards_AreHidden` and
-  `DiagramHelpTool_Help_UnofferedLanguage_IsNotServed` observe that a card hidden by the tag filter
-  is neither found nor listed.
-- **Positions** — `DiagramRenderTool_Render_TextPreview_SavesAndDescribesThePicture` observes the
-  node labels of a Mermaid flowchart and its dominant colors in a text-preview description.
+  `DiagramHelpTool_Help_UnofferedLanguage_IsNotServed` observe that the format and host tags of the
+  cards hide the cards they mark. The filtering, lookup and rendering themselves are the HelpCards
+  engine's and are evidenced in *HelpCards Verification*.
+- **Positions** — `VisualRenderer_RenderAsync_DescriptionRequested_ListsFeaturesAndColors` and
+  `DiagramRenderTool_Render_TextPreview_SavesAndDescribesThePicture` observe the node labels of a
+  Mermaid flowchart and its dominant colors in a description.
 
 ### Requirements Coverage
 
@@ -193,4 +196,5 @@ which draw through the real library:
   DiagramHelpTool_Help_HostOrientedCards_AreHidden,
   DiagramHelpTool_Help_UnofferedLanguage_IsNotServed
 - **`AgentKit-OTS-CanvasNet-Positions`**:
+  VisualRenderer_RenderAsync_DescriptionRequested_ListsFeaturesAndColors,
   DiagramRenderTool_Render_TextPreview_SavesAndDescribesThePicture

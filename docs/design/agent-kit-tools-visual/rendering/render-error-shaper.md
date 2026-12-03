@@ -6,13 +6,11 @@ The `RenderErrorShaper` class turns a failed render into text a model can act on
 
 #### Purpose
 
-A model fixes what it drew by reading why the render failed. The rendering library raises a format's
-syntax error as a general "could not be drawn" exception wrapping the format library's own
-exception, with no stable code and the location only inside the message
-([CanvasNet #166](https://github.com/demaconsulting/CanvasNet/issues/166)); its message is framed
-for a developer, may name a host path, and its hints are written for a host ("add the folder to the
-allowed roots") or a command line ("without --strict"). Shaping the failure is what makes the draw,
-read the error, fix, draw again loop converge on the first retry.
+A model fixes what it drew by reading why the render failed. The rendering library raises a format's error as a
+`ViewerException` carrying a stable code and wrapping the format library's own exception, but its message is framed for
+a developer, may name a host path, and its hints are written for a host ("add the folder to the allowed roots") or a
+command line ("without --strict"). Shaping the failure is what makes the draw, read the error, fix, draw again loop
+converge on the first retry.
 
 #### Data Model
 
@@ -45,10 +43,10 @@ code **by type, never by message text**, most specific first:
 
 The format codes are `mermaid-error`, `plantuml-error`, `vega-lite-error` and `scad-error`.
 
-Message text is not a stable contract and is sometimes misleading: malformed Vega-Lite JSON is
-reported as nesting deeper than a limit
-([CanvasNet #163](https://github.com/demaconsulting/CanvasNet/issues/163)), which a classifier
-reading words would report as a budget problem.
+Exception types and the library's own codes are its contract; message text is not, and a library
+release may reword a message at any time. Classifying by type keeps the code a model reads the same
+however the library phrases a failure, so a classifier never mistakes, for example, a syntax error
+whose message mentions a limit for a budget problem.
 
 The message is cleaned by `CleanMessage`. The location is read from the format library's typed
 exception where there is one — Mermaid, PlantUML, Vega-Lite (with its JSON pointer) and OpenSCAD
@@ -58,10 +56,12 @@ the `FileReferenceException`'s, if any.
 ##### CleanMessage(string message, out file, out line, out column, out pointer, out detail)
 
 Removes, in order, the framing `The image '<name>' could not be drawn by the '<source>' source: `,
-the uniform location prefix `file:line:column[ /pointer]: ` (the file may be drive-qualified), and a
-leading detail code such as `mermaid-syntax-error: `, reporting each. When there is no prefix, an
-XML reader's `(line N, column M)` inside the text is reported as the location. Every expression has
-a match timeout.
+the short summary the viewer writes before a format library's located message (such as
+`Mermaid syntax error: `, removed only when a location prefix follows it), the uniform location
+prefix `file:line:column[ /pointer]: ` (the file may be drive-qualified), and a leading detail code
+such as `mermaid-syntax-error: `, reporting each. When there is no prefix, an XML reader's
+`(line N, column M)` inside the text is reported as the location. Every expression has a match
+timeout.
 
 ##### Shape(RenderFailure failure, ShapeContext context)
 

@@ -1,0 +1,58 @@
+---
+# HelpCards OTS Software Requirements
+#
+# Requirements for the DemaConsulting.HelpCards help-card engine functionality - filtering, finding and
+# rendering the cards of a help catalog - consumed by the AgentKitToolsVisual package to serve the
+# CanvasNet Viewer's drawing help.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: HelpCards Requirements
+        requirements:
+          - id: AgentKit-OTS-HelpCards-TagFilter
+            title: >-
+              HelpCards shall produce from a help catalog a view without every card that carries one
+              of a given set of tags, in which a hidden card is neither found by its id or an alias
+              nor listed among the cards of another card or of the index.
+            justification: |
+              The diagram help tool hides the cards a model cannot use - the formats a pack does not
+              offer and the cards written for the application - by tag, and a card that is hidden
+              from the index but still answered by its id, or still listed under its parent, would be
+              served anyway. AgentKit's own tests ask for hidden cards by id, read a parent card's
+              list and the index, and observe that no hidden card appears.
+            tags: [ots]
+            tests:
+              - DiagramHelpTool_Help_HostOrientedCards_AreHidden
+              - DiagramHelpTool_Help_UnofferedLanguage_IsNotServed
+              - DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics
+
+          - id: AgentKit-OTS-HelpCards-Lookup
+            title: >-
+              HelpCards shall find a card of a help catalog by its id or one of its aliases, matched
+              case-insensitively, and report that no card matches otherwise.
+            justification: |
+              A model names a topic the way the index or a card wrote it, or by a common alias, and
+              a shaped render failure names a help topic only when the help tool will serve it.
+              AgentKit's own tests find a card by its id and by an alias written in another case,
+              and observe a render failure naming a topic the help tool then serves.
+            tags: [ots]
+            tests:
+              - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
+              - DiagramRenderTool_Render_BrokenSource_IsShapedWithItsLocationAndHelpTopic
+
+          - id: AgentKit-OTS-HelpCards-Render
+            title: >-
+              HelpCards shall render a card of a help catalog as Markdown headed by its title, with
+              its summary, its body, the cards below it and the full source of each of its examples,
+              and shall render the index of the top-level cards with their summaries.
+            justification: |
+              The help tool returns what the engine renders rather than composing the text itself,
+              so the card a model reads is the one the library's authors wrote, and an example
+              source is the quickest route to a drawing that works. AgentKit's own tests read the
+              index, a card with its example source, and a card listing the cards below it.
+            tags: [ots]
+            tests:
+              - DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics
+              - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
+              - DiagramHelpTool_Help_HostOrientedCards_AreHidden

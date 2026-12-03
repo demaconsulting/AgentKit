@@ -2102,6 +2102,14 @@ reviews:
       - "docs/design/ots/canvasnet.md"                                      # OTS integration design
       - "docs/verification/ots/canvasnet.md"                               # OTS verification
 
+  # OTS-HelpCards Review (one per OTS item)
+  - id: OTS-HelpCards
+    title: Review that HelpCards Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/helpcards.yaml"                                 # OTS requirements
+      - "docs/design/ots/helpcards.md"                                      # OTS integration design
+      - "docs/verification/ots/helpcards.md"                               # OTS verification
+
   # OTS-CanvasNetTool Review (one per OTS item)
   - id: OTS-CanvasNetTool
     title: Review that CanvasNet Tool Provides Required Functionality

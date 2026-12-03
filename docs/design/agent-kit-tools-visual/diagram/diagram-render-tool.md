@@ -71,7 +71,7 @@ condition a model can provoke is a returned result; only the caller's own cancel
 
 `PathPolicy`, `GuardedToolFactory` and `ToolResult` from AgentKitCore; `ImageMediaTypes.Png`; the
 Rendering subsystem's `VisualRenderer`, `VisualAccess`, `RenderErrorShaper` and `RenderDestination`;
-`DiagramHelpTool` and `DiagramFormats` in this subsystem; `HelpCatalog` from the CanvasNet Viewer.
+`DiagramHelpTool` and `DiagramFormats` in this subsystem; `HelpCatalog` from HelpCards.
 
 #### Callers
 

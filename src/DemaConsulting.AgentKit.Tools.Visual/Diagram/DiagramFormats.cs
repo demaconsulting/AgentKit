@@ -44,12 +44,6 @@ internal static class DiagramFormats
     internal const string OpenScad = "openscad";
 
     /// <summary>
-    ///     The help tags of the formats the rendering library also reads but the diagram family never
-    ///     draws from inline source; their cards are always hidden from the model.
-    /// </summary>
-    internal static readonly IReadOnlyList<string> DocumentTags = Array.AsReadOnly(["pdf", "pptx", "vsdx", "raster"]);
-
-    /// <summary>
     ///     Every known format, in the order the defaults list them, with its file name and help tag.
     /// </summary>
     private static readonly (string Name, string FileName, string HelpTag)[] Known =

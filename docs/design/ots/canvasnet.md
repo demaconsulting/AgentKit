@@ -22,7 +22,7 @@ a C library and carries no encoder, so it could read an image but not return a r
 CanvasNet is MIT licensed, targets every framework AgentKit does, and brings a single further
 dependency — `System.Numerics.Tensors` — with no native component.
 
-The pinned release, 0.2.0-beta.13, was inspected for that property rather than assumed to keep it.
+The pinned release, 0.2.0-beta.16, was inspected for that property rather than assumed to keep it.
 The package carries managed assemblies only — no `runtimes/` folder and no native asset of any
 kind — and the assembly is compiled without unsafe code. It does declare platform invoke calls,
 which 0.1.0 did not: its file-reference resolver calls the operating system's own path and handle
@@ -32,8 +32,10 @@ they give the library only bytes already in memory — but the Viewer uses them 
 references another file, and that is exactly what makes the confinement of referenced files sound:
 the file-access policy is asked about the real path of the opened handle, so a link swapped in after
 a check cannot slip through. The Viewer packages were inspected the same way: no `runtimes/` folder,
-no unsafe code, and no platform invoke outside the core. The decoders that see hostile input remain
-entirely managed, and no assembly references a network stack.
+no unsafe code, and no platform invoke outside the core. That includes the two packages the Viewer brings
+since 0.2.0-beta.13: the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which
+depends on nothing further (see *HelpCards Design*). The decoders that see hostile input remain entirely managed, and no
+assembly references a network stack.
 
 It is one of the two runtime NuGet dependencies the AgentKit packages carry outside the
 provider-specific adapters, and the only one outside Core. It is carried by the optional
@@ -88,14 +90,21 @@ The Viewer features used by the Rendering subsystem:
   reported as notes
 - `CanvasNetViewer.Extensions` — the file names the view tool accepts
 - The format libraries' typed exceptions and their locations, which the error shaper classifies by
-  type
+  type, and the Viewer's `ViewerException`, whose code the shaper takes as given and whose message leads
+  the format library's located message with a short summary (`Mermaid syntax error: `) the shaper
+  drops; a model over the triangle limit is reported by the Viewer as `budget-exceeded`
 - `PngCodec.Save` and `Surface.Analyze` — encoding the drawn picture and naming its dominant colors
 
-The Viewer feature used by the Diagram subsystem:
+The Viewer features used by the Diagram subsystem:
 
-- `HelpCatalog.Default`, `Filter`, `Find`, `Roots`, `Cards` and `RenderText`, with each card's
-  `Examples` — the library's own drawing help, filtered by tag to the offered languages and to the
-  cards written for a model, served by `diagram_help` a topic at a time
+- `CanvasNetHelp.Catalog` — the library's own drawing help, a catalog of help cards per format,
+  diagram type and subject with their example sources, served by `diagram_help` a topic at a time
+- `HelpTags.FormatTags`, `HelpTags.Hosting`, `HelpTags.FileAccess` and `HelpTags.Limits` — the closed
+  tag vocabulary of the cards, by which the help is filtered to the offered languages and to the
+  cards written for a model
+
+Filtering, finding and rendering those cards are features of the help-card engine they are written
+for, `DemaConsulting.HelpCards`; see *HelpCards Design*.
 
 No type from the library appears in any public AgentKit signature.
 
@@ -114,8 +123,8 @@ application that attaches the image family needs it present at run time and must
 transitively. The core arrives through it at the same version. The core is reached from four places
 in the Image subsystem — the shared header-probe helper, the shared admission helper that triages
 and decodes, and the two tools that cut a region — and the Viewer from the Rendering subsystem —
-`VisualAccess`, `VisualRenderer` and `RenderErrorShaper` — and, for its help catalog only, from the
-Diagram subsystem's `DiagramHelpTool`, `DiagramRenderTool` and `DiagramPack`. The view tool itself
+`VisualAccess`, `VisualRenderer` and `RenderErrorShaper` — and, for its help cards only, from the
+Diagram subsystem's `DiagramHelpTool`. The view tool itself
 reaches the library only for its list of drawable extensions.
 
 There is no initialization and no configuration object. The pixel buffer type is disposable, and
@@ -130,7 +139,7 @@ given bytes too, never the input's path, but it opens the files a drawn document
 only under the file-access policy the Rendering subsystem maps from the access policy; see
 *VisualAccess Unit Design*.
 
-**Release precondition.** The pinned version, 0.2.0-beta.13, is a prerelease. The library's last
+**Release precondition.** The pinned version, 0.2.0-beta.16, is a prerelease. The library's last
 stable release, 0.1.0, is the one this package depended on before, and it is superseded here
 because it inflates PNG pixel data without bound. A non-prerelease release of `AgentKitToolsVisual`
 therefore requires a non-prerelease release of the 0.2.0 line first, because a stable package must

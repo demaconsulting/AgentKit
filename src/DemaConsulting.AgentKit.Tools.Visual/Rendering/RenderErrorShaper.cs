@@ -23,22 +23,19 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Rendering;
 /// <remarks>
 ///     <para>
 ///     <b>Why AgentKit shapes the failure itself.</b> The rendering library raises a format's
-///     syntax error as a general "could not be drawn" exception wrapping the format library's own
-///     exception, with no stable code and with the location only inside the message text
-///     (<see href="https://github.com/demaconsulting/CanvasNet/issues/166">CanvasNet #166</see>).
-///     A model handed that message raw sees the library's framing, a host path, and hints written
-///     for a command line. Shaping it is what makes the draw → read the error → fix → draw again
+///     error as a <c>ViewerException</c> with a stable code, wrapping the format library's own
+///     exception, but its message is written for a developer. A model handed that message raw
+///     sees the library's framing, a host path, and hints written for a host or a command line. Shaping it is what makes the draw → read the error → fix → draw again
 ///     loop work on the first retry.
 ///     </para>
 ///     <para>
 ///     <b>Classification is by exception type, never by message text.</b> The chain of inner
 ///     exceptions is walked and the most specific known type decides the code: a file-access
 ///     refusal anywhere in the chain wins, then a budget, then an unsupported feature, then the
-///     format library the exception belongs to, then corrupt input. Message text is not a stable
-///     contract, and at least one message is known to be misleading — malformed Vega-Lite JSON is
-///     reported as nesting too deep
-///     (<see href="https://github.com/demaconsulting/CanvasNet/issues/163">CanvasNet #163</see>)
-///     — so a classifier reading words would report a syntax error as a budget problem.
+///     format library the exception belongs to, then corrupt input. Exception types and the
+///     library's own codes are its contract; message text is not, and a release may reword any
+///     message, so classifying by type keeps the code a model reads stable however a failure is
+///     phrased.
 ///     </para>
 ///     <para>
 ///     <b>The location is read from the typed exception where there is one,</b> and otherwise
@@ -78,6 +75,12 @@ internal static partial class RenderErrorShaper
     ///     The longest excerpt of a source line shown under a failure, in characters.
     /// </summary>
     private const int MaxExcerptLength = 160;
+
+    /// <summary>
+    ///     The longest summary, in characters, the viewer is taken to have written before a located
+    ///     message; see <see cref="StripLeadIn"/>.
+    /// </summary>
+    private const int MaxLeadInLength = 80;
 
     /// <summary>
     ///     The text a host folder outside the working directory is replaced with.
@@ -257,6 +260,11 @@ internal static partial class RenderErrorShaper
         // neither of which tells a model anything.
         var text = Framing().Replace(message.Trim(), string.Empty);
 
+        // The viewer leads a format library's located message with a short summary of its own,
+        // such as "Mermaid syntax error: ", which the code already says; it is dropped so that the
+        // location prefix it hides can be read.
+        text = StripLeadIn(text);
+
         // The uniform location prefix every format writes.
         var location = LocationPrefix().Match(text);
         if (location.Success)
@@ -287,6 +295,36 @@ internal static partial class RenderErrorShaper
         }
 
         return text.Trim();
+    }
+
+    /// <summary>
+    ///     Removes the short summary the viewer writes before a format library's located message.
+    /// </summary>
+    /// <remarks>
+    ///     The viewer wraps a format library's failure as <c>"{summary}: {message}"</c>, for example
+    ///     <c>"Mermaid syntax error: diagram.mmd:2:5: mermaid-syntax-error: ..."</c>. The summary is
+    ///     removed only when what follows it is a location prefix, so a message without a location
+    ///     keeps its whole text, and a colon inside a message is never mistaken for one.
+    /// </remarks>
+    /// <param name="text">The message without its framing.</param>
+    /// <returns>The message from its location prefix on, or the message unchanged.</returns>
+    private static string StripLeadIn(string text)
+    {
+        // A text that already starts with its location has no summary in front of it.
+        if (LocationPrefix().IsMatch(text))
+        {
+            return text;
+        }
+
+        // The summary is one short phrase ending at the first ": "; anything longer is a message.
+        var end = text.IndexOf(": ", StringComparison.Ordinal);
+        if (end <= 0 || end > MaxLeadInLength || text.AsSpan(0, end).IndexOfAny('\r', '\n') >= 0)
+        {
+            return text;
+        }
+
+        var rest = text[(end + 2)..];
+        return LocationPrefix().IsMatch(rest) ? rest : text;
     }
 
     /// <summary>

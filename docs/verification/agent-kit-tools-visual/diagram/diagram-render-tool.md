@@ -19,7 +19,7 @@ Unit tests reside in `Diagram/DiagramRenderToolTests.cs` within the
 
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
-- **Dependencies**: The CanvasNet Viewer and its help catalog, in process
+- **Dependencies**: The CanvasNet Viewer and its help cards, served by HelpCards, in process
 - **File system**: A temporary tree per test that references or saves a file, with a permitted root
   and a sibling outside it
 - **Isolation**: Each test builds its own tool over a fresh renderer

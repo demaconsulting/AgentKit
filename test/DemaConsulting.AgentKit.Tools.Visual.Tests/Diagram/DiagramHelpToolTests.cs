@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using DemaConsulting.AgentKit.Tools.Visual.Diagram;
+using DemaConsulting.HelpCards.Catalog;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Diagram;
@@ -11,7 +13,7 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Diagram;
 ///     library's real help catalog filtered as a pack filters it, because what the tool promises is
 ///     the text a model reads.
 /// </remarks>
-public class DiagramHelpToolTests
+public partial class DiagramHelpToolTests
 {
     /// <summary>
     ///     Proves the published tool name is the family-qualified name the pack claims.
@@ -49,51 +51,72 @@ public class DiagramHelpToolTests
     }
 
     /// <summary>
-    ///     Proves the index lists the top-level topics of the offered languages with their
-    ///     summaries, and none of the cards written for the application.
+    ///     Proves the index lists every top-level topic the pack serves with its summary, and
+    ///     neither the topics below them nor the cards hidden from the model.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
     public async Task DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics()
     {
-        // Arrange: the tool for every language
-        var tool = CreateTool(DiagramPackOptions.Default.Formats);
+        // Arrange: the tool for every language, and the catalog it serves
+        var formats = DiagramPackOptions.Default.Formats;
+        var catalog = DiagramHelpTool.CatalogFor(formats);
+        var tool = DiagramHelpTool.Create(catalog, formats);
 
         // Act: ask with no topic
         var index = Assert.IsType<string>(await tool.InvokeAsync([], TestContext.Current.CancellationToken));
 
-        // Assert: one line per top-level topic, no host-oriented card, and a pointer to topics
+        // Assert: one line per served top-level topic with its summary, nothing below the top level,
+        // no host-oriented card or unoffered format, and a pointer to topics
         var lines = index.Split('\n');
-        Assert.Contains(lines, line => line.StartsWith("mermaid ", StringComparison.Ordinal) && line.Contains("Mermaid diagrams", StringComparison.Ordinal));
+        Assert.NotEmpty(catalog.Roots);
+        foreach (var root in catalog.Roots)
+        {
+            Assert.Contains(lines, line => line.StartsWith(root.Id + " ", StringComparison.Ordinal) && line.EndsWith(root.Summary, StringComparison.Ordinal));
+        }
+
+        Assert.Contains(lines, line => line.StartsWith("mermaid ", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("scad ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("mermaid/flowchart", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("files ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("limits ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.StartsWith("pdf ", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.StartsWith("mathml ", StringComparison.Ordinal));
         Assert.Contains("with a topic id", index, StringComparison.Ordinal);
         Assert.True(index.Length < 4_000, $"The index was {index.Length} characters.");
     }
 
     /// <summary>
-    ///     Proves a topic returns its card, with the full text of each example source, and an
-    ///     alias finds the same card.
+    ///     Proves a topic returns its card, headed by its title, with the full text of each example
+    ///     source in a fenced block, and an alias finds the same card.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
     public async Task DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources()
     {
-        // Arrange: the tool for every language
-        var tool = CreateTool(DiagramPackOptions.Default.Formats);
+        // Arrange: the tool for every language, and the card it should serve
+        var formats = DiagramPackOptions.Default.Formats;
+        var catalog = DiagramHelpTool.CatalogFor(formats);
+        var tool = DiagramHelpTool.Create(catalog, formats);
+        var expected = Assert.IsType<HelpCard>(catalog.Find("mermaid/flowchart"));
 
-        // Act: ask for a card by its id, and by an alias
+        // Act: ask for the card by its id, and by an alias in another case with white space around it
         var card = Assert.IsType<string>(await InvokeAsync(tool, "mermaid/flowchart"));
         var alias = Assert.IsType<string>(await InvokeAsync(tool, " Mermaid/Graph "));
 
-        // Assert: the card's text, its example in a fenced block, and the same card by alias
-        Assert.StartsWith("# Flowcharts", card, StringComparison.Ordinal);
-        Assert.Contains("## Example sources", card, StringComparison.Ordinal);
-        Assert.Contains("```mermaid\n", card, StringComparison.Ordinal);
-        Assert.Contains("flowchart LR", card, StringComparison.Ordinal);
+        // Assert: the card's title and summary, every example's whole source as the body of a
+        // fenced block of its language, and the same card by alias
+        Assert.StartsWith("# " + expected.Title + "\n", card, StringComparison.Ordinal);
+        Assert.Contains(expected.Summary, card, StringComparison.Ordinal);
+        Assert.NotEmpty(expected.Examples);
+        var blocks = FencedBlocks(card);
+        foreach (var example in expected.Examples)
+        {
+            var source = Normalize(example.Content);
+            Assert.Contains(blocks, block => block.Language == example.Language && block.Body == source);
+        }
+
+        Assert.Contains(blocks, block => block.Language == "mermaid" && block.Body.Contains("flowchart LR", StringComparison.Ordinal));
         Assert.Equal(card, alias);
     }
 
@@ -113,9 +136,11 @@ public class DiagramHelpToolTests
         var options = Assert.IsType<string>(await InvokeAsync(tool, "mermaid/options"));
         var files = Assert.IsType<string>(await InvokeAsync(tool, "files"));
 
-        // Assert: the topics below are listed, without the options card; host cards are refused
-        Assert.Contains("- mermaid/flowchart", mermaid, StringComparison.Ordinal);
-        Assert.DoesNotContain("- mermaid/options", mermaid, StringComparison.Ordinal);
+        // Assert: the card's own list of the topics below it names the flowchart card, the options
+        // card appears nowhere on the card, and host cards are refused
+        var below = Section(mermaid, "Cards");
+        Assert.Contains("- mermaid/flowchart\n", below, StringComparison.Ordinal);
+        Assert.DoesNotContain("mermaid/options", mermaid, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", options, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", files, StringComparison.Ordinal);
     }
@@ -160,6 +185,7 @@ public class DiagramHelpToolTests
         Assert.Contains("Diagram help topics for mermaid:", index, StringComparison.Ordinal);
         Assert.DoesNotContain("plantuml", index, StringComparison.Ordinal);
         Assert.DoesNotContain("\nscad ", index, StringComparison.Ordinal);
+        Assert.DoesNotContain("mathml", index, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", plantuml, StringComparison.Ordinal);
     }
 
@@ -172,6 +198,56 @@ public class DiagramHelpToolTests
     {
         return DiagramHelpTool.Create(DiagramHelpTool.CatalogFor(formats), formats);
     }
+
+    /// <summary>
+    ///     Finds every fenced code block of a card: its info string and its body, without the fence
+    ///     lines and with line endings normalized.
+    /// </summary>
+    /// <param name="card">The card text.</param>
+    /// <returns>The blocks, in the order they appear.</returns>
+    private static List<(string Language, string Body)> FencedBlocks(string card)
+    {
+        return FencedBlock().Matches(Normalize(card))
+            .Select(match => (match.Groups["lang"].Value.Trim(), Normalize(match.Groups["body"].Value)))
+            .ToList();
+    }
+
+    /// <summary>
+    ///     Gets the text of one second-level section of a card, from its heading to the next
+    ///     second-level heading or the end.
+    /// </summary>
+    /// <param name="card">The card text.</param>
+    /// <param name="heading">The heading text, without the leading <c>## </c>.</param>
+    /// <returns>The section's text after its heading line, ending with a line feed.</returns>
+    private static string Section(string card, string heading)
+    {
+        var text = Normalize(card) + "\n";
+        var marker = "\n## " + heading + "\n";
+        var start = text.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"The card has no '## {heading}' section.");
+        start += marker.Length;
+        var end = text.IndexOf("\n## ", start, StringComparison.Ordinal);
+        return end < 0 ? text[start..] : text[start..(end + 1)];
+    }
+
+    /// <summary>
+    ///     Normalizes line endings to line feeds and removes trailing white space, so a block body
+    ///     can be compared with an example's content exactly.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The normalized text.</returns>
+    private static string Normalize(string text)
+    {
+        return text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+    }
+
+    /// <summary>
+    ///     Matches a fenced code block: an opening fence of three or more backticks with an info
+    ///     string, the body, and a closing fence of the same length on its own line.
+    /// </summary>
+    /// <returns>The expression.</returns>
+    [GeneratedRegex(@"^(?<fence>`{3,})(?<lang>[^`\n]*)\n(?<body>.*?)\n\k<fence>[ \t]*$", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex FencedBlock();
 
     /// <summary>
     ///     Invokes the tool for one topic exactly as a runtime would.
