@@ -77,7 +77,8 @@ token is canceled.
 
 `IToolPack`, `HostCapabilities`, `PathPolicy` and `ToolPackBuilder` from AgentKitCore;
 `DiagramPackOptions`, `DiagramHelpTool` and `DiagramRenderTool` in this subsystem; `VisualRenderer`
-from the Rendering subsystem.
+from the Rendering subsystem; `HelpCatalog` from HelpCards, the type of the filtered help catalog
+both tools share.
 
 #### Callers
 

@@ -58,10 +58,12 @@ the `FileReferenceException`'s, if any.
 ##### CleanMessage(string message, out file, out line, out column, out pointer, out detail)
 
 Removes, in order, the framing `The image '<name>' could not be drawn by the '<source>' source: `,
-the uniform location prefix `file:line:column[ /pointer]: ` (the file may be drive-qualified), and a
-leading detail code such as `mermaid-syntax-error: `, reporting each. When there is no prefix, an
-XML reader's `(line N, column M)` inside the text is reported as the location. Every expression has
-a match timeout.
+the short summary the viewer writes before a format library's located message (such as
+`Mermaid syntax error: `, removed only when a location prefix follows it), the uniform location
+prefix `file:line:column[ /pointer]: ` (the file may be drive-qualified), and a leading detail code
+such as `mermaid-syntax-error: `, reporting each. When there is no prefix, an XML reader's
+`(line N, column M)` inside the text is reported as the location. Every expression has a match
+timeout.
 
 ##### Shape(RenderFailure failure, ShapeContext context)
 

@@ -58,7 +58,8 @@ observably, and is covered by this subsystem's review-set.
 | `diagram_help(topic?)` | Model-facing | Text or `TargetNotFound` | No path, no file |
 | `diagram_render(format, source, save_as?, width?)` | Model-facing | Picture, description or text | Inline source |
 | Rendering subsystem | Inbound | Internal | Renderer, access, shaper, destination |
-| CanvasNet Viewer help catalog | Inbound | OTS library | Filtered by tag |
+| CanvasNet Viewer help cards | Inbound | OTS library | The cards and their tag vocabulary |
+| HelpCards catalog | Inbound | OTS library | Filtered by tag, found by id or alias, rendered |
 
 ### Design
 

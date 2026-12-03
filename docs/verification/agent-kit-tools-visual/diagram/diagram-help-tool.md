@@ -6,8 +6,9 @@ This document describes the unit-level verification strategy for the `DiagramHel
 
 Every scenario invokes the constructed tool exactly as a runtime would, over the rendering library's
 real help catalog filtered as a pack filters it, because what the tool promises is the text a model
-reads. Assertions are on the ids, headings and fences in that text rather than on whole cards, which
-the library's authors may reword.
+reads. Assertions are on the ids, headings and fences in that text, and on the titles, summaries and
+example sources read from the same filtered catalog, rather than on whole cards or on strings copied
+from one release of them, which the library's authors may reword.
 
 Unit tests reside in `Diagram/DiagramHelpToolTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Visual.Tests` project.
@@ -16,7 +17,8 @@ Unit tests reside in `Diagram/DiagramHelpToolTests.cs` within the
 
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
-- **Dependencies**: The CanvasNet Viewer's help catalog, in process
+- **Dependencies**: The CanvasNet Viewer's help cards and the HelpCards engine that serves them, in
+  process
 - **Isolation**: Each test builds its own tool
 
 #### Acceptance Criteria
@@ -46,23 +48,27 @@ catalog or list is refused.
 
 **Test**: `DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics`
 
-The index has a `mermaid` line with its summary and a `scad` line, no nested topic, no `files`,
-`limits` or `pdf` line, a pointer to asking with a topic id, and fewer than 4,000 characters.
+The index has a line for every top-level card of the filtered catalog, starting with its id and ending
+with its summary, including `mermaid` and `scad`; no nested topic and no `files`, `limits`, `pdf` or
+`mathml` line; a pointer to asking with a topic id; and fewer than 4,000 characters. Also evidence for
+`AgentKit-OTS-HelpCards-TagFilter` and `AgentKit-OTS-HelpCards-Render`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-TopicCard: A Topic Returns Its Card With Its Example Sources
 
 **Test**: `DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources`
 
-`mermaid/flowchart` returns the card headed `# Flowcharts` followed by `## Example sources` and a
-`mermaid` fence holding a flowchart; `Mermaid/Graph` (an alias, in other case, with spaces) returns
-the same text. Also evidence for `AgentKit-OTS-CanvasNet-HelpCatalog`.
+`mermaid/flowchart` returns the card headed by the card's title, with its summary and, for each of
+its examples, the example's source in a fence of the example's language — a `mermaid` fence holding
+a flowchart; `Mermaid/Graph` (an alias, in other case, with spaces) returns the same text. Also
+evidence for `AgentKit-OTS-CanvasNet-HelpCatalog`, `AgentKit-OTS-HelpCards-Lookup` and
+`AgentKit-OTS-HelpCards-Render`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-HostCardsHidden: Host-Oriented Cards Are Hidden
 
 **Test**: `DiagramHelpTool_Help_HostOrientedCards_AreHidden`
 
 The `mermaid` card lists `mermaid/flowchart` but not `mermaid/options`; `mermaid/options` and
-`files` are refused as `TargetNotFound`.
+`files` are refused as `TargetNotFound`. Also evidence for `AgentKit-OTS-HelpCards-TagFilter`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-UnknownTopicSuggests: An Unknown Topic Is Refused With Suggestions
 
@@ -76,4 +82,5 @@ to the index.
 **Test**: `DiagramHelpTool_Help_UnofferedLanguage_IsNotServed`
 
 For a pack offering Mermaid alone, the index is headed `Diagram help topics for mermaid:` and names
-neither `plantuml` nor `scad`, and `plantuml` is refused as `TargetNotFound`.
+neither `plantuml`, `scad` nor `mathml`, and `plantuml` is refused as `TargetNotFound`. Also evidence for
+`AgentKit-OTS-HelpCards-TagFilter`.

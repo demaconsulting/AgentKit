@@ -18,7 +18,7 @@ Subsystem tests reside in `Diagram/DiagramTests.cs` within the
 
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
-- **Dependencies**: The CanvasNet Viewer and its help catalog, in process; no external services
+- **Dependencies**: The CanvasNet Viewer and its help cards, served by HelpCards, in process; no external services
 - **File system**: A temporary tree for the scenario that saves a picture; the others touch no file
 - **Isolation**: Each test composes its own pack and policy; no state is shared
 

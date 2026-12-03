@@ -16,7 +16,7 @@ Unit tests reside in `Diagram/DiagramPackTests.cs` within the
 
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
-- **Dependencies**: The CanvasNet Viewer, in process
+- **Dependencies**: The CanvasNet Viewer and HelpCards, in process
 - **File system**: A temporary tree for the scenario that saves a picture
 - **Isolation**: Each test constructs its own pack
 

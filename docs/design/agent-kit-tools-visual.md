@@ -91,10 +91,12 @@ reaches this package transitively through Core rather than as a direct dependenc
 Integration Design* (`docs/design/ots.md`) and *Microsoft.Extensions.AI.Abstractions Design*.
 
 The one direct runtime NuGet dependency is `CanvasNet.Viewer`, which brings the CanvasNet core and
-its format libraries (SVG, PDF, PPTX, VSDX, Mermaid, PlantUML, Vega-Lite, OpenSCAD) transitively at
+its format libraries (SVG, PDF, PPTX, VSDX, Mermaid, PlantUML, Vega-Lite, OpenSCAD, MathML) transitively at
 the same version. The region tools use the core to read what an image declares about itself and to
 extract and re-encode a region of one; the Rendering subsystem uses the Viewer to draw documents and
-diagrams. It is taken **without** `PrivateAssets` because it is needed at run time by any
+diagrams. It also brings `DemaConsulting.HelpCards`, the help-card engine of the Viewer's drawing
+help, which the Diagram subsystem uses to filter, find and render that help; see *HelpCards
+Design*. It is taken **without** `PrivateAssets` because it is needed at run time by any
 application that attaches the family. It was chosen on the property that its decoders are safe
 managed code and its packages carry no native binaries, which is what makes parsing hostile input
 consistent with this library's thesis. It is a prerelease pin, and a stable release of this package
