@@ -206,14 +206,16 @@ sections:
 
           - id: AgentKit-OTS-CanvasNet-HelpCatalog
             title: >-
-              The CanvasNet Viewer shall provide a help catalog of cards per format, each with an id,
-              aliases, tags, a summary, a text rendering listing the cards below it and its example
-              sources, that can be filtered by tag so that a hidden card is neither found nor listed.
+              The CanvasNet Viewer shall provide its drawing help as a help-card catalog with cards
+              per format, each with an id, aliases, a title, a summary and example sources, tagged
+              with its format and with a closed vocabulary of tags that marks the cards written for
+              the hosting application.
             justification: |
               The diagram help tool serves the library's own help rather than a copy that would
-              drift from what the library draws, and hides the cards a model cannot use by tag.
-              AgentKit's own tests read the index, a card with its example, an alias, and a hidden
-              card refused by id and absent from its parent's list.
+              drift from what the library draws, and hides the cards a model cannot use by their
+              format and host tags; the help-card engine that filters, finds and renders the cards
+              is the HelpCards OTS item. AgentKit's own tests read the index, a card with its
+              example, an alias, and observe that the format and host tags hide the cards they mark.
             tags: [ots]
             tests:
               - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
@@ -230,4 +232,5 @@ sections:
               and finds its node labels and its colors in the description.
             tags: [ots]
             tests:
+              - VisualRenderer_RenderAsync_DescriptionRequested_ListsFeaturesAndColors
               - DiagramRenderTool_Render_TextPreview_SavesAndDescribesThePicture

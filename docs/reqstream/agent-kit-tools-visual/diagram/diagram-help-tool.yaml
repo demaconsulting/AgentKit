@@ -38,6 +38,8 @@ sections:
                 justification: |
                   The index is the model's first step and must be small: a few hundred tokens rather
                   than the whole catalog.
+                children:
+                  - AgentKit-OTS-HelpCards-Render
                 tests:
                   - DiagramHelpTool_Help_NoTopic_ReturnsTheIndexOfTopLevelTopics
 
@@ -46,10 +48,12 @@ sections:
                   The help tool shall answer a topic id or alias, matched case-insensitively, with
                   that topic's card followed by the full text of each of its example sources.
                 justification: |
-                  The library's card names its examples without carrying them, and an example is the
-                  quickest route to a source that draws.
+                  An example is the quickest route to a source that draws, so a card that only named
+                  its examples would send the model back for each one.
                 children:
                   - AgentKit-OTS-CanvasNet-HelpCatalog
+                  - AgentKit-OTS-HelpCards-Lookup
+                  - AgentKit-OTS-HelpCards-Render
                 tests:
                   - DiagramHelpTool_Help_Topic_ReturnsTheCardWithItsExampleSources
 
@@ -64,6 +68,7 @@ sections:
                   can act on and may try to do what it describes.
                 children:
                   - AgentKit-OTS-CanvasNet-HelpCatalog
+                  - AgentKit-OTS-HelpCards-TagFilter
                 tests:
                   - DiagramHelpTool_Help_HostOrientedCards_AreHidden
 
@@ -85,5 +90,6 @@ sections:
                   cannot draw.
                 children:
                   - AgentKit-OTS-CanvasNet-HelpCatalog
+                  - AgentKit-OTS-HelpCards-TagFilter
                 tests:
                   - DiagramHelpTool_Help_UnofferedLanguage_IsNotServed

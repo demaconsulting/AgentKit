@@ -6,11 +6,12 @@ This document describes the overall Off-The-Shelf (OTS) integration strategy for
 
 AgentKit Core carries exactly one runtime NuGet dependency, `Microsoft.Extensions.AI.Abstractions`. `AgentKitTools`
 carries none of its own. `AgentKitToolsVisual` carries one, `CanvasNet` (taken through its Viewer package), the managed
-imaging library the image family reads dimensions, extracts regions and draws documents with; it is a runtime dependency
-rather than a build-time one, so it is referenced without `PrivateAssets` and reaches a consuming application
-transitively. The three provider-specific packages each carry runtime dependencies of their own, deliberately kept out
-of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI` (the Microsoft Agent Framework runtime, which
-brings the `Microsoft.Extensions.AI` chat-client middleware),
+imaging library the image family reads dimensions, extracts regions and draws documents with, and through the Viewer
+`HelpCards`, the help-card engine of the Viewer's drawing help, which the diagram family serves; both are runtime
+dependencies rather than build-time ones, so the Viewer is referenced without `PrivateAssets` and both reach a
+consuming application transitively. The three provider-specific packages each carry runtime dependencies of their
+own, deliberately kept out of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI`
+(the Microsoft Agent Framework runtime, which brings the `Microsoft.Extensions.AI` chat-client middleware),
 `AgentKitAgentsCopilot` carries `Microsoft.Copilot.SDK` (the GitHub Copilot SDK, whose native runtime the hosting
 application provisions by referencing the SDK directly) and `Microsoft.Agents.AI.Abstractions` (the Agent Framework's
 agent and session base types, for the agent AgentKit carries over Copilot sessions), and `AgentKitAgentsOllama` carries
@@ -34,7 +35,8 @@ those packages.
 
 | OTS Item | Used By (`DemaConsulting.AgentKit.*`) | Purpose |
 | --- | --- | --- |
-| CanvasNet | Tools.Visual | Image decoding, cropping, encoding; drawing documents |
+| CanvasNet | Tools.Visual | Image decoding, cropping, encoding; drawing documents; drawing help cards |
+| HelpCards | Tools.Visual | Filtering, finding and rendering the drawing help cards |
 | Microsoft.Agents.AI | Agents.ChatClient | `ChatClientAgent`, an `AIAgent` built from an `IChatClient` |
 | Microsoft.Agents.AI.Abstractions | Agents.ChatClient, Agents.Copilot | `AIAgent`, `AgentSession`, context providers |
 | Microsoft.Copilot.SDK | Agents.Copilot | `CopilotClient`, session options, permission RPC, events |

@@ -194,6 +194,8 @@ sections:
                   A host whose model cannot see a picture can still tell it what was drawn: the
                   labels, nodes and edges of a diagram, and its colors. Collecting them only when
                   asked keeps every other render free of the cost.
+                children:
+                  - AgentKit-OTS-CanvasNet-Positions
                 tests:
                   - VisualRenderer_RenderAsync_DescriptionRequested_ListsFeaturesAndColors
 

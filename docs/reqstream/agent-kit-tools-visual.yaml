@@ -152,6 +152,9 @@ sections:
           - AgentKitToolsVisual-Diagram-DrawFixRedraw
           - AgentKit-OTS-CanvasNet-HelpCatalog
           - AgentKit-OTS-CanvasNet-Positions
+          - AgentKit-OTS-HelpCards-TagFilter
+          - AgentKit-OTS-HelpCards-Lookup
+          - AgentKit-OTS-HelpCards-Render
         tests:
           - AgentKitToolsVisual_SystemComposition_DiagramPack_VisionHost_ContributesImagePreview
           - AgentKitToolsVisual_SystemComposition_DiagramPack_NonVisionHost_ContributesTextPreview

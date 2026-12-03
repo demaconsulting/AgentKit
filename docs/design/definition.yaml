@@ -125,6 +125,7 @@ input-files:
   - docs/design/agent-kit-agents-ollama/ollama-model-catalog.md
   - docs/design/ots.md
   - docs/design/ots/canvasnet.md
+  - docs/design/ots/helpcards.md
   - docs/design/ots/microsoft-agents-ai.md
   - docs/design/ots/microsoft-agents-ai-abstractions.md
   - docs/design/ots/microsoft-copilot-sdk.md

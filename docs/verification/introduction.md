@@ -257,7 +257,10 @@ The following runtime OTS items are also covered:
 - **CanvasNet** — the runtime imaging library providing image header inspection including
   decode feasibility, PNG and JPEG decoding with PNG decompression bounded by the declared size,
   rectangular region extraction and PNG encoding, and through its Viewer the confined, bounded
-  drawing of documents and diagrams
+  drawing of documents and diagrams and its drawing help cards
+- **HelpCards** — the help-card engine the CanvasNet Viewer's drawing help is written for, providing
+  the filtering of a catalog by tag, the lookup of a card by id or alias and the rendering of a card
+  and of the index
 - **Microsoft.Agents.AI** — the runtime library providing `ChatClientAgent`, which builds an
   `AIAgent` from an `IChatClient`
 - **Microsoft.Agents.AI.Abstractions** — the runtime library providing the `AIAgent` base type and

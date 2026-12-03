@@ -152,6 +152,7 @@ includes:
   - docs/reqstream/ots/tools/textlint.yaml
   - docs/reqstream/ots/tools/yamllint.yaml
   - docs/reqstream/ots/canvasnet.yaml
+  - docs/reqstream/ots/helpcards.yaml
   - docs/reqstream/ots/microsoft-extensions-ai-abstractions.yaml
   - docs/reqstream/ots/microsoft-agents-ai.yaml
   - docs/reqstream/ots/microsoft-agents-ai-abstractions.yaml
