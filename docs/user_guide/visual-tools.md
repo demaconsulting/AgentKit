@@ -261,31 +261,14 @@ delivers tool images directly. Text preview needs no image delivery at all.
 ## Known Limitations
 
 `DemaConsulting.AgentKit.Tools.Visual` draws through the CanvasNet libraries, currently a prerelease
-of version 0.2.0; a stable release of the package waits on a stable CanvasNet 0.2.0. The following
-behaviors of the library are known and tracked upstream:
+of version 0.2.0; a stable release of the package waits on a stable CanvasNet 0.2.0.
 
-- Truncated or otherwise malformed Vega-Lite JSON is reported as nesting deeper than the library's
-  limit rather than as a syntax error
-  ([CanvasNet #163](https://github.com/demaconsulting/CanvasNet/issues/163)).
-- One bad message line in a PlantUML sequence diagram can make the source be read as a deployment
-  diagram, so the reported error points at a valid line
-  ([CanvasNet #164](https://github.com/demaconsulting/CanvasNet/issues/164)).
-- A Vega-Lite encoding field without a `type` draws a very narrow chart with no diagnostic. In image
-  preview the model sees the narrow picture; in text preview the reported size shows it
-  ([CanvasNet #165](https://github.com/demaconsulting/CanvasNet/issues/165)).
-- Source errors carry no stable error code or structured line and column. AgentKit classifies them
-  by exception type and reads the location from the message, so an occasional error is reported as
-  `operation-failed` or without a location
-  ([CanvasNet #166](https://github.com/demaconsulting/CanvasNet/issues/166)).
-- Only OpenSCAD has a settable size budget (`ScadMaxTriangles`); Vega-Lite, Mermaid and PlantUML
-  drawings are bounded by the render timeout and the pixel budget
-  ([CanvasNet #167](https://github.com/demaconsulting/CanvasNet/issues/167)).
-- The library draws Mermaid, PlantUML and OpenSCAD on a transparent background by default, which
-  hides dark labels from some vision models. AgentKit always draws on opaque white, so returned and
-  saved pictures are unaffected
-  ([CanvasNet #168](https://github.com/demaconsulting/CanvasNet/issues/168)).
+`VisualOptions` sets only one of the library's resource limits, the OpenSCAD triangle limit
+(`ScadMaxTriangles`). Vega-Lite, Mermaid and PlantUML drawings are drawn under the library's default
+limits, for example at most 2,000 nodes in a Mermaid diagram, and a source beyond one is reported as
+`budget-exceeded`. The pixel budget, the largest side and the render timeout bound every drawing.
 
-One limitation belongs to AgentKit rather than the library. The access policy judges a path
+One more limitation belongs to the access policy rather than the library. The policy judges a path
 lexically, as it is spelled, so a symbolic link or junction inside a grant can lead `image_view` to
 draw a file outside the grants, or `diagram_render` to save its `save_as` picture outside them. The
 same holds for `text_file_read` and `text_file_write` (see *Path Policy*). Files referenced from
