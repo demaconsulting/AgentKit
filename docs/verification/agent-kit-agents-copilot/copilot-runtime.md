@@ -144,14 +144,13 @@ no probe.
 - `CopilotRuntime_StartClient_ProtocolMismatchOlderServer_IsExplainedAsTooOld`
 - `CopilotRuntime_StartClient_ProtocolMismatchNewerServer_IsExplainedAsTooNew`
 
-Error paths. A named CLI that does not exist is refused naming it, with no probe run. A machine with
-nothing installed is refused naming the location searched, the WinGet install command and the
-bundled alternative, with no probe run. A CLI printing the real `1.0.106` banner is refused naming the
-CLI, its version, the minimum and the `--no-auto-update` version check. A CLI whose output names no
-version is launched with no version, leaving the decision to the handshake. The SDK's mismatch error
-for a server on protocol 3 is rethrown with the SDK's message, the protocol, the minimum and the
-WinGet upgrade command, and without the package-reference advice; for protocol 5 it advises updating
-AgentKit.
+Error paths. A named CLI that does not exist is refused naming it, with no probe run. A machine with nothing installed
+is refused naming the location searched, the WinGet install command and the bundled alternative, with no probe run. A
+CLI printing the real banner of a release older than the minimum is refused naming the CLI, its version, the minimum and
+the `--no-auto-update` version check. A CLI whose output names no version is launched with no version, leaving the
+decision to the handshake. The SDK's mismatch error for a server on protocol 3 is rethrown with the SDK's message, the
+protocol, the minimum and the WinGet upgrade command, and without the package-reference advice; for protocol 5 it
+advises updating AgentKit.
 
 #### AgentKitAgentsCopilot-CopilotRuntime-ReportsTheRuntimeVersion: The Version That Runs
 

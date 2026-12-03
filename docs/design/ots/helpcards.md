@@ -9,12 +9,12 @@ The diagram help tool must hide the cards a model cannot use, answer a topic a m
 with its example sources; serving the cards through the engine they are written for, rather than parsing them again
 here, keeps what the tool says in step with what the library's authors wrote.
 
-It is not chosen on its own: it arrives with `DemaConsulting.CanvasNet.Viewer` 0.2.0-beta.16, whose `CanvasNetHelp`
-entry point exposes its cards as a HelpCards catalog, so AgentKit's choice of CanvasNet (see *CanvasNet Design*) brings
-it. It was inspected as the CanvasNet packages were: version 0.1.0-beta.4 is MIT licensed, targets every framework
+It is not chosen on its own: it arrives with `DemaConsulting.CanvasNet.Viewer`, whose `CanvasNetHelp` entry point
+exposes its cards as a HelpCards catalog, so AgentKit's choice of CanvasNet (see *CanvasNet Design*) brings it. It was
+inspected as the CanvasNet packages were: the version the Viewer depends on is MIT licensed, targets every framework
 AgentKit does, carries managed assemblies only — no `runtimes/` folder and no native asset — compiled without unsafe
-code and without platform invoke, references no network stack, and depends on no further package. It never opens a
-file for this package: the Viewer's cards are embedded in the Viewer assembly and read from there.
+code and without platform invoke, references no network stack, and depends on no further package. It never opens a file
+for this package: the Viewer's cards are embedded in the Viewer assembly and read from there.
 
 ### Features Used
 
@@ -50,6 +50,6 @@ and gives it to both of its tools; and `DiagramRenderTool` asks it, through `Fin
 language is served before a failure names it. The catalog and its views are immutable and safe for concurrent use, and
 the render options are immutable once constructed, so one view and one set of options are shared by every call.
 
-**Release precondition.** Version 0.1.0-beta.4 is a prerelease, so a non-prerelease release of `AgentKitToolsVisual`
-also requires a non-prerelease HelpCards, which a stable CanvasNet 0.2.0 needs in any case. The library is produced by
-the same organization under the same template and quality gates.
+**Release precondition.** The version the Viewer depends on is a prerelease, so a non-prerelease release of
+`AgentKitToolsVisual` also requires a non-prerelease HelpCards, which a stable CanvasNet release needs in any case. The
+library is produced by the same organization under the same template and quality gates.

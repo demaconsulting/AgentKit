@@ -15,7 +15,7 @@ the bodies the real Ollama client sent.
 
 A third covers choosing: a model chosen from the server's own catalog, with a window and an effort,
 must run at exactly those. The catalog's listing and each model's description are replayed from
-payloads captured from a live Ollama 0.34.2 server, and the window and the thinking option are read
+payloads captured from a live Ollama server, and the window and the thinking option are read
 back off the chat request the real client sent.
 
 The precedence is verified rather than trusted because its failure mode is silent. A session told a
@@ -34,7 +34,7 @@ Design* and *OllamaContextSizingChatClient Unit Verification Design*.
 **What the system-level scope is, stated honestly.** The first scenario exercises the precedence,
 which is where a wrong window would actually come from; it does not read a server. The reading of
 one, including a server that declines a query, is verified at the unit level against payloads
-captured verbatim from a live Ollama 0.34.1 server. What is not automated is a run against a *live*
+captured verbatim from a live Ollama server. What is not automated is a run against a *live*
 server: the captured payloads are replayed rather than re-fetched, so a future Ollama that changed
 the shape of the loaded-model report would not be detected until the payloads were captured again.
 Nor is it automated that an Ollama server *honors* a requested context length — that was measured by

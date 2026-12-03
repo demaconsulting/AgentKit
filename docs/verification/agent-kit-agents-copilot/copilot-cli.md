@@ -34,7 +34,7 @@ the machine and every platform's behavior is verified on every platform:
   whatever is left in a `finally` block. A one-second lead in the Windows shells places the probe in its
   job object before the child starts, so the documented start-up window does not affect the result.
 - **The version policy and the explanations** are pure functions, asserted on their output; the
-  version banner used is the one a real `1.0.106` CLI prints, including its update hint.
+  version banner used is the one a real CLI release older than the minimum prints, including its update hint.
 
 Nothing about discovery's order, the launcher check, the probe's construction, the parsing, the policy
 or the explanations is stubbed; only the file system and the process are.
@@ -172,7 +172,7 @@ probe's environment is exactly that environment with `COPILOT_HOME` set to the d
 variable is missing and none is added. (That the runtime environment withholds the host's Copilot
 configuration variables is verified with `CopilotRuntime`.) An `npm-loader.js` runs under the `node`
 found in the second `PATH` entry, by full path, with the loader as first argument. Output naming no
-version yields none. The banner `GitHub Copilot CLI 1.0.106.` with its update hint reads as that
+version yields none. The banner of a real release older than the minimum, with its update hint, reads as that
 version; a prerelease suffix is dropped, with or without the banner; output without a version, empty
 and null read as none. The real runner captures a shell's version banner, its error line and its exit
 code; a half-minute program is stopped by a half-second limit and reported as timed out; a shell that

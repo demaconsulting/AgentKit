@@ -8,7 +8,7 @@ This document describes the unit-level verification strategy for the `OllamaMode
 
 **The read is verified through the real client over HTTP.** Most scenarios start a WireMock.Net
 server on loopback that replays the model listing (`GET /api/tags`) and each model's description
-(`POST /api/show`) exactly as a live Ollama 0.34.2 server sent them, and drive a **real**
+(`POST /api/show`) exactly as a live Ollama server sent them, and drive a **real**
 `OllamaApiClient` against it. Using the real client is the point: a hand-faked `IOllamaApiClient`
 would assert this project's beliefs about OllamaSharp's deserialization back at it rather than test
 them. The captured server holds five models — `gemma4:26b` and `qwen3.8:27b`, whose vision comes
@@ -60,7 +60,7 @@ within the `DemaConsulting.AgentKit.Agents.Ollama.Tests` project.
   made**. The HTTP scenarios start a WireMock.Net server on loopback and stop it with the test that
   started it
 - **Files**: The payloads are embedded resources: `tags-five-models.json` and the five `show-*.json`
-  descriptions, captured verbatim from a live Ollama 0.34.2 server except that each model's license
+  descriptions, captured verbatim from a live Ollama server except that each model's license
   and model-file text are elided for size, and the three `synthetic-pre-0-6-4-*.json` payloads
 - **Mocking**: WireMock.Net replays the captured payloads so the real `OllamaApiClient` executes its
   own request shaping and deserialization; the direct scenarios use hand-built OllamaSharp values
@@ -115,7 +115,7 @@ support tool calling." and still reports vision.
 **Test**: `OllamaModelCatalog_Map_PreCapabilityServerWithProjector_InfersVision`
 
 A description with a projector and no capability list yields vision and nothing else, is unusable
-with the message requiring Ollama 0.6.4 or later, and carries the inferred-capabilities notice.
+with the message requiring a newer Ollama, and carries the inferred-capabilities notice.
 
 #### AgentKitAgentsOllama-OllamaModelCatalog-InfersCapabilitiesFromAnOlderServer: From Vision Keys Only
 

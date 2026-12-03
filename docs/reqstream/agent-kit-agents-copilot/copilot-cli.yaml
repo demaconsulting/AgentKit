@@ -139,7 +139,7 @@ sections:
 
           - id: AgentKitAgentsCopilot-CopilotCli-RequiresTheMinimumVersion
             title: >-
-              The CLI version check shall accept only a CLI at least the minimum version that speaks
+              The CLI version check shall accept only a CLI at least the supported minimum that speaks
               the SDK protocol the library supports, and its refusal shall name the CLI, the version
               found, the version required, how to check the version the library runs, how to upgrade
               each installation method, and the alternatives; a runtime reporting a newer protocol

@@ -22,18 +22,18 @@ a C library and carries no encoder, so it could read an image but not return a r
 CanvasNet is MIT licensed, targets every framework AgentKit does, and brings a single further
 dependency — `System.Numerics.Tensors` — with no native component.
 
-The pinned release, 0.2.0-beta.16, was inspected for that property rather than assumed to keep it.
+The version pinned in the project file was inspected for that property rather than assumed to keep it.
 The package carries managed assemblies only — no `runtimes/` folder and no native asset of any
 kind — and the assembly is compiled without unsafe code. It does declare platform invoke calls,
-which 0.1.0 did not: its file-reference resolver calls the operating system's own path and handle
+which the earlier stable release did not: its file-reference resolver calls the operating system's own path and handle
 functions (the Windows kernel library and the Unix C library) to establish where an opened file
 really is. Those calls are not image parsing. The region tools use none of the APIs they serve —
 they give the library only bytes already in memory — but the Viewer uses them when a drawn document
 references another file, and that is exactly what makes the confinement of referenced files sound:
 the file-access policy is asked about the real path of the opened handle, so a link swapped in after
 a check cannot slip through. The Viewer packages were inspected the same way: no `runtimes/` folder,
-no unsafe code, and no platform invoke outside the core. That includes the two packages the Viewer brings
-since 0.2.0-beta.13: the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which
+no unsafe code, and no platform invoke outside the core. That includes the two further packages the Viewer brings:
+the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which
 depends on nothing further (see *HelpCards Design*). The decoders that see hostile input remain entirely managed, and no
 assembly references a network stack.
 
@@ -49,13 +49,12 @@ receive it; `AgentKitTools` references no imaging library.
   Deliberately reports a file's declared dimensions without enforcing what it will decode, which
   is what makes it usable for deciding whether a decode is affordable. The same report states
   whether the library expects a full decode of those bytes to succeed
-- PNG decoding — every color type the specification defines, at every bit depth that
-  specification permits for that color type, including palette-indexed and grayscale files, with
-  palette indices resolved through the file's own palette. Decompression is bounded by the size
-  the header declares: pixel data that would inflate beyond it is rejected without being inflated,
-  which is what makes the family's header-based decode budget a bound on what decoding actually
-  allocates rather than only on the decoded buffer. This bound arrived in the 0.2.0 line; 0.1.0
-  inflated the whole stream before checking its length, so a file inside the binary ceiling could
+- PNG decoding — every color type the specification defines, at every bit depth that specification permits for that
+  color type, including palette-indexed and grayscale files, with palette indices resolved through the file's own
+  palette. Decompression is bounded by the size the header declares: pixel data that would inflate beyond it is rejected
+  without being inflated, which is what makes the family's header-based decode budget a bound on what decoding actually
+  allocates rather than only on the decoded buffer. This bound arrived in the prerelease line pinned here; the earlier
+  stable release inflated the whole stream before checking its length, so a file inside the binary ceiling could
   allocate gigabytes before being refused
 - JPEG decoding — baseline and progressive frames, one-component and three-component, with the
   common chroma-subsampling factors
@@ -139,11 +138,12 @@ given bytes too, never the input's path, but it opens the files a drawn document
 only under the file-access policy the Rendering subsystem maps from the access policy; see
 *VisualAccess Unit Design*.
 
-**Release precondition.** The pinned version, 0.2.0-beta.16, is a prerelease. The library's last
-stable release, 0.1.0, is the one this package depended on before, and it is superseded here
+**Release precondition.** The version pinned in the project file is a prerelease. The library's
+earlier stable release is the one this package depended on before, and it is superseded here
 because it inflates PNG pixel data without bound. A non-prerelease release of `AgentKitToolsVisual`
-therefore requires a non-prerelease release of the 0.2.0 line first, because a stable package must
-not carry a prerelease transitive dependency. Falling back to 0.1.0 instead would reopen the
+therefore requires a non-prerelease CanvasNet release that carries the bound first, because a stable
+package must not carry a prerelease transitive dependency. Falling back to the earlier stable
+release instead would reopen the
 unbounded inflation, which the requirement on bounded decompression and its test would then
 report. This is recorded here rather than discovered at release time. The risk it carries is
 small: the library is produced by the same organization under the same template and quality gates,

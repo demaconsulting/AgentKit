@@ -26,7 +26,7 @@ would assert this project's beliefs about OllamaSharp back at it rather than tes
 same doctrine the reading tests follow.
 
 **What remains outside automated scope.** That an Ollama server actually *honors* a requested
-context length is not automated: it was measured by hand against a live Ollama 0.34.1 server and is
+context length is not automated: it was measured by hand against a live Ollama server and is
 recorded in *OllamaContextWindow Unit Verification Design*. What the tests here prove is that the
 request carries the size, on every request, which is the half this repository controls. The sample's
 composition of the decorator is likewise not automated: its host is injectable, so a loopback test

@@ -303,7 +303,7 @@ that a drawn figure or page does not reach the model, or that a picture outside 
 
 ### Recorded Run
 
-The suite was run manually on 2026-11-21, on Windows 11 (build 26100), against Ollama 0.34.2 with a
+The suite was run manually on 2026-11-21, on Windows 11 (build 26100), against a local Ollama server with a
 16,384-token window and thinking disabled. All five tests passed with `gemma4:e4b` and again with
 `gemma4:26b`. The figures were the same for both models:
 

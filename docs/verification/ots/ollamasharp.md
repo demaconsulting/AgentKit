@@ -31,10 +31,10 @@ The query API and the option carriage are verified separately, and could not be 
 way: what is at stake in both is the library's own request shaping and its own deserialization,
 which a hand-built value cannot exercise because the test author picks its type. AgentKit drives a
 real `OllamaApiClient` against an HTTP server started on loopback — replaying payloads captured
-verbatim from a live Ollama 0.34.1 server for the query, and reading back the request body the
+verbatim from a live Ollama server for the query, and reading back the request body the
 client sent for the option. The client issues its own requests and parses its own responses. The
 catalog's listing and descriptions are verified the same way, replaying `/api/tags` and `/api/show`
-payloads captured from a live Ollama 0.34.2 server, and the reasoning mapping by reading `think` back
+payloads captured from a live Ollama server, and the reasoning mapping by reading `think` back
 off the chat request body the client sent.
 
 **What remains outside automated scope.** The payloads are replayed rather than re-fetched, so a
@@ -69,7 +69,7 @@ name fields the type carries.
 #### OllamaContextWindow_ReadAsync_ModelLoaded_ReportsTheLengthTheServerEnforces
 
 **Scenario**: A real `OllamaApiClient` is pointed at a loopback HTTP server replaying the captured
-`/api/ps` payload from a live Ollama 0.34.1 server, and asked for the window of a model that server
+`/api/ps` payload from a live Ollama server, and asked for the window of a model that server
 holds loaded.
 
 **Expected**: `ListRunningModelsAsync` issues `GET /api/ps` and deserializes the reply to a loaded
