@@ -213,15 +213,18 @@ jobs:
           --results artifacts/fileassert-api-docs-${{ matrix.os }}.trx
           api-docs
 
+      # Runs on pwsh, not bash: Git Bash on Windows enables SeBackupPrivilege, which the test
+      # process inherits, so a deny ACE no longer stops .NET enumerating a directory and the
+      # unreadable-directory tests cannot withdraw access.
       - name: Test
         env:
           VERSION: ${{ inputs.version }}
-        shell: bash
+        shell: pwsh
         run: >
           dotnet test
           --no-build
           --configuration Release
-          --property:Version="$VERSION"
+          --property:Version=$env:VERSION
           --coverlet
           --coverlet-output-format opencover
           --report-trx
