@@ -138,13 +138,16 @@ jobs:
       - name: Run research-assistant against a live model
         if: steps.credentials.outputs.available == 'true'
         timeout-minutes: 25
+        env:
+          MODEL: ${{ inputs.model }}
+        shell: bash
         run: >
           dotnet run --no-build --configuration Release
           --project samples/research-assistant --
           --corpus samples/research-assistant/workspace
           --notes "${{ runner.temp }}/research-notes"
           --transcript "${{ runner.temp }}/research-transcript.txt"
-          ${{ inputs.model && format('--model {0}', inputs.model) || '' }}
+          ${MODEL:+--model "$MODEL"}
           --prompt "Plan a review of every document in the corpus and carry the plan out.
           Delegate the reading of 01-initial-spec.md to a child agent, and record what you learn."
           --prompt "Now read 02-field-revision.md and correct anything you recorded that it supersedes."
@@ -210,12 +213,15 @@ jobs:
       - name: Run document-assistant against a live model
         if: steps.credentials.outputs.available == 'true'
         timeout-minutes: 10
+        env:
+          MODEL: ${{ inputs.model }}
+        shell: bash
         run: >
           dotnet run --no-build --configuration Release
           --project samples/document-assistant --
           --workspace samples/document-assistant/workspace
           --session "${{ runner.temp }}/document-session"
-          ${{ inputs.model && format('--model {0}', inputs.model) || '' }}
+          ${MODEL:+--model "$MODEL"}
           --prompt "Read welcome.txt and summarize it in one sentence."
 
       # === ARTIFACTS ===
