@@ -526,7 +526,7 @@ public static class AgentComposition
     /// <returns>The started runtime, which the caller disposes.</returns>
     private static Task<CopilotRuntime> StartCopilotRuntimeAsync(CancellationToken cancellationToken) =>
         CopilotRuntime.StartAsync(
-            new CopilotRuntimeOptions(Path.Combine(
+            new CopilotRuntimeOptions(Path.Join(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "AgentKit",
                 "document-assistant",

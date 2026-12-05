@@ -66,7 +66,7 @@ public class RenderDestinationTests
     {
         // Arrange: a directory whose name ends in .png
         using var fixture = new TempDirectoryFixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "pictures.png"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "pictures.png"));
         var policy = RenderSamples.Policy(fixture.Root);
 
         // Act: name it
@@ -94,7 +94,7 @@ public class RenderDestinationTests
         // Assert: refused as a missing target, and nothing was created
         Assert.False(resolved);
         Assert.StartsWith("Denied (TargetNotFound)", Assert.IsType<string>(denial), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "missing")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "missing")));
     }
 
     /// <summary>
@@ -132,7 +132,7 @@ public class RenderDestinationTests
         using var fixture = new TempDirectoryFixture();
         var policy = RenderSamples.Policy(fixture.Root);
         Assert.True(RenderDestination.TryResolve(policy, "figure.png", out var destination, out _));
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "figure.png", "inner"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "figure.png", "inner"));
 
         // Act: try to write
         var written = await RenderDestination.TryWriteAsync(Picture, destination, TestContext.Current.CancellationToken);

@@ -86,7 +86,7 @@ public class TextFileWriteToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Wrote 17 characters in 3 lines.", text, StringComparison.Ordinal);
         Assert.Contains("did not exist and was created", text, StringComparison.Ordinal);
-        Assert.Equal("alpha\nbeta\ngamma\n", await ReadAsync(Path.Combine(fixture.Root, "new.txt")));
+        Assert.Equal("alpha\nbeta\ngamma\n", await ReadAsync(Path.Join(fixture.Root, "new.txt")));
     }
 
     /// <summary>
@@ -107,7 +107,7 @@ public class TextFileWriteToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Wrote 4 characters in 1 lines.", text, StringComparison.Ordinal);
         Assert.Contains("previous content (15 characters) was captured", text, StringComparison.Ordinal);
-        Assert.Equal("new\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("new\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ public class TextFileWriteToolTests
 
         var text = Assert.IsType<string>(result);
         Assert.Contains("Wrote 0 characters in 0 lines.", text, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(string.Empty, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -222,7 +222,7 @@ public class TextFileWriteToolTests
             tool, new AIFunctionArguments { ["path"] = "note.txt", ["content"] = "replacement" });
 
         // Withdraw write permission so the write itself fails rather than the policy refusing.
-        var locked = Path.Combine(fixture.Root, "locked.txt");
+        var locked = Path.Join(fixture.Root, "locked.txt");
         if (OperatingSystem.IsWindows())
         {
             System.IO.File.SetAttributes(locked, FileAttributes.ReadOnly);
@@ -370,7 +370,7 @@ public class TextFileWriteToolTests
 
         Assert.Contains(
             "Denied (PathNotPermitted)", Assert.IsType<string>(result), StringComparison.Ordinal);
-        Assert.Equal("original", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("original", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -407,7 +407,7 @@ public class TextFileWriteToolTests
 
         Assert.Contains(
             "Denied (TargetNotFound)", Assert.IsType<string>(result), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "absent-dir")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "absent-dir")));
     }
 
     /// <summary>
@@ -418,7 +418,7 @@ public class TextFileWriteToolTests
     public async Task TextFileWriteTool_Write_DirectoryPath_ReturnsDenial()
     {
         using var fixture = new TempDirectoryFixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "folder"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "folder"));
         var tool = TextFileWriteTool.Create(RootedPolicy(fixture.Root), new TextFileLineBuffers());
 
         var result = await InvokeAsync(
@@ -507,7 +507,7 @@ public class TextFileWriteToolTests
             "Denied (InvalidRequest)",
             Assert.IsType<string>(missingContent),
             StringComparison.Ordinal);
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "new.txt")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "new.txt")));
     }
 
     /// <summary>

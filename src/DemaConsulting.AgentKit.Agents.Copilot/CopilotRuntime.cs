@@ -687,7 +687,7 @@ public sealed class CopilotRuntime : IAsyncDisposable
     internal static string PrepareDataDirectory(string dataDirectory, Action<string>? beforeMark)
     {
         var fullPath = Path.GetFullPath(dataDirectory);
-        var marker = Path.Combine(fullPath, OwnershipMarkerFileName);
+        var marker = Path.Join(fullPath, OwnershipMarkerFileName);
 
         // A file where the directory should be cannot become a data directory.
         if (File.Exists(fullPath))
@@ -780,7 +780,7 @@ public sealed class CopilotRuntime : IAsyncDisposable
         Func<string, bool> holdsAnythingButTheMarker,
         Action<string> deleteCreatedMarker)
     {
-        var marker = Path.Combine(dataDirectory, OwnershipMarkerFileName);
+        var marker = Path.Join(dataDirectory, OwnershipMarkerFileName);
 
         FileStream stream;
         try

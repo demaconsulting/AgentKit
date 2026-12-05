@@ -193,7 +193,7 @@ public class DiagramPackTests
 
         // Assert: the supplied policy decided both
         Assert.IsType<List<AIContent>>(inside);
-        Assert.True(File.Exists(Path.Combine(fixture.Root, "in.png")));
+        Assert.True(File.Exists(Path.Join(fixture.Root, "in.png")));
         Assert.StartsWith("Denied (PathNotPermitted)", Assert.IsType<string>(outside), StringComparison.Ordinal);
     }
 

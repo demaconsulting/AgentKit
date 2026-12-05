@@ -453,7 +453,7 @@ public class CopilotAgentFactoryTests
     {
         // Arrange
         var tools = new List<AIFunction> { MakeTool("doc_read") };
-        var workspace = Path.Combine(Path.GetTempPath(), "workspace");
+        var workspace = Path.Join(Path.GetTempPath(), "workspace");
 
         // Act
         var carried = CopilotAgentFactory.BuildSessionConfig(
@@ -478,7 +478,7 @@ public class CopilotAgentFactoryTests
     {
         // Arrange
         var tools = new List<AIFunction> { MakeTool("doc_read"), MakeTool("doc_write") };
-        var workspace = Path.Combine(Path.GetTempPath(), "workspace");
+        var workspace = Path.Join(Path.GetTempPath(), "workspace");
 
         // Act
         var created = CopilotAgentFactory.BuildSessionConfig(
@@ -800,10 +800,10 @@ public class CopilotAgentFactoryTests
             {
                 Mode = CopilotClientMode.Empty,
                 Runtime = RuntimeConnection.ForSpawnedStdio(
-                    path: Path.Combine(temporary, "agentkit-no-such-runtime-" + unique),
-                    baseDirectory: Path.Combine(temporary, unique)),
+                    path: Path.Join(temporary, "agentkit-no-such-runtime-" + unique),
+                    baseDirectory: Path.Join(temporary, unique)),
             }),
-            Path.Combine(temporary, unique));
+            Path.Join(temporary, unique));
     }
 
     /// <summary>

@@ -70,13 +70,13 @@ public class FileTests
     {
         // Arrange: grant only a workspace subdirectory, and bait its ungranted parent
         using var fixture = new TempDirectoryFixture();
-        var workspace = Path.Combine(fixture.Root, "workspace");
+        var workspace = Path.Join(fixture.Root, "workspace");
         Directory.CreateDirectory(workspace);
         var outsideFile = TempDirectoryFixture.WriteFile(
             fixture.Root,
             "secret.txt",
             "outside-content");
-        var outsideDirectory = Path.Combine(fixture.Root, "secrets");
+        var outsideDirectory = Path.Join(fixture.Root, "secrets");
         TempDirectoryFixture.WriteFile(outsideDirectory, "held.txt", "outside-content");
         var tools = Compose(workspace);
 
@@ -96,7 +96,7 @@ public class FileTests
         var createDirectoryResult = await InvokeAsync(
             tools,
             FileCreateDirectoryTool.ToolName,
-            new AIFunctionArguments { ["path"] = Path.Combine(fixture.Root, "made") });
+            new AIFunctionArguments { ["path"] = Path.Join(fixture.Root, "made") });
         var moveDirectoryResult = await InvokeAsync(
             tools,
             FileMoveDirectoryTool.ToolName,
@@ -126,7 +126,7 @@ public class FileTests
             "Denied (PathNotPermitted)",
             Assert.IsType<string>(deleteDirectoryResult),
             StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "made")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "made")));
         Assert.True(Directory.Exists(outsideDirectory));
         Assert.Equal(
             "outside-content",
@@ -173,8 +173,8 @@ public class FileTests
             tools, FileDeleteTool.ToolName, new AIFunctionArguments { ["path"] = "notes.txt" });
 
         // Assert: the backup exists and the original is gone
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "backup.txt")));
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "backup.txt")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public class FileTests
             FileCreateDirectoryTool.ToolName,
             new AIFunctionArguments { ["path"] = "reports/drafts" });
         TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "reports", "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "reports", "drafts"), "note.txt", "content");
         await InvokeAsync(
             tools,
             FileMoveDirectoryTool.ToolName,
@@ -206,7 +206,7 @@ public class FileTests
                 ["destination"] = "reports/final"
             });
         var renamedHoldsTheFile = System.IO.File.Exists(
-            Path.Combine(fixture.Root, "reports", "final", "note.txt"));
+            Path.Join(fixture.Root, "reports", "final", "note.txt"));
         var deleteResult = await InvokeAsync(
             tools,
             FileDeleteDirectoryTool.ToolName,
@@ -217,7 +217,7 @@ public class FileTests
         Assert.True(renamedHoldsTheFile);
         Assert.Contains(
             "3 entries", Assert.IsType<string>(deleteResult), StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "reports")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "reports")));
     }
 
     /// <summary>
@@ -237,11 +237,11 @@ public class FileTests
     {
         // Arrange: a permitted tree holding a link to an ungranted sibling that holds a file
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         Directory.CreateDirectory(tree);
         var outsideFile = TempDirectoryFixture.WriteFile(
             fixture.Outside, "secret.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(tree, "escape"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(tree, "escape"), fixture.Outside);
         var tools = Compose(fixture.Root);
 
         // Act: ask the composed family to remove the whole tree

@@ -87,7 +87,10 @@ Renders the materialized window into the model-facing form. The header is `path 
 where `N` is the true total streamed to the end of the file. Each body line is the right-aligned
 1-based number, the `|` delimiter, and the line's content without the line terminator. The reported
 path mirrors the caller's dialect: relative when the caller addressed a working-directory file
-relatively and the policy permits, otherwise absolute.
+relatively and the policy permits, otherwise absolute. The header's range and the line numbers are
+computed as 64-bit values from the `int` start line, so a window that begins near the largest
+`startLine` in a longer file is numbered without overflow; the path-independent part is
+`RenderListing`, which the unit tests exercise directly.
 
 A range beyond the end of the file is an honest empty window, not a refusal. For a file with ten
 lines, `startLine` eleven renders `lines 11-10 of 10`. A zero `lineCount` also renders an empty

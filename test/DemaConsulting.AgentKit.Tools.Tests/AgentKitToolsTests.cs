@@ -262,7 +262,7 @@ public class AgentKitToolsTests
     {
         // Arrange: the mixed shape — read the user's documents, write artifacts somewhere else
         using var fixture = new TextFile.TempDirectoryFixture();
-        var session = Path.Combine(fixture.Outside, "session");
+        var session = Path.Join(fixture.Outside, "session");
         Directory.CreateDirectory(session);
         var policy = new PathPolicy(
             fixture.Root,

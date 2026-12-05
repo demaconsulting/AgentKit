@@ -54,7 +54,7 @@ public class TextFileReplaceToolTests
             "Replaced 1 occurrence. The new text occupies line 2. "
             + "The file changed from 3 to 3 lines (+0).",
             text);
-        Assert.Equal("alpha\nBETA\ngamma\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("alpha\nBETA\ngamma\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -111,7 +111,7 @@ public class TextFileReplaceToolTests
             "Replaced 1 occurrence. The replaced text was removed at line 2. "
             + "The file changed from 3 to 2 lines (-1).",
             text);
-        Assert.Equal("alpha\ngamma\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("alpha\ngamma\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -155,7 +155,7 @@ public class TextFileReplaceToolTests
         Assert.Contains("appears 3 times", text, StringComparison.Ordinal);
         Assert.Contains("surrounding lines", text, StringComparison.Ordinal);
         // The ambiguous edit changed nothing.
-        Assert.Equal("x\nx\nx\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("x\nx\nx\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public class TextFileReplaceToolTests
             });
 
         Assert.IsType<string>(result);
-        Assert.Equal("keep\nkeep\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("keep\nkeep\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -203,7 +203,7 @@ public class TextFileReplaceToolTests
             });
 
         Assert.IsType<string>(result);
-        Assert.Equal("first\nsecond\nthird\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("first\nsecond\nthird\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>

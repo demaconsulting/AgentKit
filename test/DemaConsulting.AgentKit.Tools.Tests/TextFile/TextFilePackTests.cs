@@ -108,7 +108,7 @@ public class TextFilePackTests
     {
         // Arrange: the anchor is granted read-only; a separate location is granted read-write
         using var fixture = new TempDirectoryFixture();
-        var session = Path.Combine(fixture.Outside, "session");
+        var session = Path.Join(fixture.Outside, "session");
         Directory.CreateDirectory(session);
         var policy = new PathPolicy(
             fixture.Root,

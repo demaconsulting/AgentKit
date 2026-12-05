@@ -346,8 +346,8 @@ public sealed class CopilotSignInLiveTests
                 var gh = OperatingSystem.IsWindows() ? "gh.exe" : "gh";
                 var path = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                    .Where(folder => !File.Exists(Path.Combine(folder.Trim('"'), gh)));
-                var empty = Path.Combine(_live.Root, "empty-gh-config");
+                    .Where(folder => !File.Exists(Path.Join(folder.Trim('"'), gh)));
+                var empty = Path.Join(_live.Root, "empty-gh-config");
                 Directory.CreateDirectory(empty);
                 Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, path));
                 Environment.SetEnvironmentVariable("GH_CONFIG_DIR", empty);
@@ -369,7 +369,7 @@ public sealed class CopilotSignInLiveTests
     /// </summary>
     /// <param name="name">The folder's name.</param>
     /// <returns>The full path.</returns>
-    private string DataDirectory(string name) => Path.Combine(_live.Root, name);
+    private string DataDirectory(string name) => Path.Join(_live.Root, name);
 
     /// <summary>
     ///     Gets the user's profile folder.

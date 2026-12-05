@@ -60,7 +60,7 @@ public sealed class CopilotSignInTests : IDisposable
     ///     What the installed CLI launch looks like to the resolution.
     /// </summary>
     private static readonly CopilotRuntimeLaunch Launch =
-        new(CopilotRuntimeSource.InstalledCli, Path.Combine("/fake", "bin", "copilot"), new Version(1, 0, 114));
+        new(CopilotRuntimeSource.InstalledCli, Path.Join("/fake", "bin", "copilot"), new Version(1, 0, 114));
 
     /// <summary>
     ///     Logs an entry in the shape the SDK logs an RPC failure with.
@@ -90,7 +90,7 @@ public sealed class CopilotSignInTests : IDisposable
     ///     The root of this test's folders under the system temporary folder.
     /// </summary>
     private readonly string _root =
-        Path.Combine(Path.GetTempPath(), "agentkit-copilot-sign-in-unit-tests", Guid.NewGuid().ToString("N"));
+        Path.Join(Path.GetTempPath(), "agentkit-copilot-sign-in-unit-tests", Guid.NewGuid().ToString("N"));
 
     /// <summary>
     ///     The helper homes the resolution created, in order.
@@ -110,12 +110,12 @@ public sealed class CopilotSignInTests : IDisposable
     /// <summary>
     ///     Gets the fake user's profile folder.
     /// </summary>
-    private string Profile => Path.Combine(_root, "profile");
+    private string Profile => Path.Join(_root, "profile");
 
     /// <summary>
     ///     Gets the data directory the resolution is told about.
     /// </summary>
-    private string DataDirectory => Path.Combine(_root, "data");
+    private string DataDirectory => Path.Join(_root, "data");
 
     /// <summary>
     ///     Gets the fake helper runtime every resolution in the test creates.
@@ -576,7 +576,7 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange: no Copilot CLI configuration; gh in one PATH folder
         var machine = new FakeCopilotCliMachine();
-        var gh = machine.AddFile(Path.Combine("/opt/gh/bin", "gh"));
+        var gh = machine.AddFile(Path.Join("/opt/gh/bin", "gh"));
 
         // Act
         var withGh = await ResolveAsync(
@@ -628,8 +628,8 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/opt/gh/bin", "gh"));
-        machine.AddFile(Path.Combine("/usr/bin", "node"));
+        machine.AddFile(Path.Join("/opt/gh/bin", "gh"));
+        machine.AddFile(Path.Join("/usr/bin", "node"));
         var host = new Hashtable
         {
             ["PATH"] = "/usr/bin:/opt/gh/bin:relative/bin",
@@ -666,8 +666,8 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange: gh and node share one folder
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/usr/bin", "gh"));
-        machine.AddFile(Path.Combine("/usr/bin", "node"));
+        machine.AddFile(Path.Join("/usr/bin", "gh"));
+        machine.AddFile(Path.Join("/usr/bin", "node"));
         var host = new Hashtable { ["PATH"] = "/usr/bin" };
 
         // Act
@@ -800,10 +800,10 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange: one account in the profile's home, another in a COPILOT_HOME
         WriteUserConfiguration(UserConfiguration);
-        var custom = Path.Combine(_root, "custom-home");
+        var custom = Path.Join(_root, "custom-home");
         Directory.CreateDirectory(custom);
         File.WriteAllText(
-            Path.Combine(custom, "config.json"),
+            Path.Join(custom, "config.json"),
             """{ "lastLoggedInUser": { "host": "https://github.com", "login": "web_user" } }""");
 
         // Act
@@ -812,7 +812,7 @@ public sealed class CopilotSignInTests : IDisposable
 
         // Assert
         Assert.Equal(new CopilotCliAccount(AccountHost, AccountLogin), fromProfile.Account);
-        Assert.Equal(Path.Combine(Profile, ".copilot", "config.json"), fromProfile.ConfigurationPath);
+        Assert.Equal(Path.Join(Profile, ".copilot", "config.json"), fromProfile.ConfigurationPath);
         Assert.Equal(new CopilotCliAccount("https://github.com", "web_user"), fromVariable.Account);
     }
 
@@ -824,7 +824,7 @@ public sealed class CopilotSignInTests : IDisposable
     public void CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryAsHome_IsNotRead()
     {
         // Arrange
-        File.WriteAllText(Path.Combine(DataDirectory, "config.json"), UserConfiguration);
+        File.WriteAllText(Path.Join(DataDirectory, "config.json"), UserConfiguration);
 
         // Act
         var lookup = CopilotSignIn.LookUpCopilotCliAccount(new Hashtable { ["COPILOT_HOME"] = DataDirectory }, Profile, DataDirectory);
@@ -891,7 +891,7 @@ public sealed class CopilotSignInTests : IDisposable
     public void CopilotSignIn_ReadCopilotCliAccount_UnusableConfiguration_ReportsWhy(string? content, string expected)
     {
         // Arrange
-        var path = Path.Combine(_root, "config.json");
+        var path = Path.Join(_root, "config.json");
         if (content is not null)
         {
             File.WriteAllText(path, content);
@@ -913,7 +913,7 @@ public sealed class CopilotSignInTests : IDisposable
     public void CopilotSignIn_ReadCopilotCliAccount_SingleAccountWithCommentsAndTrailingCommas_IsRead()
     {
         // Arrange
-        var path = Path.Combine(_root, "config.json");
+        var path = Path.Join(_root, "config.json");
         File.WriteAllText(path, """
             {
               /* only the list */
@@ -936,7 +936,7 @@ public sealed class CopilotSignInTests : IDisposable
     public void CopilotSignIn_ReadCopilotCliAccount_TooLarge_IsNotRead()
     {
         // Arrange
-        var path = Path.Combine(_root, "config.json");
+        var path = Path.Join(_root, "config.json");
         File.WriteAllText(path, "{\"pad\":\"" + new string('x', CopilotSignIn.ConfigurationSizeLimit) + "\"}");
 
         // Act
@@ -1279,14 +1279,14 @@ public sealed class CopilotSignInTests : IDisposable
         // Arrange: a GitHub Enterprise token, not shaped like a GitHub token, whose value also appears
         // in COPILOT_HOME's path, the configuration's login, the requested host and the GitHub CLI's folder
         const string secret = "s3cr3t-value-xyz";
-        var home = Path.Combine(_root, $"home-{secret}");
+        var home = Path.Join(_root, $"home-{secret}");
         Directory.CreateDirectory(home);
         await File.WriteAllTextAsync(
-            Path.Combine(home, "config.json"),
+            Path.Join(home, "config.json"),
             $$"""{ "lastLoggedInUser": { "host": "{{AccountHost}}", "login": "octo-{{secret}}" } }""",
             TestContext.Current.CancellationToken);
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine($"/opt/{secret}/bin", "gh"));
+        machine.AddFile(Path.Join($"/opt/{secret}/bin", "gh"));
         var search = machine.Context(CopilotCliPlatform.Linux, $"/opt/{secret}/bin");
         var secretHost = $"{secret}.ghe.com";
         Hashtable EnvironmentWith(string copilotHome, string? ghToken = null)
@@ -1312,7 +1312,7 @@ public sealed class CopilotSignInTests : IDisposable
             EnvironmentWith(home));
         var environmentToken = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), EnvironmentWith(home, "gho_environment"));
         var otherHost = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory, gitHubHost: secretHost), EnvironmentWith(home), search);
-        var missingHome = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), EnvironmentWith(Path.Combine(_root, $"missing-{secret}")));
+        var missingHome = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), EnvironmentWith(Path.Join(_root, $"missing-{secret}")));
         Helper.StartFailure = new IOException($"pipe broke for {secret}");
         var helperFailed = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), EnvironmentWith(home));
 
@@ -1346,10 +1346,10 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange
         const string secret = "s3cr3t-value-xyz";
-        var home = Path.Combine(_root, $"home-{secret}");
+        var home = Path.Join(_root, $"home-{secret}");
         Directory.CreateDirectory(home);
         await File.WriteAllTextAsync(
-            Path.Combine(home, "config.json"),
+            Path.Join(home, "config.json"),
             $$"""{ "lastLoggedInUser": { "host": "{{AccountHost}}", "login": "octo-{{secret}}" } }""",
             TestContext.Current.CancellationToken);
         var environment = new Hashtable { ["GITHUB_ENTERPRISE_TOKEN"] = secret, ["COPILOT_HOME"] = home };
@@ -1542,7 +1542,7 @@ public sealed class CopilotSignInTests : IDisposable
     {
         // Arrange: a home whose path quotes a known secret, and a deletion that fails
         const string secret = "s3cr3t-value-xyz";
-        var home = Path.Combine(_root, $"helper-{secret}");
+        var home = Path.Join(_root, $"helper-{secret}");
         var context = new CopilotSignInContext(
             new FakeCopilotCliMachine().Context(CopilotCliPlatform.Linux),
             Profile,
@@ -2226,9 +2226,9 @@ public sealed class CopilotSignInTests : IDisposable
     /// <param name="content">The configuration's content.</param>
     private void WriteUserConfiguration(string content)
     {
-        var home = Path.Combine(Profile, ".copilot");
+        var home = Path.Join(Profile, ".copilot");
         Directory.CreateDirectory(home);
-        File.WriteAllText(Path.Combine(home, "config.json"), content);
+        File.WriteAllText(Path.Join(home, "config.json"), content);
     }
 
     /// <summary>
@@ -2252,7 +2252,7 @@ public sealed class CopilotSignInTests : IDisposable
             Profile,
             () =>
             {
-                var home = Path.Combine(_root, $"helper-{_helperHomes.Count}");
+                var home = Path.Join(_root, $"helper-{_helperHomes.Count}");
                 Directory.CreateDirectory(home);
                 _helperHomes.Add(home);
                 return home;
@@ -2437,9 +2437,9 @@ public sealed class CopilotSignInTests : IDisposable
         /// <inheritdoc/>
         public async Task StartAsync(CancellationToken cancellationToken)
         {
-            SeenConfiguration = await File.ReadAllTextAsync(Path.Combine(_home!, "config.json"), Encoding.UTF8, cancellationToken);
+            SeenConfiguration = await File.ReadAllTextAsync(Path.Join(_home!, "config.json"), Encoding.UTF8, cancellationToken);
             SeenEntries = [.. Directory.EnumerateFileSystemEntries(_home!).Select(entry => Path.GetFileName(entry)).Order(StringComparer.Ordinal)];
-            SeenGitHubCliEntries = Directory.EnumerateFileSystemEntries(Path.Combine(_home!, "gh")).Count();
+            SeenGitHubCliEntries = Directory.EnumerateFileSystemEntries(Path.Join(_home!, "gh")).Count();
             OnStart?.Invoke();
             if (StartFailure is not null)
             {

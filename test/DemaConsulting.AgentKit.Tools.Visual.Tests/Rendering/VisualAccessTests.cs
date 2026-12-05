@@ -93,7 +93,7 @@ public class VisualAccessTests
         // Arrange: a junction (Windows) or symbolic link (elsewhere) inside the grant, pointing out
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Outside, "secret.png", ImageTestImages.Png(40, 20));
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "jn"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "jn"), fixture.Outside);
         var policy = RenderSamples.Policy(fixture.Root);
 
         // Act: draw an SVG reaching the picture through the link
@@ -274,7 +274,7 @@ public class VisualAccessTests
     {
         // Arrange: one policy granting its working directory, one granting only a subfolder
         using var fixture = new TempDirectoryFixture();
-        var sub = Directory.CreateDirectory(Path.Combine(fixture.Root, "sub")).FullName;
+        var sub = Directory.CreateDirectory(Path.Join(fixture.Root, "sub")).FullName;
         var granted = RenderSamples.Policy(fixture.Root);
         var ungranted = new PathPolicy(fixture.Root, [PathRule.ReadWrite(sub)]);
 

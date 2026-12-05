@@ -242,7 +242,7 @@ public class CopilotProviderSessionFactoryTests
     public async Task CopilotProviderSessionFactory_BuildSessionConfig_WorkingDirectory_IsCarried()
     {
         // Arrange: a factory over a scripted runtime, given a working directory
-        var workspace = Path.Combine(Path.GetTempPath(), "corpus");
+        var workspace = Path.Join(Path.GetTempPath(), "corpus");
         var runtime = new FakeCopilotRuntime();
         var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, workingDirectory: workspace);
 
@@ -522,10 +522,10 @@ public class CopilotProviderSessionFactoryTests
             {
                 Mode = CopilotClientMode.Empty,
                 Runtime = RuntimeConnection.ForSpawnedStdio(
-                    path: Path.Combine(temporary, "agentkit-no-such-runtime-" + unique),
-                    baseDirectory: Path.Combine(temporary, unique)),
+                    path: Path.Join(temporary, "agentkit-no-such-runtime-" + unique),
+                    baseDirectory: Path.Join(temporary, unique)),
             }),
-            Path.Combine(temporary, unique));
+            Path.Join(temporary, unique));
     }
 
     /// <summary>

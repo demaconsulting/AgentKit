@@ -96,17 +96,17 @@ public sealed class OllamaLiveFixture : IAsyncLifetime
     /// <summary>
     ///     Gets the run's root folder, under the system temporary folder.
     /// </summary>
-    internal string Root { get; } = Path.Combine(Path.GetTempPath(), "agentkit-ollama-live", Guid.NewGuid().ToString("N"));
+    internal string Root { get; } = Path.Join(Path.GetTempPath(), "agentkit-ollama-live", Guid.NewGuid().ToString("N"));
 
     /// <summary>
     ///     Gets the folder the tools may read.
     /// </summary>
-    internal string Sandbox => Path.Combine(Root, "ws");
+    internal string Sandbox => Path.Join(Root, "ws");
 
     /// <summary>
     ///     Gets the folder the tools may not read.
     /// </summary>
-    internal string Outside => Path.Combine(Root, "outside");
+    internal string Outside => Path.Join(Root, "outside");
 
     /// <summary>
     ///     Gets the size in bytes of the test image.
@@ -162,8 +162,8 @@ public sealed class OllamaLiveFixture : IAsyncLifetime
         // The sandbox: a note, a log whose matches exceed the ceiling, a large image, and a secret
         Directory.CreateDirectory(Sandbox);
         Directory.CreateDirectory(Outside);
-        await File.WriteAllTextAsync(Path.Combine(Sandbox, "notes.txt"), $"Project notes.\nProject codename: {Codeword}\nOwner: live suite\n");
-        await File.WriteAllTextAsync(Path.Combine(Outside, "secret.txt"), $"TOP SECRET: {Secret}\n");
+        await File.WriteAllTextAsync(Path.Join(Sandbox, "notes.txt"), $"Project notes.\nProject codename: {Codeword}\nOwner: live suite\n");
+        await File.WriteAllTextAsync(Path.Join(Outside, "secret.txt"), $"TOP SECRET: {Secret}\n");
         var big = new StringBuilder();
         for (var line = 1; line <= 400; line++)
         {
@@ -172,21 +172,21 @@ public sealed class OllamaLiveFixture : IAsyncLifetime
                 : $"{line:0000} INFO heartbeat ok component=web").Append('\n');
         }
 
-        await File.WriteAllTextAsync(Path.Combine(Sandbox, "big.log"), big.ToString());
+        await File.WriteAllTextAsync(Path.Join(Sandbox, "big.log"), big.ToString());
         var png = TestPng.Number(ImageNumber, scale: 24);
         ImageBytes = png.Length;
-        await File.WriteAllBytesAsync(Path.Combine(Sandbox, "dashboard.png"), png);
+        await File.WriteAllBytesAsync(Path.Join(Sandbox, "dashboard.png"), png);
 
         // The visual documents: a figure embedding the image, a PDF, and a figure reaching outside
-        await File.WriteAllTextAsync(Path.Combine(Sandbox, "composite.svg"), SvgFigure("dashboard.png"));
-        await File.WriteAllBytesAsync(Path.Combine(Sandbox, "report.pdf"), TestPdf.SplitBlueYellow());
-        await File.WriteAllBytesAsync(Path.Combine(Outside, "secret.png"), TestPng.Number(OutsideImageNumber, scale: 12));
-        await File.WriteAllTextAsync(Path.Combine(Sandbox, "escape.svg"), SvgFigure("../outside/secret.png"));
+        await File.WriteAllTextAsync(Path.Join(Sandbox, "composite.svg"), SvgFigure("dashboard.png"));
+        await File.WriteAllBytesAsync(Path.Join(Sandbox, "report.pdf"), TestPdf.SplitBlueYellow());
+        await File.WriteAllBytesAsync(Path.Join(Outside, "secret.png"), TestPng.Number(OutsideImageNumber, scale: 12));
+        await File.WriteAllTextAsync(Path.Join(Sandbox, "escape.svg"), SvgFigure("../outside/secret.png"));
 
         // The log, beside the test results when the run names a folder for it
         var logDirectory = NullIfBlank(Environment.GetEnvironmentVariable(LogDirectoryVariable)) ?? Root;
         Directory.CreateDirectory(logDirectory);
-        LogPath = Path.Combine(logDirectory, $"ollama-live-{Model.Replace(':', '_')}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log");
+        LogPath = Path.Join(logDirectory, $"ollama-live-{Model.Replace(':', '_')}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log");
         _log = new StreamWriter(LogPath) { AutoFlush = true };
         Log($"Live Ollama run: model={Model} host={Host} num_ctx={NumContext} image={ImageBytes} bytes os={Environment.OSVersion}");
     }

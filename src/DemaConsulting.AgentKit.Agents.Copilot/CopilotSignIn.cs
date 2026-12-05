@@ -627,7 +627,7 @@ internal static partial class CopilotSignIn
             return Path.GetFullPath(configured);
         }
 
-        return string.IsNullOrWhiteSpace(userProfile) ? null : Path.Combine(userProfile, ".copilot");
+        return string.IsNullOrWhiteSpace(userProfile) ? null : Path.Join(userProfile, ".copilot");
     }
 
     /// <summary>
@@ -675,7 +675,7 @@ internal static partial class CopilotSignIn
             return new CopilotCliAccountLookup(null, null, $"COPILOT_HOME names AgentKit's own data directory '{home}', which holds no Copilot CLI sign-in.");
         }
 
-        return ReadCopilotCliAccount(Path.Combine(home, "config.json"));
+        return ReadCopilotCliAccount(Path.Join(home, "config.json"));
     }
 
     /// <summary>
@@ -793,8 +793,8 @@ internal static partial class CopilotSignIn
                 .Split(search.PathListSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(entry => CopilotCli.IsSearchableDirectory(entry.Trim('"'), search.Platform))
                 .Where(entry =>
-                    !search.FileExists(Path.Combine(entry.Trim('"'), gh))
-                    || (needsNode && search.FileExists(Path.Combine(entry.Trim('"'), node))));
+                    !search.FileExists(Path.Join(entry.Trim('"'), gh))
+                    || (needsNode && search.FileExists(Path.Join(entry.Trim('"'), node))));
             environment["PATH"] = string.Join(search.PathListSeparator, kept);
         }
 
@@ -873,9 +873,9 @@ internal static partial class CopilotSignIn
 
         try
         {
-            var gitHubCliConfiguration = Path.Combine(home, "gh");
+            var gitHubCliConfiguration = Path.Join(home, "gh");
             Directory.CreateDirectory(gitHubCliConfiguration);
-            await File.WriteAllBytesAsync(Path.Combine(home, "config.json"), BuildHelperConfiguration(account), cancellationToken)
+            await File.WriteAllBytesAsync(Path.Join(home, "config.json"), BuildHelperConfiguration(account), cancellationToken)
                 .ConfigureAwait(false);
 
             var environment = BuildHelperEnvironment(hostEnvironment, gitHubCliConfiguration, context.Search, cliPath);

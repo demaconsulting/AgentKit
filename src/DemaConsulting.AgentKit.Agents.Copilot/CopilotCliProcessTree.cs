@@ -181,25 +181,32 @@ internal sealed partial class CopilotCliProcessTree : IDisposable
         {
             BasicLimitInformation = new JobObjectBasicLimitInformation { LimitFlags = JobObjectLimitKillOnJobClose },
         };
+
+        // The job is handed to the caller only once the probe is in it; on every other path,
+        // including an unexpected exception, its handle is closed here.
+        var assigned = false;
         try
         {
-            if (NativeMethods.SetInformationJobObject(
+            assigned = NativeMethods.SetInformationJobObject(
                     job,
                     JobObjectExtendedLimitInformationClass,
                     ref limits,
                     (uint)Marshal.SizeOf<JobObjectExtendedLimitInformation>())
-                && NativeMethods.AssignProcessToJobObject(job, process.SafeHandle))
-            {
-                return job;
-            }
+                && NativeMethods.AssignProcessToJobObject(job, process.SafeHandle);
         }
         catch (InvalidOperationException)
         {
             // The probe's handle is unavailable; fall back to stopping its tree.
         }
+        finally
+        {
+            if (!assigned)
+            {
+                job.Dispose();
+            }
+        }
 
-        job.Dispose();
-        return null;
+        return assigned ? job : null;
     }
 
     /// <summary>
@@ -291,7 +298,7 @@ internal sealed partial class CopilotCliProcessTree : IDisposable
     {
         try
         {
-            return Directory.EnumerateFileSystemEntries(Path.Combine(directory, "fd"))
+            return Directory.EnumerateFileSystemEntries(Path.Join(directory, "fd"))
                 .Any(descriptor => ReadLink(descriptor) is { } target && pipes.Contains(target));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -57,7 +57,7 @@ try
     // absent: an application that asks an agent to write somewhere owns that location existing.
     var sessionRoot = Path.GetFullPath(
         options.Session
-        ?? Path.Combine(Path.GetTempPath(), CommandLineOptions.DefaultSessionFolderName));
+        ?? Path.Join(Path.GetTempPath(), CommandLineOptions.DefaultSessionFolderName));
     Directory.CreateDirectory(sessionRoot);
 
 

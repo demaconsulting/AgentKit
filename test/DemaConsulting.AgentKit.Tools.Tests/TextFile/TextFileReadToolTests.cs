@@ -101,6 +101,25 @@ public class TextFileReadToolTests
     }
 
     /// <summary>
+    ///     Proves a window that begins at int.MaxValue and runs past it is numbered without overflow,
+    ///     testing the range arithmetic directly because a file that long cannot be built in a test.
+    /// </summary>
+    [Fact]
+    public void TextFileReadTool_RenderListing_WindowPastIntMaxValue_NumbersWithoutOverflow()
+    {
+        // Arrange: a two-line window starting at the largest startLine, in a file one line longer
+        var total = (long)int.MaxValue + 1;
+
+        // Act: render the window
+        var text = TextFileReadTool.RenderListing("big.txt", ["first", "second"], int.MaxValue, total);
+
+        // Assert: the header's end and the second line's number continue past int.MaxValue
+        Assert.Equal(
+            "big.txt lines 2147483647-2147483648 of 2147483648\n2147483647| first\n2147483648| second",
+            text);
+    }
+
+    /// <summary>
     ///     Proves an empty file reads as an honest empty window rather than a refusal.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>

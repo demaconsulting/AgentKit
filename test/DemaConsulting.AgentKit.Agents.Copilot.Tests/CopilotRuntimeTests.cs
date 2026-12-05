@@ -71,7 +71,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         using var directory = new TemporaryDirectory();
-        var cli = Path.Combine(directory.Path, "copilot.exe");
+        var cli = Path.Join(directory.Path, "copilot.exe");
         var host = new Hashtable { ["COPILOT_CLI_PATH"] = "/elsewhere/copilot", ["PATH"] = "/usr/bin" };
 
         // Act
@@ -336,7 +336,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         using var directory = new TemporaryDirectory();
-        var dataDirectory = Path.Combine(directory.Path, "nested", "copilot-runtime");
+        var dataDirectory = Path.Join(directory.Path, "nested", "copilot-runtime");
 
         // Act
         var prepared = CopilotRuntime.PrepareDataDirectory(dataDirectory);
@@ -344,7 +344,7 @@ public class CopilotRuntimeTests
         // Assert
         Assert.Equal(Path.GetFullPath(dataDirectory), prepared);
         Assert.True(Directory.Exists(prepared));
-        Assert.Equal(ExpectedMarker, File.ReadAllBytes(Path.Combine(prepared, CopilotRuntime.OwnershipMarkerFileName)));
+        Assert.Equal(ExpectedMarker, File.ReadAllBytes(Path.Join(prepared, CopilotRuntime.OwnershipMarkerFileName)));
     }
 
     /// <summary>
@@ -360,7 +360,7 @@ public class CopilotRuntimeTests
         var prepared = CopilotRuntime.PrepareDataDirectory(directory.Path);
 
         // Assert
-        Assert.Equal(ExpectedMarker, File.ReadAllBytes(Path.Combine(prepared, CopilotRuntime.OwnershipMarkerFileName)));
+        Assert.Equal(ExpectedMarker, File.ReadAllBytes(Path.Join(prepared, CopilotRuntime.OwnershipMarkerFileName)));
     }
 
     /// <summary>
@@ -373,13 +373,13 @@ public class CopilotRuntimeTests
     {
         // Arrange
         using var directory = new TemporaryDirectory();
-        var dataDirectory = Path.Combine(directory.Path, "copilot-runtime");
+        var dataDirectory = Path.Join(directory.Path, "copilot-runtime");
 
         // Act
         var prepared = CopilotRuntime.PrepareDataDirectory(dataDirectory);
 
         // Assert
-        var written = File.ReadAllBytes(Path.Combine(prepared, CopilotRuntime.OwnershipMarkerFileName));
+        var written = File.ReadAllBytes(Path.Join(prepared, CopilotRuntime.OwnershipMarkerFileName));
         Assert.Equal(ExpectedMarker, written);
         Assert.Equal(ExpectedMarker, CopilotRuntime.OwnershipMarkerContent.ToArray());
         Assert.NotEqual(0xEF, written[0]);
@@ -406,7 +406,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a data directory whose marker holds content AgentKit does not write
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         var content = MarkerVariant(variant);
         File.WriteAllBytes(marker, content);
 
@@ -428,7 +428,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: the expected marker followed by a megabyte (1 MiB) of padding
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         File.WriteAllBytes(marker, [.. ExpectedMarker, .. new byte[1024 * 1024]]);
 
         // Act
@@ -449,9 +449,9 @@ public class CopilotRuntimeTests
     {
         // Arrange: a directory named like the marker, with a file in it
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         Directory.CreateDirectory(marker);
-        File.WriteAllBytes(Path.Combine(marker, "content"), ExpectedMarker);
+        File.WriteAllBytes(Path.Join(marker, "content"), ExpectedMarker);
 
         // Act
         var failure = Assert.Throws<InvalidOperationException>(() => CopilotRuntime.PrepareDataDirectory(directory.Path));
@@ -477,9 +477,9 @@ public class CopilotRuntimeTests
         // Arrange: a marker that links to a valid marker outside the data directory
         using var directory = new TemporaryDirectory();
         using var elsewhere = new TemporaryDirectory();
-        var target = Path.Combine(elsewhere.Path, "marker");
+        var target = Path.Join(elsewhere.Path, "marker");
         File.WriteAllBytes(target, ExpectedMarker);
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         try
         {
             File.CreateSymbolicLink(marker, target);
@@ -508,7 +508,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a racing writer already wrote the marker
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         File.WriteAllBytes(marker, ExpectedMarker);
         var writtenAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(marker, writtenAt);
@@ -531,7 +531,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a racing writer left half a marker
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         var partial = ExpectedMarker[..(ExpectedMarker.Length / 2)];
         File.WriteAllBytes(marker, partial);
 
@@ -554,19 +554,19 @@ public class CopilotRuntimeTests
     {
         // Arrange: a writer drops Copilot configuration into the directory just created
         using var directory = new TemporaryDirectory();
-        var dataDirectory = Path.Combine(directory.Path, "nested", "copilot-runtime");
-        var configuration = Path.Combine(dataDirectory, "mcp-config.json");
+        var dataDirectory = Path.Join(directory.Path, "nested", "copilot-runtime");
+        var configuration = Path.Join(dataDirectory, "mcp-config.json");
         const string content = "{\"mcpServers\":{}}";
 
         // Act
         var failure = Assert.Throws<InvalidOperationException>(
-            () => CopilotRuntime.PrepareDataDirectory(dataDirectory, path => File.WriteAllText(Path.Combine(path, "mcp-config.json"), content)));
+            () => CopilotRuntime.PrepareDataDirectory(dataDirectory, path => File.WriteAllText(Path.Join(path, "mcp-config.json"), content)));
 
         // Assert
         Assert.Contains(dataDirectory, failure.Message, StringComparison.Ordinal);
         Assert.Contains("not created by AgentKit", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(InvalidMarkerPhrase, failure.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(dataDirectory, CopilotRuntime.OwnershipMarkerFileName)));
+        Assert.False(File.Exists(Path.Join(dataDirectory, CopilotRuntime.OwnershipMarkerFileName)));
         Assert.Equal(content, File.ReadAllText(configuration));
         var nextStart = Assert.Throws<InvalidOperationException>(() => CopilotRuntime.PrepareDataDirectory(dataDirectory));
         Assert.Contains("not created by AgentKit", nextStart.Message, StringComparison.Ordinal);
@@ -583,22 +583,22 @@ public class CopilotRuntimeTests
     {
         // Arrange: a writer creates a subdirectory with a file in the directory found empty
         using var directory = new TemporaryDirectory();
-        var state = Path.Combine(directory.Path, "session-state", "state.json");
+        var state = Path.Join(directory.Path, "session-state", "state.json");
         const string content = "{}";
 
         // Act
         var failure = Assert.Throws<InvalidOperationException>(
             () => CopilotRuntime.PrepareDataDirectory(directory.Path, path =>
             {
-                Directory.CreateDirectory(Path.Combine(path, "session-state"));
-                File.WriteAllText(Path.Combine(path, "session-state", "state.json"), content);
+                Directory.CreateDirectory(Path.Join(path, "session-state"));
+                File.WriteAllText(Path.Join(path, "session-state", "state.json"), content);
             }));
 
         // Assert
         Assert.Contains(directory.Path, failure.Message, StringComparison.Ordinal);
         Assert.Contains("not created by AgentKit", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(InvalidMarkerPhrase, failure.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName)));
+        Assert.False(File.Exists(Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName)));
         Assert.Equal(content, File.ReadAllText(state));
         var nextStart = Assert.Throws<InvalidOperationException>(() => CopilotRuntime.PrepareDataDirectory(directory.Path));
         Assert.Contains("not created by AgentKit", nextStart.Message, StringComparison.Ordinal);
@@ -613,11 +613,11 @@ public class CopilotRuntimeTests
     {
         // Arrange: a racing AgentKit writer already marked the directory and its runtime wrote to it
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         File.WriteAllBytes(marker, ExpectedMarker);
         var writtenAt = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(marker, writtenAt);
-        var state = Path.Combine(directory.Path, "session-state", "state.json");
+        var state = Path.Join(directory.Path, "session-state", "state.json");
         Directory.CreateDirectory(Path.GetDirectoryName(state)!);
         File.WriteAllText(state, "{}");
 
@@ -640,7 +640,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: an empty data directory whose re-enumeration and marker delete will both fail
         using var directory = new TemporaryDirectory();
-        var marker = Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
+        var marker = Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName);
         const string message = "enumeration failed";
 
         // Act
@@ -666,15 +666,15 @@ public class CopilotRuntimeTests
         // Arrange: a directory AgentKit prepared, which the runtime has since written to
         using var directory = new TemporaryDirectory();
         CopilotRuntime.PrepareDataDirectory(directory.Path);
-        Directory.CreateDirectory(Path.Combine(directory.Path, "session-state"));
-        File.WriteAllText(Path.Combine(directory.Path, "session-state", "state.json"), "{}");
+        Directory.CreateDirectory(Path.Join(directory.Path, "session-state"));
+        File.WriteAllText(Path.Join(directory.Path, "session-state", "state.json"), "{}");
 
         // Act
         var prepared = CopilotRuntime.PrepareDataDirectory(directory.Path);
 
         // Assert
         Assert.Equal(directory.Path, prepared);
-        Assert.True(File.Exists(Path.Combine(directory.Path, "session-state", "state.json")));
+        Assert.True(File.Exists(Path.Join(directory.Path, "session-state", "state.json")));
     }
 
     /// <summary>
@@ -686,7 +686,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a foreign data directory
         using var directory = new TemporaryDirectory();
-        File.WriteAllText(Path.Combine(directory.Path, "mcp-config.json"), "{\"mcpServers\":{}}");
+        File.WriteAllText(Path.Join(directory.Path, "mcp-config.json"), "{\"mcpServers\":{}}");
 
         // Act
         var failure = Assert.Throws<InvalidOperationException>(() => CopilotRuntime.PrepareDataDirectory(directory.Path));
@@ -695,7 +695,7 @@ public class CopilotRuntimeTests
         Assert.Contains(directory.Path, failure.Message, StringComparison.Ordinal);
         Assert.Contains("not created by AgentKit", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(InvalidMarkerPhrase, failure.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(Path.Combine(directory.Path, CopilotRuntime.OwnershipMarkerFileName)));
+        Assert.False(File.Exists(Path.Join(directory.Path, CopilotRuntime.OwnershipMarkerFileName)));
     }
 
     /// <summary>
@@ -706,7 +706,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         using var directory = new TemporaryDirectory();
-        var file = Path.Combine(directory.Path, "not-a-directory");
+        var file = Path.Join(directory.Path, "not-a-directory");
         File.WriteAllText(file, "x");
 
         // Act
@@ -789,7 +789,7 @@ public class CopilotRuntimeTests
     public void CopilotRuntimeOptions_Constructor_FullyQualifiedCliPath_IsKept()
     {
         // Arrange
-        var cli = Path.Combine(Path.GetTempPath(), "tools", "..", "copilot", "copilot.exe");
+        var cli = Path.Join(Path.GetTempPath(), "tools", "..", "copilot", "copilot.exe");
 
         // Act
         var options = new CopilotRuntimeOptions("copilot-runtime", cliPath: cli);
@@ -806,7 +806,7 @@ public class CopilotRuntimeTests
     public void CopilotRuntimeOptions_Constructor_CliPathWithBundled_Throws()
     {
         // Arrange
-        var cli = Path.Combine(Path.GetTempPath(), "copilot.exe");
+        var cli = Path.Join(Path.GetTempPath(), "copilot.exe");
 
         // Act
         var failure = Assert.Throws<ArgumentException>(
@@ -826,7 +826,7 @@ public class CopilotRuntimeTests
     {
         // Act
         var failure = Assert.Throws<ArgumentException>(
-            () => new CopilotRuntimeOptions("copilot-runtime", cliPath: Path.Combine("tools", "copilot")));
+            () => new CopilotRuntimeOptions("copilot-runtime", cliPath: Path.Join("tools", "copilot")));
 
         // Assert
         Assert.Equal("cliPath", failure.ParamName);
@@ -845,7 +845,7 @@ public class CopilotRuntimeTests
     public void CopilotRuntimeOptions_Constructor_BatchFileCliPath_Throws(string fileName)
     {
         // Arrange
-        var cli = Path.Combine(Path.GetTempPath(), fileName);
+        var cli = Path.Join(Path.GetTempPath(), fileName);
 
         // Act
         var failure = Assert.Throws<ArgumentException>(() => new CopilotRuntimeOptions("copilot-runtime", cliPath: cli));
@@ -1375,7 +1375,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a machine with a CLI on PATH that must not be chosen
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/fake/bin", "copilot"));
+        machine.AddFile(Path.Join("/fake/bin", "copilot"));
         var options = new CopilotRuntimeOptions("copilot-runtime", runtimeSource: CopilotRuntimeSource.Bundled);
 
         // Act
@@ -1400,8 +1400,8 @@ public class CopilotRuntimeTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/fake/bin", "copilot"));
-        var named = machine.AddFile(Path.GetFullPath(Path.Combine(Path.GetTempPath(), "pinned", "copilot")));
+        machine.AddFile(Path.Join("/fake/bin", "copilot"));
+        var named = machine.AddFile(Path.GetFullPath(Path.Join(Path.GetTempPath(), "pinned", "copilot")));
         var options = new CopilotRuntimeOptions("copilot-runtime", cliPath: named);
 
         // Act
@@ -1426,7 +1426,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var named = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "missing", "copilot"));
+        var named = Path.GetFullPath(Path.Join(Path.GetTempPath(), "missing", "copilot"));
         var options = new CopilotRuntimeOptions("copilot-runtime", cliPath: named);
 
         // Act
@@ -1463,7 +1463,7 @@ public class CopilotRuntimeTests
             TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Contains(Path.Combine("/fake/bin", "copilot.exe"), failure.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.Join("/fake/bin", "copilot.exe"), failure.Message, StringComparison.Ordinal);
         Assert.Contains("winget install GitHub.Copilot", failure.Message, StringComparison.Ordinal);
         Assert.Contains("CopilotRuntimeSource.Bundled", failure.Message, StringComparison.Ordinal);
         Assert.Empty(machine.Started);
@@ -1478,7 +1478,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: the variable names a CLI that exists, but no discovery location holds one
         var machine = new FakeCopilotCliMachine();
-        var ambient = machine.AddFile(Path.Combine("/fake/ambient", "copilot"));
+        var ambient = machine.AddFile(Path.Join("/fake/ambient", "copilot"));
         var host = new Hashtable { ["COPILOT_CLI_PATH"] = ambient };
 
         // Act
@@ -1506,7 +1506,7 @@ public class CopilotRuntimeTests
         {
             Result = new(0, "GitHub Copilot CLI 1.0.106.\nRun 'copilot update' to check for updates.\n", string.Empty, TimedOut: false),
         };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"));
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotRuntime.ResolveLaunchAsync(
@@ -1550,10 +1550,10 @@ public class CopilotRuntimeTests
         };
         if (kind is "tooOld" or "probe")
         {
-            machine.AddFile(Path.Combine(folder, "copilot"));
+            machine.AddFile(Path.Join(folder, "copilot"));
         }
 
-        var named = Path.GetFullPath(Path.Combine(Path.GetTempPath(), $"missing-{secret}-{hostToken}", "copilot"));
+        var named = Path.GetFullPath(Path.Join(Path.GetTempPath(), $"missing-{secret}-{hostToken}", "copilot"));
         var options = kind == "missing"
             ? new CopilotRuntimeOptions("copilot-runtime", gitHubToken: hostToken, cliPath: named)
             : new CopilotRuntimeOptions("copilot-runtime", gitHubToken: hostToken);
@@ -1580,7 +1580,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"));
 
         // Act
         var launch = await CopilotRuntime.ResolveLaunchAsync(
@@ -1604,7 +1604,7 @@ public class CopilotRuntimeTests
     {
         // Arrange: a host environment carrying Copilot configuration
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/fake/bin", "copilot"));
+        machine.AddFile(Path.Join("/fake/bin", "copilot"));
         var host = new Hashtable { ["COPILOT_ALLOW_ALL"] = "1", ["COPILOT_GITHUB_TOKEN"] = "token", ["PATH"] = "/fake/bin" };
 
         // Act
@@ -1633,7 +1633,7 @@ public class CopilotRuntimeTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine { Result = new(0, "development build", string.Empty, TimedOut: false) };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"));
 
         // Act
         var launch = await CopilotRuntime.ResolveLaunchAsync(
@@ -2097,7 +2097,7 @@ public class CopilotRuntimeTests
     /// <summary>
     ///     A fake data directory for launch resolution, which never touches it.
     /// </summary>
-    private static readonly string FakeDataDirectory = Path.Combine("/fake", "data");
+    private static readonly string FakeDataDirectory = Path.Join("/fake", "data");
 
     /// <summary>
     ///     Builds the content of a marker that is not the one AgentKit writes.
@@ -2144,7 +2144,7 @@ public class CopilotRuntimeTests
         /// </summary>
         public TemporaryDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "agentkit-copilot-runtime-tests", Guid.NewGuid().ToString("N"));
+            Path = System.IO.Path.Join(System.IO.Path.GetTempPath(), "agentkit-copilot-runtime-tests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path);
         }
 

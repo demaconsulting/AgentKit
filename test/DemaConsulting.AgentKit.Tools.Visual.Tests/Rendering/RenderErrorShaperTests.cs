@@ -221,8 +221,8 @@ public class RenderErrorShaperTests
         // Arrange: a failure naming a file inside and a file outside the workspace by full path
         using var fixture = new TempDirectoryFixture();
         var policy = RenderSamples.Policy(fixture.Root);
-        var inside = Path.Combine(fixture.Root, "sub", "a.png");
-        var outside = Path.Combine(fixture.Outside, "b.png");
+        var inside = Path.Join(fixture.Root, "sub", "a.png");
+        var outside = Path.Join(fixture.Outside, "b.png");
         var failure = Failure(ErrorCodes.OperationFailed, "cannot read '" + inside + "' or '" + outside.Replace('\\', '/') + "'");
 
         // Act: shape it with the outside folder as the input's folder
@@ -231,7 +231,7 @@ public class RenderErrorShaperTests
         // Assert: relative inside the workspace, a placeholder outside it
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/'), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/').Replace('\\', '/'), text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(Path.Combine(".", "sub", "a.png"), text, StringComparison.Ordinal);
+        Assert.Contains(Path.Join(".", "sub", "a.png"), text, StringComparison.Ordinal);
         Assert.Contains("<outside>/b.png", text, StringComparison.Ordinal);
     }
 
@@ -254,7 +254,7 @@ public class RenderErrorShaperTests
         // Arrange: a failure naming a file inside the workspace with its full path in upper case
         using var fixture = new TempDirectoryFixture();
         var policy = RenderSamples.Policy(fixture.Root);
-        var inside = Path.Combine(fixture.Root, "sub", "a.png").ToUpperInvariant();
+        var inside = Path.Join(fixture.Root, "sub", "a.png").ToUpperInvariant();
         var failure = Failure(ErrorCodes.OperationFailed, "cannot read '" + inside + "'");
 
         // Act: shape it
@@ -262,7 +262,7 @@ public class RenderErrorShaperTests
 
         // Assert: the host path is gone in any case, and the file is named relative to the workspace
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/'), text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(Path.Combine(".", "SUB", "A.PNG"), text, StringComparison.Ordinal);
+        Assert.Contains(Path.Join(".", "SUB", "A.PNG"), text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -297,10 +297,10 @@ public class RenderErrorShaperTests
     {
         // Arrange: a workspace whose name holds a space, named in each alternative spelling
         using var fixture = new TempDirectoryFixture();
-        var workspace = Path.Combine(fixture.Root, "My Docs");
+        var workspace = Path.Join(fixture.Root, "My Docs");
         Directory.CreateDirectory(workspace);
         var policy = RenderSamples.Policy(workspace);
-        var file = Path.Combine(workspace, "a.png");
+        var file = Path.Join(workspace, "a.png");
         var device = @"\\?\" + file;
         var deviceSlashes = "//?/" + file.Replace('\\', '/');
         var uri = new Uri(file).AbsoluteUri;
@@ -312,7 +312,7 @@ public class RenderErrorShaperTests
 
         // Assert: each becomes the workspace-relative form, with no prefix residue
         Assert.Contains("%20", uri, StringComparison.Ordinal);
-        Assert.Equal("cannot read '" + Path.Combine(".", "a.png") + "'", scrubbedDevice);
+        Assert.Equal("cannot read '" + Path.Join(".", "a.png") + "'", scrubbedDevice);
         Assert.Equal("cannot read './a.png'", scrubbedSlashes);
         Assert.Equal("cannot read './a.png'", scrubbedUri);
     }
@@ -327,7 +327,7 @@ public class RenderErrorShaperTests
         // Arrange: a text naming host paths in every form, beside a pointer and a relative path
         using var fixture = new TempDirectoryFixture();
         var policy = RenderSamples.Policy(fixture.Root);
-        var temporary = Path.Combine(Path.GetTempPath(), "other", "x.png");
+        var temporary = Path.Join(Path.GetTempPath(), "other", "x.png");
         var text = "at line 3 (/data/url): cannot read '" + temporary + "', "
             + @"C:\Users\someone\secret.txt, \\server\share\x.png, '/home/someone/y.png', "
             + "file:///home/someone/z.png or '../x.png'";
@@ -352,7 +352,7 @@ public class RenderErrorShaperTests
         // and a viewer failure whose own message embeds the same host file
         using var fixture = new TempDirectoryFixture();
         var policy = RenderSamples.Policy(fixture.Root);
-        var host = Path.Combine(Path.GetTempPath(), "cache", "locked.png");
+        var host = Path.Join(Path.GetTempPath(), "cache", "locked.png");
         var io = new IOException("The process cannot access the file '" + host + "' because it is being used by another process.");
         var nested = new ImageSourceException(
             "The image 'a.puml' could not be drawn by the 'plantuml' source: the included file 'locked.png' cannot be read.",

@@ -54,7 +54,7 @@ public class FileCreateDirectoryToolTests
         // Assert: it exists, and the result says it was created
         var text = Assert.IsType<string>(result);
         Assert.Contains("Created the directory", text, StringComparison.Ordinal);
-        Assert.True(Directory.Exists(Path.Combine(fixture.Root, "reports")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Root, "reports")));
     }
 
     /// <summary>
@@ -74,8 +74,8 @@ public class FileCreateDirectoryToolTests
 
         // Assert: both levels exist, so the model need not create them one at a time
         Assert.IsType<string>(result);
-        Assert.True(Directory.Exists(Path.Combine(fixture.Root, "reports")));
-        Assert.True(Directory.Exists(Path.Combine(fixture.Root, "reports", "drafts")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Root, "reports")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Root, "reports", "drafts")));
     }
 
     /// <summary>
@@ -88,7 +88,7 @@ public class FileCreateDirectoryToolTests
     {
         // Arrange: a directory that already exists and already holds a file
         using var fixture = new TempDirectoryFixture();
-        var existing = Path.Combine(fixture.Root, "reports");
+        var existing = Path.Join(fixture.Root, "reports");
         var inside = TempDirectoryFixture.WriteFile(existing, "kept.txt", "content");
         var tool = FileCreateDirectoryTool.Create(RootedPolicy(fixture.Root));
 
@@ -147,7 +147,7 @@ public class FileCreateDirectoryToolTests
         // Assert: refused, and nothing was created — read access never implies write access
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "reports")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "reports")));
     }
 
     /// <summary>
@@ -169,8 +169,8 @@ public class FileCreateDirectoryToolTests
         // Arrange: a grant rooted two levels below anything that exists, so honoring the request
         // would materialize a directory above the grant root that no grant covers
         using var fixture = new TempDirectoryFixture();
-        var ungranted = Path.Combine(fixture.Outside, "absent");
-        var grantRoot = Path.Combine(ungranted, "grant-root");
+        var ungranted = Path.Join(fixture.Outside, "absent");
+        var grantRoot = Path.Join(ungranted, "grant-root");
         var policy = new PathPolicy(grantRoot, [PathRule.ReadWrite(grantRoot)]);
         var tool = FileCreateDirectoryTool.Create(policy);
 
@@ -183,7 +183,7 @@ public class FileCreateDirectoryToolTests
         Assert.DoesNotContain(fixture.Outside, text, StringComparison.Ordinal);
         Assert.False(Directory.Exists(ungranted));
         Assert.False(Directory.Exists(grantRoot));
-        Assert.False(Directory.Exists(Path.Combine(grantRoot, "child")));
+        Assert.False(Directory.Exists(Path.Join(grantRoot, "child")));
     }
 
     /// <summary>
@@ -196,7 +196,7 @@ public class FileCreateDirectoryToolTests
     {
         // Arrange: a grant rooted at a location that does not exist, but whose own parent does
         using var fixture = new TempDirectoryFixture();
-        var grantRoot = Path.Combine(fixture.Root, "grant-root");
+        var grantRoot = Path.Join(fixture.Root, "grant-root");
         var policy = new PathPolicy(grantRoot, [PathRule.ReadWrite(grantRoot)]);
         var tool = FileCreateDirectoryTool.Create(policy);
 
@@ -208,7 +208,7 @@ public class FileCreateDirectoryToolTests
         var text = Assert.IsType<string>(result);
         Assert.DoesNotContain("Denied", text, StringComparison.Ordinal);
         Assert.True(Directory.Exists(grantRoot));
-        Assert.True(Directory.Exists(Path.Combine(grantRoot, "child")));
+        Assert.True(Directory.Exists(Path.Join(grantRoot, "child")));
     }
 
     /// <summary>

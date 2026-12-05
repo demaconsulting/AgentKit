@@ -814,7 +814,7 @@ public static class AgentComposition
         // the runtime.
         var runtime = await CopilotRuntime.StartAsync(
             new CopilotRuntimeOptions(
-                Path.Combine(
+                Path.Join(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "AgentKit",
                     "research-assistant",

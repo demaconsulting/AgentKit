@@ -24,7 +24,7 @@ public class PathRuleTests
     {
         // Arrange: a grant with no location constraint and no denied patterns
         var rule = PathRule.Unrestricted(AccessLevel.ReadOnly);
-        var candidate = RealPathResolver.Resolve(Path.Combine(Path.GetTempPath(), "anywhere.txt"));
+        var candidate = RealPathResolver.Resolve(Path.Join(Path.GetTempPath(), "anywhere.txt"));
 
         // Act: test an arbitrary location
         var allowed = rule.Allows(candidate);
@@ -62,7 +62,7 @@ public class PathRuleTests
     {
         // Arrange: an unrestricted grant that nonetheless excludes key material
         var rule = PathRule.Unrestricted(AccessLevel.ReadOnly, ["*.key"]);
-        var candidate = RealPathResolver.Resolve(Path.Combine(Path.GetTempPath(), "server.key"));
+        var candidate = RealPathResolver.Resolve(Path.Join(Path.GetTempPath(), "server.key"));
 
         // Act: test a location matching the denied pattern
         var allowed = rule.Allows(candidate);
@@ -124,7 +124,7 @@ public class PathRuleTests
         // Arrange: a grant confined to a temporary root
         using var fixture = new TempDirectoryFixture();
         var rule = PathRule.ReadOnly(fixture.Root);
-        var candidate = Path.Combine(rule.Root!, "nested", "file.txt");
+        var candidate = Path.Join(rule.Root!, "nested", "file.txt");
 
         // Act: test a location beneath the root
         var allowed = rule.Allows(candidate);
@@ -159,7 +159,7 @@ public class PathRuleTests
         // Arrange: a grant confined to the root, and a location in the sibling directory
         using var fixture = new TempDirectoryFixture();
         var rule = PathRule.ReadOnly(fixture.Root);
-        var candidate = RealPathResolver.Resolve(Path.Combine(fixture.Outside, "file.txt"));
+        var candidate = RealPathResolver.Resolve(Path.Join(fixture.Outside, "file.txt"));
 
         // Act: test a location outside the root
         var allowed = rule.Allows(candidate);
@@ -201,7 +201,7 @@ public class PathRuleTests
         // Arrange: a rooted grant that excludes a repository metadata directory
         using var fixture = new TempDirectoryFixture();
         var rule = PathRule.ReadOnly(fixture.Root, [".git"]);
-        var candidate = Path.Combine(rule.Root!, ".git", "config");
+        var candidate = Path.Join(rule.Root!, ".git", "config");
 
         // Act: test a location inside the excluded directory
         var allowed = rule.Allows(candidate);
@@ -220,7 +220,7 @@ public class PathRuleTests
         // Arrange: a rooted grant that excludes key material by name
         using var fixture = new TempDirectoryFixture();
         var rule = PathRule.ReadWrite(fixture.Root, ["*.key"]);
-        var candidate = Path.Combine(rule.Root!, "nested", "server.key");
+        var candidate = Path.Join(rule.Root!, "nested", "server.key");
 
         // Act: test a contained location that matches the denied pattern
         var allowed = rule.Allows(candidate);
@@ -241,9 +241,9 @@ public class PathRuleTests
     {
         // Arrange: a grant whose configured root detours through a parent segment
         using var fixture = new TempDirectoryFixture();
-        var detour = Path.Combine(fixture.Root, "..", "outside");
+        var detour = Path.Join(fixture.Root, "..", "outside");
         var rule = PathRule.ReadOnly(detour);
-        var candidate = RealPathResolver.Resolve(Path.Combine(fixture.Outside, "file.txt"));
+        var candidate = RealPathResolver.Resolve(Path.Join(fixture.Outside, "file.txt"));
 
         // Act: test a location inside the grant's normalized root
         var allowed = rule.Allows(candidate);
@@ -299,7 +299,7 @@ public class PathRuleTests
     {
         // Arrange: a read-only grant over a folder beneath a working directory
         using var fixture = new TempDirectoryFixture();
-        var session = Path.Combine(fixture.Root, "session");
+        var session = Path.Join(fixture.Root, "session");
         Directory.CreateDirectory(session);
         var rule = PathRule.ReadOnly(session);
 

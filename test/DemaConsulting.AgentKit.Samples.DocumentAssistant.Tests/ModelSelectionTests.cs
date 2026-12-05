@@ -222,15 +222,15 @@ public class ModelSelectionTests
     public async Task AgentComposition_BuildTools_DiagramRender_SavesThePictureIntoTheSessionFolder()
     {
         // Arrange: a read-only workspace and a separate writable session folder, as the sample grants
-        var root = Path.Combine(Path.GetTempPath(), "document-assistant-tests-" + Guid.NewGuid().ToString("N"));
-        var workspace = Directory.CreateDirectory(Path.Combine(root, "workspace")).FullName;
-        var session = Directory.CreateDirectory(Path.Combine(root, "session")).FullName;
+        var root = Path.Join(Path.GetTempPath(), "document-assistant-tests-" + Guid.NewGuid().ToString("N"));
+        var workspace = Directory.CreateDirectory(Path.Join(root, "workspace")).FullName;
+        var session = Directory.CreateDirectory(Path.Join(root, "session")).FullName;
         try
         {
             var diagrams = AgentComposition.CreateDiagramPack(HostCapabilities.Vision, true);
             var tools = AgentComposition.BuildTools(workspace, session, true, HostCapabilities.Vision, diagrams);
             var render = tools.Single(tool => tool.Name == "diagram_render");
-            var target = Path.Combine(session, "release-process.png");
+            var target = Path.Join(session, "release-process.png");
 
             // Act: draw a flowchart and save it under the session folder's absolute path
             var result = await render.InvokeAsync(

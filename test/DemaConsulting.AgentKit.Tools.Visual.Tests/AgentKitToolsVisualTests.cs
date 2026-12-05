@@ -241,7 +241,7 @@ public class AgentKitToolsVisualTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Root, "ok.png", ImageTestImages.Png(20, 20));
         var secret = TempDirectoryFixture.WriteBytes(fixture.Outside, "secret.png", ImageTestImages.Png(20, 20));
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "jn"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "jn"), fixture.Outside);
         TempDirectoryFixture.WriteFile(fixture.Root, "inside.svg", RenderSamples.SvgWithImage("ok.png"));
         TempDirectoryFixture.WriteFile(fixture.Root, "escape.svg", RenderSamples.SvgWithImage("../outside/secret.png"));
         TempDirectoryFixture.WriteFile(fixture.Root, "absolute.svg", RenderSamples.SvgWithImage(secret));

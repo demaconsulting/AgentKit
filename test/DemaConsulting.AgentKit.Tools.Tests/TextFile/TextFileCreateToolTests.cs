@@ -46,7 +46,7 @@ public class TextFileCreateToolTests
         // The line count spares the model an exploratory read before its next line-addressed request.
         var text = Assert.IsType<string>(result);
         Assert.Equal("Created the file with 17 characters in 3 lines.", text);
-        Assert.Equal("alpha\nbeta\ngamma\n", await ReadAsync(Path.Combine(fixture.Root, "new.txt")));
+        Assert.Equal("alpha\nbeta\ngamma\n", await ReadAsync(Path.Join(fixture.Root, "new.txt")));
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public class TextFileCreateToolTests
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
         Assert.DoesNotContain(TextFileReplaceTool.ToolName, text, StringComparison.Ordinal);
         Assert.DoesNotContain("tool instead", text, StringComparison.Ordinal);
-        Assert.Equal("original", await ReadAsync(Path.Combine(fixture.Root, "existing.txt")));
+        Assert.Equal("original", await ReadAsync(Path.Join(fixture.Root, "existing.txt")));
     }
 
     /// <summary>
@@ -132,7 +132,7 @@ public class TextFileCreateToolTests
             new AIFunctionArguments { ["path"] = "empty.txt", ["content"] = string.Empty });
 
         Assert.IsType<string>(result);
-        Assert.Equal(string.Empty, await ReadAsync(Path.Combine(fixture.Root, "empty.txt")));
+        Assert.Equal(string.Empty, await ReadAsync(Path.Join(fixture.Root, "empty.txt")));
     }
 
     /// <summary>
@@ -167,7 +167,7 @@ public class TextFileCreateToolTests
 
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (TargetNotFound)", text, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "absent-dir")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "absent-dir")));
     }
 
     /// <summary>

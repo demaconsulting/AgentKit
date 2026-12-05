@@ -21,10 +21,10 @@ public class RealPathResolverTests
         // Arrange: a real file reached both directly and through a redundant relative detour
         using var fixture = new TempDirectoryFixture();
         var direct = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "sub"),
+            Path.Join(fixture.Root, "sub"),
             "file.txt",
             "content");
-        var detour = Path.Combine(fixture.Root, "sub", "..", "sub", "file.txt");
+        var detour = Path.Join(fixture.Root, "sub", "..", "sub", "file.txt");
         var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), direct);
 
         // Act: resolve the detour and the relative spelling of the same file
@@ -54,7 +54,7 @@ public class RealPathResolverTests
         var resolved = RealPathResolver.Resolve(file);
 
         // Assert: the file sits exactly where its name says it does, and resolution is stable
-        Assert.Equal(Path.Combine(realRoot, "plain.txt"), resolved);
+        Assert.Equal(Path.Join(realRoot, "plain.txt"), resolved);
         Assert.Equal(resolved, RealPathResolver.Resolve(resolved));
     }
 
@@ -67,7 +67,7 @@ public class RealPathResolverTests
     {
         // Arrange: a file name beneath the root that has not been created
         using var fixture = new TempDirectoryFixture();
-        var requested = Path.Combine(fixture.Root, "sub", "not-created-yet.txt");
+        var requested = Path.Join(fixture.Root, "sub", "not-created-yet.txt");
 
         // Act: resolve a path whose leaf does not exist
         var resolved = RealPathResolver.Resolve(requested);
@@ -76,7 +76,7 @@ public class RealPathResolverTests
         Assert.False(File.Exists(resolved));
         Assert.Equal("not-created-yet.txt", Path.GetFileName(resolved));
         Assert.Equal(
-            Path.Combine(RealPathResolver.Resolve(fixture.Root), "sub", "not-created-yet.txt"),
+            Path.Join(RealPathResolver.Resolve(fixture.Root), "sub", "not-created-yet.txt"),
             resolved);
     }
 

@@ -54,7 +54,7 @@ public class TextFileCopyLinesToolTests
         Assert.Contains("Last: three", text, StringComparison.Ordinal);
 
         // The source must be byte-identical, not merely the same line count.
-        Assert.Equal(original, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(original, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -79,7 +79,7 @@ public class TextFileCopyLinesToolTests
         await InvokeAsync(paste, new AIFunctionArguments { ["path"] = "dest.txt", ["atLine"] = 1 });
 
         Assert.Contains("Copied 3 lines (1-3)", Assert.IsType<string>(result), StringComparison.Ordinal);
-        Assert.Equal(original, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(original, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
         Assert.Equal(original, await ReadAsync(destination));
     }
 
@@ -105,7 +105,7 @@ public class TextFileCopyLinesToolTests
         await InvokeAsync(paste, new AIFunctionArguments { ["path"] = "dest.txt", ["atLine"] = 1 });
 
         Assert.Equal("two\nthree\nhead\n", await ReadAsync(destination));
-        Assert.Equal(original, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(original, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -184,8 +184,8 @@ public class TextFileCopyLinesToolTests
         await InvokeAsync(paste, new AIFunctionArguments { ["path"] = "dest.txt", ["atLine"] = 1 });
 
         Assert.Equal("b1\n", await ReadAsync(destination));
-        Assert.Equal(copySource, await ReadAsync(Path.Combine(fixture.Root, "copy-source.txt")));
-        Assert.Equal("b2\n", await ReadAsync(Path.Combine(fixture.Root, "cut-source.txt")));
+        Assert.Equal(copySource, await ReadAsync(Path.Join(fixture.Root, "copy-source.txt")));
+        Assert.Equal("b2\n", await ReadAsync(Path.Join(fixture.Root, "cut-source.txt")));
     }
 
     /// <summary>
@@ -218,7 +218,7 @@ public class TextFileCopyLinesToolTests
 
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
-        Assert.Equal(original, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(original, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
 
         // Nothing was captured, so the default slot is empty and a paste is refused.
         var pasteResult = await InvokeAsync(
@@ -247,7 +247,7 @@ public class TextFileCopyLinesToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Copied 1 lines (1-1)", text, StringComparison.Ordinal);
         Assert.Contains("note.txt is unchanged", text, StringComparison.Ordinal);
-        Assert.Equal(original, await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal(original, await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>

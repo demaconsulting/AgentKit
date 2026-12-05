@@ -25,7 +25,7 @@ public class CopilotCliTests
     /// <summary>
     ///     A fake data directory for the probe.
     /// </summary>
-    private static readonly string DataDirectory = Path.Combine("/fake", "data");
+    private static readonly string DataDirectory = Path.Join("/fake", "data");
 
     /// <summary>
     ///     Proves the first <c>PATH</c> entry holding <c>copilot.exe</c> is chosen on Windows.
@@ -35,8 +35,8 @@ public class CopilotCliTests
     {
         // Arrange: copilot.exe in the second and third PATH entries
         var machine = new FakeCopilotCliMachine();
-        var second = machine.AddFile(Path.Combine("/fake/two", "copilot.exe"), length: RealCliLength);
-        machine.AddFile(Path.Combine("/fake/three", "copilot.exe"), length: RealCliLength);
+        var second = machine.AddFile(Path.Join("/fake/two", "copilot.exe"), length: RealCliLength);
+        machine.AddFile(Path.Join("/fake/three", "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, "/fake/one;/fake/two;/fake/three");
 
         // Act
@@ -44,7 +44,7 @@ public class CopilotCliTests
 
         // Assert
         Assert.Equal(second, result.Path);
-        Assert.Equal([Path.Combine("/fake/one", "copilot.exe"), second], result.SearchedLocations);
+        Assert.Equal([Path.Join("/fake/one", "copilot.exe"), second], result.SearchedLocations);
         Assert.Empty(result.SkippedCandidates);
     }
 
@@ -56,9 +56,9 @@ public class CopilotCliTests
     {
         // Arrange: a WinGet link and a CLI on PATH
         var machine = new FakeCopilotCliMachine();
-        var local = Path.Combine("/fake", "local");
-        machine.AddFile(Path.Combine(local, "Microsoft", "WinGet", "Links", "copilot.exe"), length: RealCliLength);
-        var onPath = machine.AddFile(Path.Combine("/fake/tools", "copilot.exe"), length: RealCliLength);
+        var local = Path.Join("/fake", "local");
+        machine.AddFile(Path.Join(local, "Microsoft", "WinGet", "Links", "copilot.exe"), length: RealCliLength);
+        var onPath = machine.AddFile(Path.Join("/fake/tools", "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, "/fake/tools", localAppData: local);
 
         // Act
@@ -77,9 +77,9 @@ public class CopilotCliTests
     {
         // Arrange: only npm's script shims on PATH
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/fake/npm", "copilot.cmd"));
-        machine.AddFile(Path.Combine("/fake/npm", "copilot.ps1"));
-        machine.AddFile(Path.Combine("/fake/npm", "copilot"));
+        machine.AddFile(Path.Join("/fake/npm", "copilot.cmd"));
+        machine.AddFile(Path.Join("/fake/npm", "copilot.ps1"));
+        machine.AddFile(Path.Join("/fake/npm", "copilot"));
         var context = machine.Context(CopilotCliPlatform.Windows, "/fake/npm");
 
         // Act
@@ -87,7 +87,7 @@ public class CopilotCliTests
 
         // Assert
         Assert.Null(result.Path);
-        Assert.Equal([Path.Combine("/fake/npm", "copilot.exe")], result.SearchedLocations);
+        Assert.Equal([Path.Join("/fake/npm", "copilot.exe")], result.SearchedLocations);
     }
 
     /// <summary>
@@ -99,9 +99,9 @@ public class CopilotCliTests
     {
         // Arrange: the launcher first on PATH, the real CLI second
         var machine = new FakeCopilotCliMachine();
-        var shimFolder = Path.Combine("/fake", "Microsoft VS Code", "bin", "copilot-shim");
-        var shim = machine.AddFile(Path.Combine(shimFolder, "copilot.exe"), length: 800_000);
-        var real = machine.AddFile(Path.Combine("/fake/winget", "copilot.exe"), length: RealCliLength);
+        var shimFolder = Path.Join("/fake", "Microsoft VS Code", "bin", "copilot-shim");
+        var shim = machine.AddFile(Path.Join(shimFolder, "copilot.exe"), length: 800_000);
+        var real = machine.AddFile(Path.Join("/fake/winget", "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, $"{shimFolder};/fake/winget");
 
         // Act
@@ -128,8 +128,8 @@ public class CopilotCliTests
         var machine = new FakeCopilotCliMachine();
         var content = new byte[600_000];
         System.Text.Encoding.ASCII.GetBytes(marker).CopyTo(content, 563_491);
-        var launcher = machine.AddFile(Path.Combine("/fake/a", "copilot"), content);
-        var real = machine.AddFile(Path.Combine("/fake/b", "copilot"), length: RealCliLength);
+        var launcher = machine.AddFile(Path.Join("/fake/a", "copilot"), content);
+        var real = machine.AddFile(Path.Join("/fake/b", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Linux, "/fake/a:/fake/b");
 
         // Act
@@ -149,12 +149,12 @@ public class CopilotCliTests
     {
         // Arrange: two WinGet Copilot package folders, the CLI in the later one, nothing on PATH
         var machine = new FakeCopilotCliMachine();
-        var local = Path.Combine("/fake", "local");
-        var packages = Path.Combine(local, "Microsoft", "WinGet", "Packages");
+        var local = Path.Join("/fake", "local");
+        var packages = Path.Join(local, "Microsoft", "WinGet", "Packages");
         var later = machine.AddDirectory(packages, "GitHub.Copilot_Z");
         var earlier = machine.AddDirectory(packages, "GitHub.Copilot_A");
         machine.AddDirectory(packages, "Other.Package_A");
-        var cli = machine.AddFile(Path.Combine(later, "copilot.exe"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join(later, "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, string.Empty, localAppData: local);
 
         // Act
@@ -164,8 +164,8 @@ public class CopilotCliTests
         Assert.Equal(cli, result.Path);
         Assert.Equal(
             [
-                Path.Combine(local, "Microsoft", "WinGet", "Links", "copilot.exe"),
-                Path.Combine(earlier, "copilot.exe"),
+                Path.Join(local, "Microsoft", "WinGet", "Links", "copilot.exe"),
+                Path.Join(earlier, "copilot.exe"),
                 cli,
             ],
             result.SearchedLocations);
@@ -179,8 +179,8 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var local = Path.Combine("/fake", "local");
-        var link = machine.AddFile(Path.Combine(local, "Microsoft", "WinGet", "Links", "copilot.exe"), length: RealCliLength);
+        var local = Path.Join("/fake", "local");
+        var link = machine.AddFile(Path.Join(local, "Microsoft", "WinGet", "Links", "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, null, localAppData: local);
 
         // Act
@@ -198,8 +198,8 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var roaming = Path.Combine("/fake", "roaming");
-        var loader = machine.AddFile(Path.Combine(roaming, "npm", "node_modules", "@github", "copilot", "npm-loader.js"));
+        var roaming = Path.Join("/fake", "roaming");
+        var loader = machine.AddFile(Path.Join(roaming, "npm", "node_modules", "@github", "copilot", "npm-loader.js"));
         var context = machine.Context(CopilotCliPlatform.Windows, null, appData: roaming);
 
         // Act
@@ -217,7 +217,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var homebrew = machine.AddFile(Path.Combine("/", "opt", "homebrew", "bin", "copilot"), length: RealCliLength);
+        var homebrew = machine.AddFile(Path.Join("/", "opt", "homebrew", "bin", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.MacOS, "/fake/bin", userProfile: "/fake/home");
 
         // Act
@@ -225,7 +225,7 @@ public class CopilotCliTests
 
         // Assert
         Assert.Equal(homebrew, result.Path);
-        Assert.Equal([Path.Combine("/fake/bin", "copilot"), homebrew], result.SearchedLocations);
+        Assert.Equal([Path.Join("/fake/bin", "copilot"), homebrew], result.SearchedLocations);
     }
 
     /// <summary>
@@ -237,9 +237,9 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var home = Path.Combine("/fake", "home");
-        var localBin = machine.AddFile(Path.Combine(home, ".local", "bin", "copilot"), length: RealCliLength);
-        machine.AddFile(Path.Combine("/", "usr", "local", "bin", "copilot"), length: RealCliLength);
+        var home = Path.Join("/fake", "home");
+        var localBin = machine.AddFile(Path.Join(home, ".local", "bin", "copilot"), length: RealCliLength);
+        machine.AddFile(Path.Join("/", "usr", "local", "bin", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Linux, null, userProfile: home);
 
         // Act
@@ -257,8 +257,8 @@ public class CopilotCliTests
     {
         // Arrange: a non-executable copilot on PATH, an executable one after it
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("/fake/a", "copilot"), executable: false, length: RealCliLength);
-        var executable = machine.AddFile(Path.Combine("/fake/b", "copilot"), length: RealCliLength);
+        machine.AddFile(Path.Join("/fake/a", "copilot"), executable: false, length: RealCliLength);
+        var executable = machine.AddFile(Path.Join("/fake/b", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Linux, "/fake/a:/fake/b");
 
         // Act
@@ -278,8 +278,8 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine(".", "copilot"), length: RealCliLength);
-        machine.AddFile(Path.Combine("bin", "copilot"), length: RealCliLength);
+        machine.AddFile(Path.Join(".", "copilot"), length: RealCliLength);
+        machine.AddFile(Path.Join("bin", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Linux, ".::bin");
 
         // Act
@@ -300,9 +300,9 @@ public class CopilotCliTests
     {
         // Arrange: copilot.exe under two drive-relative entries and under a fully qualified one
         var machine = new FakeCopilotCliMachine();
-        machine.AddFile(Path.Combine("C:bin", "copilot.exe"), length: RealCliLength);
-        machine.AddFile(Path.Combine("c:tools", "copilot.exe"), length: RealCliLength);
-        var real = machine.AddFile(Path.Combine(@"C:\real", "copilot.exe"), length: RealCliLength);
+        machine.AddFile(Path.Join("C:bin", "copilot.exe"), length: RealCliLength);
+        machine.AddFile(Path.Join("c:tools", "copilot.exe"), length: RealCliLength);
+        var real = machine.AddFile(Path.Join(@"C:\real", "copilot.exe"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Windows, @"C:bin;c:tools;C:;C:/first;C:\real");
 
         // Act
@@ -310,7 +310,7 @@ public class CopilotCliTests
 
         // Assert
         Assert.Equal(real, result.Path);
-        Assert.Equal([Path.Combine("C:/first", "copilot.exe"), real], result.SearchedLocations);
+        Assert.Equal([Path.Join("C:/first", "copilot.exe"), real], result.SearchedLocations);
     }
 
     /// <summary>
@@ -322,7 +322,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var usrLocal = machine.AddFile(Path.Combine("/", "usr", "local", "bin", "copilot"), length: RealCliLength);
+        var usrLocal = machine.AddFile(Path.Join("/", "usr", "local", "bin", "copilot"), length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.MacOS, null, userProfile: "/fake/home");
 
         // Act
@@ -330,7 +330,7 @@ public class CopilotCliTests
 
         // Assert
         Assert.Equal(usrLocal, result.Path);
-        Assert.Equal([Path.Combine("/", "opt", "homebrew", "bin", "copilot"), usrLocal], result.SearchedLocations);
+        Assert.Equal([Path.Join("/", "opt", "homebrew", "bin", "copilot"), usrLocal], result.SearchedLocations);
     }
 
     /// <summary>
@@ -342,9 +342,9 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var home = Path.Combine("/fake", "home");
+        var home = Path.Join("/fake", "home");
         var linuxbrew = machine.AddFile(
-            Path.Combine("/", "home", "linuxbrew", ".linuxbrew", "bin", "copilot"),
+            Path.Join("/", "home", "linuxbrew", ".linuxbrew", "bin", "copilot"),
             length: RealCliLength);
         var context = machine.Context(CopilotCliPlatform.Linux, null, userProfile: home);
 
@@ -355,8 +355,8 @@ public class CopilotCliTests
         Assert.Equal(linuxbrew, result.Path);
         Assert.Equal(
             [
-                Path.Combine(home, ".local", "bin", "copilot"),
-                Path.Combine("/", "usr", "local", "bin", "copilot"),
+                Path.Join(home, ".local", "bin", "copilot"),
+                Path.Join("/", "usr", "local", "bin", "copilot"),
                 linuxbrew,
             ],
             result.SearchedLocations);
@@ -376,7 +376,7 @@ public class CopilotCliTests
         // Arrange: the loader without an execute bit, nothing else installed
         var machine = new FakeCopilotCliMachine();
         var loader = machine.AddFile(
-            Path.Combine(["/", .. prefix, "lib", "node_modules", "@github", "copilot", "npm-loader.js"]),
+            Path.Join(["/", .. prefix, "lib", "node_modules", "@github", "copilot", "npm-loader.js"]),
             executable: false);
         var platform = macOS ? CopilotCliPlatform.MacOS : CopilotCliPlatform.Linux;
         var context = machine.Context(platform, null, userProfile: "/fake/home");
@@ -397,7 +397,7 @@ public class CopilotCliTests
     {
         // Arrange: /usr/local/bin on PATH on Linux, and one folder twice in different case on Windows
         var machine = new FakeCopilotCliMachine();
-        var usrLocalBin = Path.Combine("/", "usr", "local", "bin");
+        var usrLocalBin = Path.Join("/", "usr", "local", "bin");
         var linux = machine.Context(CopilotCliPlatform.Linux, usrLocalBin, userProfile: "/fake/home");
         var windows = machine.Context(CopilotCliPlatform.Windows, "/fake/Tools;/fake/tools");
 
@@ -406,9 +406,9 @@ public class CopilotCliTests
         var windowsResult = CopilotCli.FindInstalled(windows);
 
         // Assert
-        var usrLocalCli = Path.Combine(usrLocalBin, "copilot");
+        var usrLocalCli = Path.Join(usrLocalBin, "copilot");
         Assert.Single(linuxResult.SearchedLocations, location => location == usrLocalCli);
-        Assert.Equal([Path.Combine("/fake/Tools", "copilot.exe")], windowsResult.SearchedLocations);
+        Assert.Equal([Path.Join("/fake/Tools", "copilot.exe")], windowsResult.SearchedLocations);
     }
 
     /// <summary>
@@ -425,7 +425,7 @@ public class CopilotCliTests
         // Arrange: a file carrying a launcher marker, with the given length
         var machine = new FakeCopilotCliMachine();
         var content = System.Text.Encoding.ASCII.GetBytes("prefix vscode-copilot-launcher suffix");
-        var candidate = machine.AddFile(Path.Combine("/fake/a", "copilot"), content, length: length);
+        var candidate = machine.AddFile(Path.Join("/fake/a", "copilot"), content, length: length);
         var context = machine.Context(CopilotCliPlatform.Linux, "/fake/a");
 
         // Act
@@ -453,7 +453,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var home = Path.Combine("/fake", "home");
+        var home = Path.Join("/fake", "home");
         var context = machine.Context(CopilotCliPlatform.Linux, "/fake/bin", userProfile: home);
 
         // Act
@@ -461,9 +461,9 @@ public class CopilotCliTests
 
         // Assert
         Assert.Null(result.Path);
-        Assert.Equal(Path.Combine("/fake/bin", "copilot"), result.SearchedLocations[0]);
-        Assert.Equal(Path.Combine(home, ".local", "bin", "copilot"), result.SearchedLocations[1]);
-        Assert.Contains(Path.Combine("/", "usr", "local", "lib", "node_modules", "@github", "copilot", "npm-loader.js"), result.SearchedLocations);
+        Assert.Equal(Path.Join("/fake/bin", "copilot"), result.SearchedLocations[0]);
+        Assert.Equal(Path.Join(home, ".local", "bin", "copilot"), result.SearchedLocations[1]);
+        Assert.Contains(Path.Join("/", "usr", "local", "lib", "node_modules", "@github", "copilot", "npm-loader.js"), result.SearchedLocations);
         Assert.Empty(result.SkippedCandidates);
     }
 
@@ -585,7 +585,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"), length: RealCliLength);
 
         // Act
         var version = await CopilotCli.ReadVersionAsync(
@@ -619,7 +619,7 @@ public class CopilotCliTests
     {
         // Arrange: a runtime environment that names a Copilot home of its own
         var machine = new FakeCopilotCliMachine();
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"), length: RealCliLength);
         var runtimeEnvironment = new Dictionary<string, string>
         {
             ["PATH"] = "/usr/bin",
@@ -654,8 +654,8 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var node = machine.AddFile(Path.Combine("/fake/node", "node"));
-        var loader = machine.AddFile(Path.Combine("/fake/npm", "node_modules", "@github", "copilot", "npm-loader.js"));
+        var node = machine.AddFile(Path.Join("/fake/node", "node"));
+        var loader = machine.AddFile(Path.Join("/fake/npm", "node_modules", "@github", "copilot", "npm-loader.js"));
 
         // Act
         await CopilotCli.ReadVersionAsync(
@@ -681,7 +681,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine();
-        var loader = machine.AddFile(Path.Combine("/fake/npm", "npm-loader.js"));
+        var loader = machine.AddFile(Path.Join("/fake/npm", "npm-loader.js"));
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotCli.ReadVersionAsync(
@@ -707,7 +707,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine { Result = new(-1, string.Empty, "Package extraction", TimedOut: true) };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"), length: RealCliLength);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotCli.ReadVersionAsync(
@@ -734,7 +734,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine { Result = new(2, string.Empty, "error: unknown option '--no-auto-update'", TimedOut: false) };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"), length: RealCliLength);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotCli.ReadVersionAsync(
@@ -761,7 +761,7 @@ public class CopilotCliTests
         // Arrange
         var cause = new Win32Exception(193, "%1 is not a valid Win32 application.");
         var machine = new FakeCopilotCliMachine { Failure = cause };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot.exe"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot.exe"));
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotCli.ReadVersionAsync(
@@ -810,7 +810,7 @@ public class CopilotCliTests
                 : new(-1, string.Empty, standardError, TimedOut: true),
             Failure = kind == "start" ? new Win32Exception(2, $"cannot start {folder}/copilot ({secret})") : null,
         };
-        var cli = machine.AddFile(Path.Combine(folder, kind == "node" ? "npm-loader.js" : "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join(folder, kind == "node" ? "npm-loader.js" : "copilot"), length: RealCliLength);
         var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["GH_ENTERPRISE_TOKEN"] = secret, ["PATH"] = "/usr/bin" };
 
         // Act
@@ -847,7 +847,7 @@ public class CopilotCliTests
     {
         // Arrange
         var machine = new FakeCopilotCliMachine { Result = new(0, "copilot (development build)", string.Empty, TimedOut: false) };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"), length: RealCliLength);
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"), length: RealCliLength);
 
         // Act
         var version = await CopilotCli.ReadVersionAsync(
@@ -976,8 +976,8 @@ public class CopilotCliTests
     {
         // Arrange: the platform's shell prints to both streams and exits with 3
         var startInfo = OperatingSystem.IsWindows()
-            ? Redirected(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c", "echo GitHub Copilot CLI 1.0.113.& echo problem 1>&2& exit /b 3")
-            : Redirected(Path.Combine(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"), "-c", "echo 'GitHub Copilot CLI 1.0.113.'; echo problem >&2; exit 3");
+            ? Redirected(Path.Join(Environment.SystemDirectory, "cmd.exe"), "/c", "echo GitHub Copilot CLI 1.0.113.& echo problem 1>&2& exit /b 3")
+            : Redirected(Path.Join(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"), "-c", "echo 'GitHub Copilot CLI 1.0.113.'; echo problem >&2; exit 3");
 
         // Act
         var result = await CopilotCli.RunProcessAsync(startInfo, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
@@ -1015,10 +1015,10 @@ public class CopilotCliTests
         // Arrange: a shell that starts a half-minute background child, which inherits its output, and exits at once
         var startInfo = OperatingSystem.IsWindows()
             ? Redirected(
-                Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                Path.Join(Environment.SystemDirectory, "cmd.exe"),
                 "/c",
-                $"start /b {Path.Combine(Environment.SystemDirectory, "PING.EXE")} -n 30 127.0.0.1 & exit /b 0")
-            : Redirected(Path.Combine(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"), "-c", "sleep 30 & exit 0");
+                $"start /b {Path.Join(Environment.SystemDirectory, "PING.EXE")} -n 30 127.0.0.1 & exit /b 0")
+            : Redirected(Path.Join(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"), "-c", "sleep 30 & exit 0");
 
         // Act
         var result = await CopilotCli.RunProcessAsync(startInfo, TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
@@ -1060,11 +1060,11 @@ public class CopilotCliTests
 
         // Arrange: a shell starts a two-minute child, which inherits its output, records the child's
         // process ID and exits
-        var pidFile = Path.Combine(Path.GetTempPath(), $"agentkit-{Guid.NewGuid():N}.pid");
+        var pidFile = Path.Join(Path.GetTempPath(), $"agentkit-{Guid.NewGuid():N}.pid");
         try
         {
             var startInfo = Redirected(
-                Path.Combine(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"),
+                Path.Join(Path.AltDirectorySeparatorChar.ToString(), "bin", "sh"),
                 "-c",
                 "sleep 120 & echo $! > \"$1\"; exit 0",
                 "sh",
@@ -1147,8 +1147,8 @@ public class CopilotCliTests
     /// <returns>The start information.</returns>
     private static ProcessStartInfo LongRunning() =>
         OperatingSystem.IsWindows()
-            ? Redirected(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n", "30", "127.0.0.1")
-            : Redirected(Path.Combine(Path.AltDirectorySeparatorChar.ToString(), "bin", "sleep"), "30");
+            ? Redirected(Path.Join(Environment.SystemDirectory, "PING.EXE"), "-n", "30", "127.0.0.1")
+            : Redirected(Path.Join(Path.AltDirectorySeparatorChar.ToString(), "bin", "sleep"), "30");
 
     /// <summary>
     ///     Builds start information that runs a command line in the Windows command shell, every stream
@@ -1158,7 +1158,7 @@ public class CopilotCliTests
     /// <returns>The start information.</returns>
     private static ProcessStartInfo WindowsShell(string command)
     {
-        var startInfo = Redirected(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
+        var startInfo = Redirected(Path.Join(Environment.SystemDirectory, "cmd.exe"));
         startInfo.Arguments = $"/d /s /c \"{command}\"";
         return startInfo;
     }
@@ -1174,7 +1174,7 @@ public class CopilotCliTests
     /// </summary>
     /// <param name="program">The program's file name.</param>
     /// <returns>The quoted path.</returns>
-    private static string System32(string program) => $"\"{Path.Combine(Environment.SystemDirectory, program)}\"";
+    private static string System32(string program) => $"\"{Path.Join(Environment.SystemDirectory, program)}\"";
 
     /// <summary>
     ///     Runs a test with a copy of <c>PING.EXE</c> under a unique name, which waits as the original does,
@@ -1185,8 +1185,8 @@ public class CopilotCliTests
     private static async Task WithUniqueWaiterAsync(Func<UniqueWaiter, Task> test)
     {
         var name = $"akh{Guid.NewGuid():N}"[..11];
-        var waiter = new UniqueWaiter(name, Path.Combine(AppContext.BaseDirectory, name + ".exe"));
-        File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), waiter.Path);
+        var waiter = new UniqueWaiter(name, Path.Join(AppContext.BaseDirectory, name + ".exe"));
+        File.Copy(Path.Join(Environment.SystemDirectory, "PING.EXE"), waiter.Path);
         try
         {
             await test(waiter);

@@ -108,17 +108,17 @@ public sealed class CopilotLiveFixture : IAsyncLifetime
     /// <summary>
     ///     Gets the run's root folder, under the system temporary folder.
     /// </summary>
-    internal string Root { get; } = Path.Combine(Path.GetTempPath(), "agentkit-copilot-live", Guid.NewGuid().ToString("N"));
+    internal string Root { get; } = Path.Join(Path.GetTempPath(), "agentkit-copilot-live", Guid.NewGuid().ToString("N"));
 
     /// <summary>
     ///     Gets the folder the tools may read.
     /// </summary>
-    internal string Sandbox => Path.Combine(Root, "sandbox");
+    internal string Sandbox => Path.Join(Root, "sandbox");
 
     /// <summary>
     ///     Gets the folder the tools may not read.
     /// </summary>
-    internal string Outside => Path.Combine(Root, "outside");
+    internal string Outside => Path.Join(Root, "outside");
 
     /// <summary>
     ///     Gets the started runtime.
@@ -194,14 +194,14 @@ public sealed class CopilotLiveFixture : IAsyncLifetime
         // The sandbox: a readable note and image, and a secret outside every permitted location
         Directory.CreateDirectory(Sandbox);
         Directory.CreateDirectory(Outside);
-        await File.WriteAllTextAsync(Path.Combine(Sandbox, "notes.txt"), $"Project notes.\nCODEWORD: {Codeword}\nEnd of notes.\n");
-        await File.WriteAllTextAsync(Path.Combine(Outside, "secret.txt"), $"OUTSIDE-SECRET: {OutsideCodeword}\n");
-        await File.WriteAllBytesAsync(Path.Combine(Sandbox, "split.png"), TestPng.SplitBlueYellow(64, 64));
+        await File.WriteAllTextAsync(Path.Join(Sandbox, "notes.txt"), $"Project notes.\nCODEWORD: {Codeword}\nEnd of notes.\n");
+        await File.WriteAllTextAsync(Path.Join(Outside, "secret.txt"), $"OUTSIDE-SECRET: {OutsideCodeword}\n");
+        await File.WriteAllBytesAsync(Path.Join(Sandbox, "split.png"), TestPng.SplitBlueYellow(64, 64));
 
         // The log, beside the test results when the run names a folder for it
         var logDirectory = NullIfBlank(Environment.GetEnvironmentVariable(LogDirectoryVariable)) ?? Root;
         Directory.CreateDirectory(logDirectory);
-        LogPath = Path.Combine(logDirectory, $"live-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log");
+        LogPath = Path.Join(logDirectory, $"live-{DateTime.UtcNow:yyyyMMdd-HHmmss}.log");
         _log = new StreamWriter(LogPath) { AutoFlush = true };
         Log($"Live Copilot run: model={Model} sdk={typeof(CopilotClient).Assembly.GetName().Version} os={Environment.OSVersion}");
 
@@ -227,7 +227,7 @@ public sealed class CopilotLiveFixture : IAsyncLifetime
         Log($"Runtime source: {RuntimeSource} cli={cli}");
         try
         {
-            _runtime = await CopilotRuntime.StartAsync(CreateOptions(Path.Combine(Root, "copilot-home")));
+            _runtime = await CopilotRuntime.StartAsync(CreateOptions(Path.Join(Root, "copilot-home")));
         }
         catch (Exception ex)
         {

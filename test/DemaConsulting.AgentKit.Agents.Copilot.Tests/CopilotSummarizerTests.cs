@@ -360,10 +360,10 @@ public class CopilotSummarizerTests
             {
                 Mode = CopilotClientMode.Empty,
                 Runtime = RuntimeConnection.ForSpawnedStdio(
-                    path: Path.Combine(temporary, "agentkit-no-such-runtime-" + unique),
-                    baseDirectory: Path.Combine(temporary, unique)),
+                    path: Path.Join(temporary, "agentkit-no-such-runtime-" + unique),
+                    baseDirectory: Path.Join(temporary, unique)),
             }),
-            Path.Combine(temporary, unique));
+            Path.Join(temporary, unique));
     }
 
     /// <summary>

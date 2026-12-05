@@ -37,7 +37,7 @@ public class PathPolicyTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Outside, "secret.txt", "outside-content");
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(
+        var requested = Path.Join(
             policy.WorkingDirectory,
             "sub",
             "..",
@@ -86,7 +86,7 @@ public class PathPolicyTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Root, "notes.txt", "inside-content");
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(policy.WorkingDirectory, "notes.txt");
+        var requested = Path.Join(policy.WorkingDirectory, "notes.txt");
 
         // Act: resolve a contained path
         var permitted = policy.TryResolveRead(requested, out var realPath, out var denialMessage);
@@ -106,7 +106,7 @@ public class PathPolicyTests
         // Arrange: a policy confined to the root, and a location outside it
         using var fixture = new TempDirectoryFixture();
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(fixture.Outside, "elsewhere.txt");
+        var requested = Path.Join(fixture.Outside, "elsewhere.txt");
 
         // Act: resolve a path outside the permitted location
         var permitted = policy.TryResolveRead(requested, out var realPath, out var denialMessage);
@@ -163,7 +163,7 @@ public class PathPolicyTests
         Assert.True(read);
         Assert.Equal("inside-content", File.ReadAllText(readPath!));
         Assert.True(write);
-        Assert.Equal(Path.Combine(policy.WorkingDirectory, "new-file.txt"), writePath);
+        Assert.Equal(Path.Join(policy.WorkingDirectory, "new-file.txt"), writePath);
         Assert.True(relative);
     }
 
@@ -250,16 +250,16 @@ public class PathPolicyTests
     {
         // Arrange: work is read-only, session is read-write, anchored at work
         using var fixture = new TempDirectoryFixture();
-        var work = Path.Combine(fixture.Root, "work");
-        var session = Path.Combine(fixture.Root, "session");
+        var work = Path.Join(fixture.Root, "work");
+        var session = Path.Join(fixture.Root, "session");
         TempDirectoryFixture.WriteFile(work, "input.txt", "source");
         Directory.CreateDirectory(session);
         var policy = new PathPolicy(
             work,
             [PathRule.ReadOnly(work), PathRule.ReadWrite(session)]);
 
-        var workFile = Path.Combine(RealPathResolver.Resolve(work), "input.txt");
-        var sessionFile = Path.Combine(RealPathResolver.Resolve(session), "summary.txt");
+        var workFile = Path.Join(RealPathResolver.Resolve(work), "input.txt");
+        var sessionFile = Path.Join(RealPathResolver.Resolve(session), "summary.txt");
 
         // Act: read from work, write to session, and try to write into read-only work
         var readWork = policy.TryResolveRead(workFile, out _, out _);
@@ -289,7 +289,7 @@ public class PathPolicyTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Root, "input.txt", "source");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
-        var requested = Path.Combine(RealPathResolver.Resolve(fixture.Root), "input.txt");
+        var requested = Path.Join(RealPathResolver.Resolve(fixture.Root), "input.txt");
 
         // Act: write to a file that lies inside the permitted location
         var permitted = policy.TryResolveWrite(requested, out _, out var denial);
@@ -436,7 +436,7 @@ public class PathPolicyTests
     {
         // Arrange: an anchor spelled through a redundant parent-directory detour
         using var fixture = new TempDirectoryFixture();
-        var detour = Path.Combine(fixture.Root, "..", "root");
+        var detour = Path.Join(fixture.Root, "..", "root");
 
         // Act: name the detour as the working directory
         var policy = new PathPolicy(detour, [PathRule.ReadWrite(detour)]);
@@ -476,7 +476,7 @@ public class PathPolicyTests
     {
         // Arrange: a file one level below the working directory
         using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "sub"), "child.txt", "nested");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "sub"), "child.txt", "nested");
         var policy = CreateRootedPolicy(fixture.Root);
 
         // Act: ask for it the way a model writes a nested path
@@ -504,7 +504,7 @@ public class PathPolicyTests
         // Assert: the working directory supplied the location, not wherever this process started
         Assert.NotNull(realPath);
         Assert.StartsWith(policy.WorkingDirectory, realPath, StringComparison.Ordinal);
-        Assert.NotEqual(Path.Combine(Environment.CurrentDirectory, "notes.txt"), realPath);
+        Assert.NotEqual(Path.Join(Environment.CurrentDirectory, "notes.txt"), realPath);
     }
 
     /// <summary>
@@ -517,7 +517,7 @@ public class PathPolicyTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Root, "notes.txt", "inside-content");
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(policy.WorkingDirectory, "notes.txt");
+        var requested = Path.Join(policy.WorkingDirectory, "notes.txt");
 
         // Act: ask for the file by its absolute location
         var permitted = policy.TryResolveRead(requested, out var realPath, out _);
@@ -606,7 +606,7 @@ public class PathPolicyTests
 
         // Assert: the location beneath the working directory the caller may create
         Assert.True(permitted);
-        Assert.Equal(Path.Combine(policy.WorkingDirectory, "new-file.txt"), realPath);
+        Assert.Equal(Path.Join(policy.WorkingDirectory, "new-file.txt"), realPath);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -623,8 +623,8 @@ public class PathPolicyTests
         // Arrange: a granted anchor and a result inside it, plus one outside it
         using var fixture = new TempDirectoryFixture();
         var policy = CreateRootedPolicy(fixture.Root);
-        var inside = Path.Combine(policy.WorkingDirectory, "notes.txt");
-        var outside = RealPathResolver.Resolve(Path.Combine(fixture.Outside, "x.txt"));
+        var inside = Path.Join(policy.WorkingDirectory, "notes.txt");
+        var outside = RealPathResolver.Resolve(Path.Join(fixture.Outside, "x.txt"));
 
         // Act & Assert: relative in, within anchor -> relative
         Assert.True(policy.EmitRelative(inside, "notes.txt"));
@@ -709,8 +709,8 @@ public class PathPolicyTests
         // Arrange: two grants whose final segment is the same word "shared", neither of which is
         // the anchor-relative interpretation of the input (so the fallthrough is genuinely denied)
         using var fixture = new TempDirectoryFixture();
-        var firstShared = Path.Combine(fixture.Outside, "a", "shared");
-        var secondShared = Path.Combine(fixture.Outside, "b", "shared");
+        var firstShared = Path.Join(fixture.Outside, "a", "shared");
+        var secondShared = Path.Join(fixture.Outside, "b", "shared");
         Directory.CreateDirectory(firstShared);
         Directory.CreateDirectory(secondShared);
         var policy = new PathPolicy(
@@ -740,18 +740,18 @@ public class PathPolicyTests
         // Arrange: the working directory contains a real "docs" subfolder, AND a second granted
         // location also ends in "docs". The model asks for "docs" meaning its own subfolder.
         using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "docs"), "a.txt", "inside");
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Outside, "docs"), "b.txt", "elsewhere");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "docs"), "a.txt", "inside");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Outside, "docs"), "b.txt", "elsewhere");
         var policy = new PathPolicy(
             fixture.Root,
-            [PathRule.ReadOnly(fixture.Root), PathRule.ReadOnly(Path.Combine(fixture.Outside, "docs"))]);
+            [PathRule.ReadOnly(fixture.Root), PathRule.ReadOnly(Path.Join(fixture.Outside, "docs"))]);
 
         // Act: name the bare segment "docs"
         var permitted = policy.TryResolveRead("docs", out var realPath, out _);
 
         // Assert: the working-directory subfolder wins over the same-named grant
         Assert.True(permitted);
-        Assert.Equal(RealPathResolver.Resolve(Path.Combine(fixture.Root, "docs")), realPath);
+        Assert.Equal(RealPathResolver.Resolve(Path.Join(fixture.Root, "docs")), realPath);
     }
 
     /// <summary>
@@ -764,7 +764,7 @@ public class PathPolicyTests
     {
         // Arrange: the working directory has no "work" subfolder; a granted location ends in "work"
         using var fixture = new TempDirectoryFixture();
-        var grantedWork = Path.Combine(fixture.Outside, "work");
+        var grantedWork = Path.Join(fixture.Outside, "work");
         TempDirectoryFixture.WriteFile(grantedWork, "input.txt", "source");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(grantedWork)]);
 
@@ -787,7 +787,7 @@ public class PathPolicyTests
         // Arrange: the working directory (itself granted) contains a real "notes" subfolder; no
         // grant ends in "notes"
         using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "notes"), "n.txt", "inside");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "notes"), "n.txt", "inside");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
 
         // Act: name the bare segment "notes"
@@ -795,7 +795,7 @@ public class PathPolicyTests
 
         // Assert: it resolves to Root\notes, within the Root grant
         Assert.True(permitted);
-        Assert.Equal(RealPathResolver.Resolve(Path.Combine(fixture.Root, "notes")), realPath);
+        Assert.Equal(RealPathResolver.Resolve(Path.Join(fixture.Root, "notes")), realPath);
     }
 
     /// <summary>
@@ -809,7 +809,7 @@ public class PathPolicyTests
         // Arrange: a granted location ends in "shared"; the request "sub/shared" contains a
         // separator and must be joined to the working directory, not aliased
         using var fixture = new TempDirectoryFixture();
-        var grantedShared = Path.Combine(fixture.Outside, "shared");
+        var grantedShared = Path.Join(fixture.Outside, "shared");
         TempDirectoryFixture.WriteFile(grantedShared, "s.txt", "elsewhere");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(grantedShared)]);
 
@@ -894,8 +894,8 @@ public class PathPolicyTests
     {
         // Arrange: the anchor, a folder inside it, and a folder beside it, each granted
         using var fixture = new TempDirectoryFixture();
-        var inside = Path.Combine(fixture.Root, "session");
-        var beside = Path.Combine(fixture.Outside, "session");
+        var inside = Path.Join(fixture.Root, "session");
+        var beside = Path.Join(fixture.Outside, "session");
         Directory.CreateDirectory(inside);
         Directory.CreateDirectory(beside);
         var policy = new PathPolicy(
@@ -943,7 +943,7 @@ public class PathPolicyTests
     {
         // Arrange: a granted anchor and an absolute request outside it
         using var fixture = new TempDirectoryFixture();
-        var requested = Path.Combine(fixture.Outside, "secret.txt");
+        var requested = Path.Join(fixture.Outside, "secret.txt");
         var policy = CreateRootedPolicy(fixture.Root);
 
         // Act: an absolute request outside the anchor
@@ -1158,7 +1158,7 @@ public class PathPolicyTests
         // Arrange: two contained files, one of them nested
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "nested"), "deep.txt", "deep");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "nested"), "deep.txt", "deep");
         var policy = CreateRootedPolicy(fixture.Root);
 
         // Act: enumerate the permitted subtree
@@ -1272,7 +1272,7 @@ public class PathPolicyTests
     {
         // Arrange: one file in a subdirectory and one outside it but still in the workspace
         using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "sub"), "deep.txt", "deep");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "sub"), "deep.txt", "deep");
         TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
         var policy = CreateRootedPolicy(fixture.Root);
 
@@ -1335,7 +1335,7 @@ public class PathPolicyTests
     {
         // Arrange: the common mixed shape — read the user's documents, write artifacts elsewhere
         using var fixture = new TempDirectoryFixture();
-        var session = Path.Combine(fixture.Outside, "session");
+        var session = Path.Join(fixture.Outside, "session");
         Directory.CreateDirectory(session);
         var policy = new PathPolicy(
             fixture.Root,

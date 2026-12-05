@@ -7,7 +7,7 @@ namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 ///     a scripted process runner, for any platform.
 /// </summary>
 /// <remarks>
-///     Paths are kept exactly as given, so a test composes them with <see cref="Path.Combine(string[])"/>
+///     Paths are kept exactly as given, so a test composes them with <see cref="Path.Join(string[])"/>
 ///     from roots that start with <c>/</c> — rooted on every platform — and expects the same
 ///     composition back. Nothing touches the real file system or starts a process.
 /// </remarks>
@@ -86,7 +86,7 @@ internal sealed class FakeCopilotCliMachine
     /// <returns>The subfolder's path.</returns>
     public string AddDirectory(string parent, string name)
     {
-        var path = Path.Combine(parent, name);
+        var path = Path.Join(parent, name);
         if (!_directories.TryGetValue(parent, out var children))
         {
             children = [];

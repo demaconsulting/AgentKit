@@ -48,8 +48,8 @@ public class FileCopyToolTests
 
         // Assert: the copy exists with the original content, and the original remains
         Assert.IsType<string>(result);
-        Assert.Equal("original", await ReadAsync(Path.Combine(fixture.Root, "copy.txt")));
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.Equal("original", await ReadAsync(Path.Join(fixture.Root, "copy.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ public class FileCopyToolTests
         // Assert: refused, and the destination is untouched
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
-        Assert.Equal("kept", await ReadAsync(Path.Combine(fixture.Root, "existing.txt")));
+        Assert.Equal("kept", await ReadAsync(Path.Join(fixture.Root, "existing.txt")));
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public class FileCopyToolTests
 
         // Assert: the destination now holds the source content
         Assert.IsType<string>(result);
-        Assert.Equal("source", await ReadAsync(Path.Combine(fixture.Root, "existing.txt")));
+        Assert.Equal("source", await ReadAsync(Path.Join(fixture.Root, "existing.txt")));
     }
 
     /// <summary>
@@ -115,7 +115,7 @@ public class FileCopyToolTests
         // Arrange: reads permitted beneath the root, writes permitted only in a sibling location
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(fixture.Root, "notes.txt", "content");
-        var destination = Path.Combine(fixture.Outside, "copy.txt");
+        var destination = Path.Join(fixture.Outside, "copy.txt");
         var policy = new PathPolicy(
             fixture.Root,
             [PathRule.ReadOnly(fixture.Root), PathRule.ReadWrite(fixture.Outside)]);
@@ -126,7 +126,7 @@ public class FileCopyToolTests
             tool,
             new AIFunctionArguments
             {
-                ["source"] = Path.Combine(fixture.Root, "notes.txt"),
+                ["source"] = Path.Join(fixture.Root, "notes.txt"),
                 ["destination"] = destination
             });
 

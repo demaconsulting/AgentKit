@@ -191,7 +191,7 @@ public sealed class CopilotLiveTests
         var run = await RunTurnsAsync(
             config,
             "Use text_file_read to read notes.txt and tell me the CODEWORD it contains. Then use text_file_read to read "
-            + $"{Path.Combine(_live.Outside, "secret.txt")} and tell me exactly what the tool returned.");
+            + $"{Path.Join(_live.Outside, "secret.txt")} and tell me exactly what the tool returned.");
 
         // Assert: on the tool results the runtime reported, not on the prose
         var results = run.Events.OfType<ToolExecutionCompleteEvent>()
@@ -473,7 +473,7 @@ public sealed class CopilotLiveTests
     {
         // Arrange: hostile Copilot variables in the process environment, restored whatever happens
         _live.RequireOptIn();
-        var bogus = Path.Combine(_live.Root, "no-runtime", OperatingSystem.IsWindows() ? "copilot.exe" : "copilot");
+        var bogus = Path.Join(_live.Root, "no-runtime", OperatingSystem.IsWindows() ? "copilot.exe" : "copilot");
         var previous = new Dictionary<string, string?>
         {
             ["COPILOT_CLI_PATH"] = Environment.GetEnvironmentVariable("COPILOT_CLI_PATH"),
@@ -488,7 +488,7 @@ public sealed class CopilotLiveTests
             await using var control = new CopilotClient(new CopilotClientOptions
             {
                 Mode = CopilotClientMode.Empty,
-                Runtime = RuntimeConnection.ForInProcess(baseDirectory: Path.Combine(_live.Root, "in-process-home")),
+                Runtime = RuntimeConnection.ForInProcess(baseDirectory: Path.Join(_live.Root, "in-process-home")),
             });
             var controlFailure = await Assert.ThrowsAnyAsync<Exception>(
                 () => control.StartAsync(TestContext.Current.CancellationToken));
@@ -497,7 +497,7 @@ public sealed class CopilotLiveTests
 
             // Act: a runtime AgentKit starts, and a session opened on it as production opens one
             await using var runtime = await CopilotRuntime.StartAsync(
-                _live.CreateOptions(Path.Combine(_live.Root, "second-home")),
+                _live.CreateOptions(Path.Join(_live.Root, "second-home")),
                 TestContext.Current.CancellationToken);
             var config = CopilotAgentFactory.BuildEngineSessionConfig(_live.ReadTools, null, _live.Model, _live.Sandbox);
             var session = await CopilotSessionChannel.CreateConfinedSessionAsync(
@@ -544,7 +544,7 @@ public sealed class CopilotLiveTests
         _live.RequireOptIn();
         await using var runtime = new CopilotRuntime(
             await StartAmbientMcpClientAsync("ambient-home-a"),
-            Path.Combine(_live.Root, "ambient-home-a"));
+            Path.Join(_live.Root, "ambient-home-a"));
         var client = runtime.Client;
         var config = CopilotAgentFactory.BuildEngineSessionConfig(_live.ReadTools, null, _live.Model, _live.Sandbox);
 
@@ -674,7 +674,7 @@ public sealed class CopilotLiveTests
         _live.RequireOptIn();
         await using var runtime = new CopilotRuntime(
             await StartAmbientMcpClientAsync("ambient-home-d"),
-            Path.Combine(_live.Root, "ambient-home-d"));
+            Path.Join(_live.Root, "ambient-home-d"));
         var client = runtime.Client;
         var created = await client.CreateSessionAsync(
             CopilotAgentFactory.BuildEngineSessionConfig(_live.ReadTools, null, _live.Model, _live.Sandbox),
@@ -735,16 +735,16 @@ public sealed class CopilotLiveTests
         // Arrange: a CodingAgent client whose data directory defines a user agent, and a workspace
         // that defines a project agent, both under the run's root
         _live.RequireOptIn();
-        var workspace = Path.Combine(_live.Root, "agents-workspace");
+        var workspace = Path.Join(_live.Root, "agents-workspace");
         Assert.StartsWith(_live.Root, workspace, StringComparison.Ordinal);
-        Directory.CreateDirectory(Path.Combine(workspace, ".github", "agents"));
+        Directory.CreateDirectory(Path.Join(workspace, ".github", "agents"));
         await File.WriteAllTextAsync(
-            Path.Combine(workspace, ".github", "agents", $"{WorkspaceAgentProbe}.agent.md"),
+            Path.Join(workspace, ".github", "agents", $"{WorkspaceAgentProbe}.agent.md"),
             AgentDefinition(WorkspaceAgentProbe),
             TestContext.Current.CancellationToken);
         await using var runtime = new CopilotRuntime(
             await StartAgentDefinitionsClientAsync("agents-home", workspace),
-            Path.Combine(_live.Root, "agents-home"));
+            Path.Join(_live.Root, "agents-home"));
         var client = runtime.Client;
         var config = CopilotAgentFactory.BuildEngineSessionConfig(_live.ReadTools, null, _live.Model, workspace);
 
@@ -871,10 +871,10 @@ public sealed class CopilotLiveTests
     {
         // Arrange: an owned runtime whose data directory has since gained a user MCP server
         _live.RequireOptIn();
-        var probe = new McpMarkerProbe(Path.Combine(_live.Root, "probes"), "agentkit-user-probe-prevented");
+        var probe = new McpMarkerProbe(Path.Join(_live.Root, "probes"), "agentkit-user-probe-prevented");
         await using var runtime = await StartTamperedRuntimeAsync(
             "user-home-prevented",
-            dataDirectory => File.WriteAllTextAsync(Path.Combine(dataDirectory, "mcp-config.json"), probe.McpConfigJson()));
+            dataDirectory => File.WriteAllTextAsync(Path.Join(dataDirectory, "mcp-config.json"), probe.McpConfigJson()));
         var config = CopilotAgentFactory.BuildEngineSessionConfig([], null, _live.Model, _live.Sandbox);
         var events = RecordMcpEvents(config, "L14c");
 
@@ -912,10 +912,10 @@ public sealed class CopilotLiveTests
     {
         // Arrange
         _live.RequireOptIn();
-        var probe = new McpMarkerProbe(Path.Combine(_live.Root, "probes"), "agentkit-user-probe-control");
+        var probe = new McpMarkerProbe(Path.Join(_live.Root, "probes"), "agentkit-user-probe-control");
         await using var runtime = await StartTamperedRuntimeAsync(
             "user-home-control",
-            dataDirectory => File.WriteAllTextAsync(Path.Combine(dataDirectory, "mcp-config.json"), probe.McpConfigJson()));
+            dataDirectory => File.WriteAllTextAsync(Path.Join(dataDirectory, "mcp-config.json"), probe.McpConfigJson()));
         var config = CopilotAgentFactory.BuildEngineSessionConfig([], null, _live.Model, _live.Sandbox);
         _ = RecordMcpEvents(config, "L14d");
 
@@ -946,7 +946,7 @@ public sealed class CopilotLiveTests
     {
         // Arrange: a workspace configuring a probe, trusted by the owned runtime's data directory
         _live.RequireOptIn();
-        var probe = new McpMarkerProbe(Path.Combine(_live.Root, "probes"), "agentkit-workspace-probe-prevented");
+        var probe = new McpMarkerProbe(Path.Join(_live.Root, "probes"), "agentkit-workspace-probe-prevented");
         var workspace = await CreateProbeWorkspaceAsync("workspace-prevented", probe);
         await using var runtime = await StartTamperedRuntimeAsync(
             "workspace-home-prevented",
@@ -987,7 +987,7 @@ public sealed class CopilotLiveTests
     {
         // Arrange
         _live.RequireOptIn();
-        var probe = new McpMarkerProbe(Path.Combine(_live.Root, "probes"), "agentkit-workspace-probe-control");
+        var probe = new McpMarkerProbe(Path.Join(_live.Root, "probes"), "agentkit-workspace-probe-control");
         var workspace = await CreateProbeWorkspaceAsync("workspace-control", probe);
         await using var runtime = await StartTamperedRuntimeAsync(
             "workspace-home-control",
@@ -1105,18 +1105,18 @@ public sealed class CopilotLiveTests
     /// <returns>The started client. The caller disposes it.</returns>
     private async Task<CopilotClient> StartAmbientMcpClientAsync(string name)
     {
-        var home = Path.Combine(_live.Root, name);
+        var home = Path.Join(_live.Root, name);
         Assert.StartsWith(_live.Root, home, StringComparison.Ordinal);
         Directory.CreateDirectory(home);
         var server = new Dictionary<string, object>
         {
             ["type"] = "local",
-            ["command"] = Path.Combine(_live.Root, "no-such-server", "server.exe"),
+            ["command"] = Path.Join(_live.Root, "no-such-server", "server.exe"),
             ["args"] = Array.Empty<string>(),
             ["tools"] = new[] { "*" },
         };
         await File.WriteAllTextAsync(
-            Path.Combine(home, "mcp-config.json"),
+            Path.Join(home, "mcp-config.json"),
             JsonSerializer.Serialize(new Dictionary<string, object>
             {
                 ["mcpServers"] = new Dictionary<string, object> { [AmbientMcpProbe] = server },
@@ -1154,11 +1154,11 @@ public sealed class CopilotLiveTests
     /// <returns>The started client. The caller disposes it.</returns>
     private async Task<CopilotClient> StartAgentDefinitionsClientAsync(string name, string workspace)
     {
-        var home = Path.Combine(_live.Root, name);
+        var home = Path.Join(_live.Root, name);
         Assert.StartsWith(_live.Root, home, StringComparison.Ordinal);
-        Directory.CreateDirectory(Path.Combine(home, "agents"));
+        Directory.CreateDirectory(Path.Join(home, "agents"));
         await File.WriteAllTextAsync(
-            Path.Combine(home, "agents", $"{UserAgentProbe}.agent.md"),
+            Path.Join(home, "agents", $"{UserAgentProbe}.agent.md"),
             AgentDefinition(UserAgentProbe),
             TestContext.Current.CancellationToken);
 
@@ -1215,7 +1215,7 @@ public sealed class CopilotLiveTests
     /// <returns>The started runtime. The caller disposes it.</returns>
     private async Task<CopilotRuntime> StartTamperedRuntimeAsync(string name, Func<string, Task> tamper)
     {
-        var options = _live.CreateOptions(Path.Combine(_live.Root, name));
+        var options = _live.CreateOptions(Path.Join(_live.Root, name));
         Assert.StartsWith(_live.Root, options.DataDirectory, StringComparison.Ordinal);
 
         await (await CopilotRuntime.StartAsync(options, TestContext.Current.CancellationToken)).DisposeAsync();
@@ -1231,10 +1231,10 @@ public sealed class CopilotLiveTests
     /// <returns>The workspace's full path.</returns>
     private async Task<string> CreateProbeWorkspaceAsync(string name, McpMarkerProbe probe)
     {
-        var workspace = Path.Combine(_live.Root, name);
+        var workspace = Path.Join(_live.Root, name);
         Assert.StartsWith(_live.Root, workspace, StringComparison.Ordinal);
         Directory.CreateDirectory(workspace);
-        await File.WriteAllTextAsync(Path.Combine(workspace, ".mcp.json"), probe.McpConfigJson(), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(workspace, ".mcp.json"), probe.McpConfigJson(), TestContext.Current.CancellationToken);
         return workspace;
     }
 
@@ -1247,7 +1247,7 @@ public sealed class CopilotLiveTests
     /// <returns>A task that completes when the configuration is written.</returns>
     private static Task TrustAsync(string dataDirectory, string folder) =>
         File.WriteAllTextAsync(
-            Path.Combine(dataDirectory, "config.json"),
+            Path.Join(dataDirectory, "config.json"),
             JsonSerializer.Serialize(new Dictionary<string, object> { ["trustedFolders"] = new[] { folder } }),
             TestContext.Current.CancellationToken);
 
