@@ -328,7 +328,9 @@ public static class TextFileReadTool
             var windowLines = new List<string>();
             long materializedBytes = 0;
             var overflow = false;
-            var total = 0;
+
+            // A long, so a file of more than int.MaxValue lines still reports its true total.
+            long total = 0;
 
             await using var stream = new FileStream(
                 realPath,
@@ -417,7 +419,7 @@ public static class TextFileReadTool
         string realPath,
         IReadOnlyList<string> windowLines,
         int start,
-        int total)
+        long total)
     {
         var reportedPath = ReportedPath(policy, requested, realPath);
 
