@@ -75,6 +75,7 @@ sections:
                   keeping the raw text available for an exact-match edit.
                 tests:
                   - TextFileReadTool_Read_PermittedFile_ReturnsNumberedContentWithHeader
+                  - TextFileReadTool_RenderListing_WindowPastIntMaxValue_NumbersWithoutOverflow
 
               - id: AgentKitTools-TextFile-ReadTool-PastEndOfFile
                 title: >-

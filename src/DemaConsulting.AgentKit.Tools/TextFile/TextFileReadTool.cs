@@ -419,10 +419,29 @@ public static class TextFileReadTool
         string realPath,
         IReadOnlyList<string> windowLines,
         int start,
+        long total) =>
+        RenderListing(ReportedPath(policy, requested, realPath), windowLines, start, total);
+
+    /// <summary>
+    ///     Renders a window of lines under a reported path as a numbered listing with a range header.
+    /// </summary>
+    /// <remarks>
+    ///     The window's end and every line number are computed as <see cref="long"/>: the start line
+    ///     is an <see cref="int"/> argument, but a window that begins near <see cref="int.MaxValue"/>
+    ///     in a file longer than that ends, and numbers its later lines, beyond the range of an
+    ///     <see cref="int"/>.
+    /// </remarks>
+    /// <param name="reportedPath">The path named in the header, already in the caller's dialect.</param>
+    /// <param name="windowLines">The materialized lines of the requested window, in order.</param>
+    /// <param name="start">The 1-based line the window begins at.</param>
+    /// <param name="total">The file's true total line count, streamed to the end.</param>
+    /// <returns>The rendered window.</returns>
+    internal static string RenderListing(
+        string reportedPath,
+        IReadOnlyList<string> windowLines,
+        int start,
         long total)
     {
-        var reportedPath = ReportedPath(policy, requested, realPath);
-
         // An empty file is a real, if empty, result rather than a refusal.
         if (total == 0)
         {
@@ -431,20 +450,21 @@ public static class TextFileReadTool
 
         // A window that begins past the last line, or a zero-count window, materializes no lines and
         // is an honest empty result naming the true total, not an error.
-        if (start > total || windowLines.Count == 0)
+        long first = start;
+        if (first > total || windowLines.Count == 0)
         {
-            return reportedPath + " lines " + start.ToString(CultureInfo.InvariantCulture)
-                + "-" + (start - 1).ToString(CultureInfo.InvariantCulture)
+            return reportedPath + " lines " + first.ToString(CultureInfo.InvariantCulture)
+                + "-" + (first - 1).ToString(CultureInfo.InvariantCulture)
                 + " of " + total.ToString(CultureInfo.InvariantCulture);
         }
 
-        var end = start + windowLines.Count - 1;
+        var end = first + windowLines.Count - 1;
         var width = total.ToString(CultureInfo.InvariantCulture).Length;
 
         var builder = new StringBuilder();
         builder.Append(reportedPath)
             .Append(" lines ")
-            .Append(start.ToString(CultureInfo.InvariantCulture))
+            .Append(first.ToString(CultureInfo.InvariantCulture))
             .Append('-')
             .Append(end.ToString(CultureInfo.InvariantCulture))
             .Append(" of ")
@@ -452,7 +472,7 @@ public static class TextFileReadTool
 
         for (var index = 0; index < windowLines.Count; index++)
         {
-            var number = (start + index).ToString(CultureInfo.InvariantCulture).PadLeft(width);
+            var number = (first + index).ToString(CultureInfo.InvariantCulture).PadLeft(width);
             builder.Append('\n')
                 .Append(number)
                 .Append(LineNumberDelimiter)

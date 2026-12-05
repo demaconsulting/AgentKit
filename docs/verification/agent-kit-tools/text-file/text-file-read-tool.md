@@ -27,7 +27,7 @@ Unit tests reside in `TextFile/TextFileReadToolTests.cs` within the
 
 #### Acceptance Criteria
 
-A unit test run passes when all 12 requirement scenarios below, covering 23 listed test method
+A unit test run passes when all 12 requirement scenarios below, covering 24 listed test method
 entries, pass without error or exception beyond those explicitly asserted. A missing name or
 description, accepted null construction input, wrong capability or tool order, ignored policy
 decision, leaked path, unsafe file mutation, malformed request thrown as a framework error, or
@@ -80,7 +80,11 @@ the file's true total; a lineCount that runs past the end of the file is clamped
 
 **Test**: `TextFileReadTool_Read_PermittedFile_ReturnsNumberedContentWithHeader`
 
-The listed tests prove a whole-file read carries the range header and the numbered content.
+**Test**: `TextFileReadTool_RenderListing_WindowPastIntMaxValue_NumbersWithoutOverflow`
+
+The listed tests prove a whole-file read carries the range header and the numbered content; a window
+starting at the largest `startLine` and running past it is numbered without overflow, checked on the
+renderer directly because a file that long cannot be built in a test.
 
 ##### AgentKitTools-TextFile-ReadTool-PastEndOfFile: Past End Of File
 
