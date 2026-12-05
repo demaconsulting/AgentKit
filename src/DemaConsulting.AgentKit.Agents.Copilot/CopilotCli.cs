@@ -600,7 +600,7 @@ public static partial class CopilotCli
     {
         foreach (var directory in PathDirectories(context))
         {
-            yield return Path.Combine(directory, context.ExecutableName("copilot"));
+            yield return Path.Join(directory, context.ExecutableName("copilot"));
         }
 
         foreach (var location in WellKnownLocations(context))
@@ -622,24 +622,24 @@ public static partial class CopilotCli
     /// <returns>The locations' full paths.</returns>
     private static IEnumerable<string> WellKnownLocations(CopilotCliSearchContext context)
     {
-        var npmPackage = Path.Combine("node_modules", "@github", "copilot", "npm-loader.js");
+        var npmPackage = Path.Join("node_modules", "@github", "copilot", "npm-loader.js");
         var root = Path.AltDirectorySeparatorChar.ToString();
 
         if (context.Platform == CopilotCliPlatform.Windows)
         {
             if (context.LocalAppData is not null)
             {
-                var winGet = Path.Combine(context.LocalAppData, "Microsoft", "WinGet");
-                yield return Path.Combine(winGet, "Links", "copilot.exe");
-                foreach (var package in context.GetDirectories(Path.Combine(winGet, "Packages"), "GitHub.Copilot_*").Order(StringComparer.Ordinal))
+                var winGet = Path.Join(context.LocalAppData, "Microsoft", "WinGet");
+                yield return Path.Join(winGet, "Links", "copilot.exe");
+                foreach (var package in context.GetDirectories(Path.Join(winGet, "Packages"), "GitHub.Copilot_*").Order(StringComparer.Ordinal))
                 {
-                    yield return Path.Combine(package, "copilot.exe");
+                    yield return Path.Join(package, "copilot.exe");
                 }
             }
 
             if (context.AppData is not null)
             {
-                yield return Path.Combine(context.AppData, "npm", npmPackage);
+                yield return Path.Join(context.AppData, "npm", npmPackage);
             }
 
             yield break;
@@ -647,30 +647,30 @@ public static partial class CopilotCli
 
         if (context.Platform == CopilotCliPlatform.MacOS)
         {
-            yield return Path.Combine(root, "opt", "homebrew", "bin", "copilot");
-            yield return Path.Combine(root, "usr", "local", "bin", "copilot");
+            yield return Path.Join(root, "opt", "homebrew", "bin", "copilot");
+            yield return Path.Join(root, "usr", "local", "bin", "copilot");
             if (context.UserProfile is not null)
             {
-                yield return Path.Combine(context.UserProfile, ".local", "bin", "copilot");
+                yield return Path.Join(context.UserProfile, ".local", "bin", "copilot");
             }
 
-            yield return Path.Combine(root, "opt", "homebrew", "lib", npmPackage);
-            yield return Path.Combine(root, "usr", "local", "lib", npmPackage);
+            yield return Path.Join(root, "opt", "homebrew", "lib", npmPackage);
+            yield return Path.Join(root, "usr", "local", "lib", npmPackage);
             yield break;
         }
 
         if (context.UserProfile is not null)
         {
-            yield return Path.Combine(context.UserProfile, ".local", "bin", "copilot");
+            yield return Path.Join(context.UserProfile, ".local", "bin", "copilot");
         }
 
-        yield return Path.Combine(root, "usr", "local", "bin", "copilot");
-        yield return Path.Combine(root, "home", "linuxbrew", ".linuxbrew", "bin", "copilot");
-        yield return Path.Combine(root, "usr", "local", "lib", npmPackage);
-        yield return Path.Combine(root, "usr", "lib", npmPackage);
+        yield return Path.Join(root, "usr", "local", "bin", "copilot");
+        yield return Path.Join(root, "home", "linuxbrew", ".linuxbrew", "bin", "copilot");
+        yield return Path.Join(root, "usr", "local", "lib", npmPackage);
+        yield return Path.Join(root, "usr", "lib", npmPackage);
         if (context.UserProfile is not null)
         {
-            yield return Path.Combine(context.UserProfile, ".npm-global", "lib", npmPackage);
+            yield return Path.Join(context.UserProfile, ".npm-global", "lib", npmPackage);
         }
     }
 
@@ -730,7 +730,7 @@ public static partial class CopilotCli
     /// <returns>The first match's full path, or <see langword="null"/> when there is none.</returns>
     internal static string? FindOnPath(CopilotCliSearchContext context, string name) =>
         PathDirectories(context)
-            .Select(directory => Path.Combine(directory, context.ExecutableName(name)))
+            .Select(directory => Path.Join(directory, context.ExecutableName(name)))
             .FirstOrDefault(candidate => IsRunnable(candidate, context));
 
     /// <summary>

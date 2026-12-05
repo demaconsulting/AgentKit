@@ -291,7 +291,7 @@ internal sealed partial class CopilotCliProcessTree : IDisposable
     {
         try
         {
-            return Directory.EnumerateFileSystemEntries(Path.Combine(directory, "fd"))
+            return Directory.EnumerateFileSystemEntries(Path.Join(directory, "fd"))
                 .Any(descriptor => ReadLink(descriptor) is { } target && pipes.Contains(target));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

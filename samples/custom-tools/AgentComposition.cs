@@ -187,7 +187,7 @@ public static class AgentComposition
         // state out of the workspace. A start that fails or is canceled has already released the
         // runtime.
         var runtime = await CopilotRuntime.StartAsync(
-            new CopilotRuntimeOptions(Path.Combine(
+            new CopilotRuntimeOptions(Path.Join(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "AgentKit",
                 "custom-tools",

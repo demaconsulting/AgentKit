@@ -39,7 +39,7 @@ try
     // application that asks an agent to write somewhere owns that location existing.
     var notesRoot = Path.GetFullPath(
         options.Notes
-        ?? Path.Combine(Path.GetTempPath(), CommandLineOptions.DefaultNotesFolderName));
+        ?? Path.Join(Path.GetTempPath(), CommandLineOptions.DefaultNotesFolderName));
     Directory.CreateDirectory(notesRoot);
 
     // Ctrl-C ends the run cleanly rather than killing the process.
