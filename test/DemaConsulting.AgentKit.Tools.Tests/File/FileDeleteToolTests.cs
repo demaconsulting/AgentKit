@@ -50,7 +50,7 @@ public class FileDeleteToolTests
 
         // Assert: the file is gone
         Assert.IsType<string>(result);
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -63,7 +63,7 @@ public class FileDeleteToolTests
     {
         // Arrange: a directory holding a file, so a recursive delete would destroy the file too
         using var fixture = new TempDirectoryFixture();
-        var subdirectory = Path.Combine(fixture.Root, "keep");
+        var subdirectory = Path.Join(fixture.Root, "keep");
         Directory.CreateDirectory(subdirectory);
         TempDirectoryFixture.WriteFile(subdirectory, "inside.txt", "content");
         var tool = FileDeleteTool.Create(RootedPolicy(fixture.Root));
@@ -75,7 +75,7 @@ public class FileDeleteToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
         Assert.True(Directory.Exists(subdirectory));
-        Assert.True(System.IO.File.Exists(Path.Combine(subdirectory, "inside.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(subdirectory, "inside.txt")));
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public class FileDeleteToolTests
         // Assert: refused, and the file remains
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>

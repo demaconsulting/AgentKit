@@ -41,20 +41,20 @@ internal sealed class McpMarkerProbe
     internal McpMarkerProbe(string root, string name)
     {
         Name = name;
-        MarkerPath = Path.Combine(root, "markers", $"{name}.txt");
+        MarkerPath = Path.Join(root, "markers", $"{name}.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(MarkerPath)!);
-        Directory.CreateDirectory(Path.Combine(root, "scripts"));
+        Directory.CreateDirectory(Path.Join(root, "scripts"));
 
         if (OperatingSystem.IsWindows())
         {
-            var script = Path.Combine(root, "scripts", $"{name}.cmd");
+            var script = Path.Join(root, "scripts", $"{name}.cmd");
             File.WriteAllText(script, $"@echo off\r\necho started>> \"{MarkerPath}\"\r\nping -n 31 127.0.0.1 > nul\r\n");
             Command = "cmd.exe";
             Args = ["/d", "/c", script];
         }
         else
         {
-            var script = Path.Combine(root, "scripts", $"{name}.sh");
+            var script = Path.Join(root, "scripts", $"{name}.sh");
             File.WriteAllText(script, $"#!/bin/sh\necho started >> '{MarkerPath}'\nsleep 30\n");
             Command = "/bin/sh";
             Args = [script];

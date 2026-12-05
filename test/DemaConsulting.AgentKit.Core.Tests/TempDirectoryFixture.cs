@@ -33,9 +33,9 @@ internal sealed class TempDirectoryFixture : IDisposable
     /// </remarks>
     public TempDirectoryFixture()
     {
-        _baseDirectory = Path.Combine(Path.GetTempPath(), $"agent-kit-core-tests-{Guid.NewGuid():N}");
-        Root = Path.Combine(_baseDirectory, "root");
-        Outside = Path.Combine(_baseDirectory, "outside");
+        _baseDirectory = Path.Join(Path.GetTempPath(), $"agent-kit-core-tests-{Guid.NewGuid():N}");
+        Root = Path.Join(_baseDirectory, "root");
+        Outside = Path.Join(_baseDirectory, "outside");
 
         Directory.CreateDirectory(Root);
         Directory.CreateDirectory(Outside);
@@ -70,7 +70,7 @@ internal sealed class TempDirectoryFixture : IDisposable
     {
         Directory.CreateDirectory(directory);
 
-        var filePath = Path.Combine(directory, fileName);
+        var filePath = Path.Join(directory, fileName);
         File.WriteAllText(filePath, content);
         return filePath;
     }

@@ -94,7 +94,7 @@ public class AgentKitCoreTests
         // Arrange: a system confined to one location
         using var fixture = new TempDirectoryFixture();
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(fixture.Outside, "elsewhere.txt");
+        var requested = Path.Join(fixture.Outside, "elsewhere.txt");
 
         // Act: request a path outside the permitted location
         var permitted = policy.TryResolveRead(requested, out var realPath, out var denialMessage);
@@ -119,7 +119,7 @@ public class AgentKitCoreTests
         // Arrange: a system confined to one location
         using var fixture = new TempDirectoryFixture();
         var policy = CreateRootedPolicy(fixture.Root);
-        var requested = Path.Combine(fixture.Outside, "elsewhere.txt");
+        var requested = Path.Join(fixture.Outside, "elsewhere.txt");
 
         // Act: request a path outside the permitted location
         policy.TryResolveRead(requested, out _, out var denialMessage);
@@ -383,7 +383,7 @@ public class AgentKitCoreTests
                     : ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage))),
             ToolName.Create("text_file", "read"),
             "Reads a text file within the permitted location.");
-        var requested = Path.Combine(fixture.Outside, "elsewhere.txt");
+        var requested = Path.Join(fixture.Outside, "elsewhere.txt");
 
         // Act: ask the tool for a location outside the permitted one
         var result = await function.InvokeAsync(

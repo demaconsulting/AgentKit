@@ -28,11 +28,11 @@ public sealed class AgentCompositionTests : IDisposable
     /// </summary>
     public AgentCompositionTests()
     {
-        _workspace = Path.Combine(Path.GetTempPath(), "custom-tools-tests-" + Guid.NewGuid().ToString("N"));
+        _workspace = Path.Join(Path.GetTempPath(), "custom-tools-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_workspace);
 
         // A fixture with known counts: 5 words across 2 lines, 24 characters including newlines.
-        File.WriteAllText(Path.Combine(_workspace, "doc.txt"), "one two three\nfour five\n");
+        File.WriteAllText(Path.Join(_workspace, "doc.txt"), "one two three\nfour five\n");
     }
 
     /// <summary>

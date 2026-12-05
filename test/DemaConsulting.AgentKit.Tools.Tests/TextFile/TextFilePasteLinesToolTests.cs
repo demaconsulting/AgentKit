@@ -91,7 +91,7 @@ public class TextFilePasteLinesToolTests
             "Pasted 1 lines from buffer 'default' at the end of the file. "
             + "The pasted text occupies line 3, and the file now has 3 lines.",
             Assert.IsType<string>(result));
-        Assert.Equal("two\nthree\none\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("two\nthree\none\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -126,7 +126,7 @@ public class TextFilePasteLinesToolTests
             "Pasted 2 lines from buffer 'default' at line 2. "
             + "The pasted text occupies lines 2-3, and the file now has 5 lines.",
             Assert.IsType<string>(result));
-        Assert.Equal("three\none\ntwo\nfour\nfive\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("three\none\ntwo\nfour\nfive\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -146,7 +146,7 @@ public class TextFilePasteLinesToolTests
         Assert.Contains("Denied (TargetNotFound)", text, StringComparison.Ordinal);
         Assert.Contains("default", text, StringComparison.Ordinal);
         // The file is unchanged.
-        Assert.Equal("content\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("content\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -202,7 +202,7 @@ public class TextFilePasteLinesToolTests
         Assert.DoesNotContain("text_file_copy_lines", text, StringComparison.Ordinal);
         Assert.DoesNotContain("text_file_cut_lines", text, StringComparison.Ordinal);
         Assert.DoesNotContain("tool instead", text, StringComparison.Ordinal);
-        Assert.Equal("content\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("content\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -247,7 +247,7 @@ public class TextFilePasteLinesToolTests
         Assert.DoesNotContain("text_file_cut_lines", text, StringComparison.Ordinal);
         Assert.DoesNotContain("tool instead", text, StringComparison.Ordinal);
         // The target is untouched: the refusal is a fact, not a mutation.
-        Assert.Equal("head\n", await ReadAsync(Path.Combine(fixture.Root, "extract.txt")));
+        Assert.Equal("head\n", await ReadAsync(Path.Join(fixture.Root, "extract.txt")));
     }
 
     /// <summary>
@@ -278,8 +278,8 @@ public class TextFilePasteLinesToolTests
             paste,
             new AIFunctionArguments { ["path"] = "target.txt", ["atLine"] = 1, ["name"] = "fragment" });
 
-        Assert.Equal("keep\n", await ReadAsync(Path.Combine(fixture.Root, "source.txt")));
-        Assert.Equal("move me\nhead\n", await ReadAsync(Path.Combine(fixture.Root, "target.txt")));
+        Assert.Equal("keep\n", await ReadAsync(Path.Join(fixture.Root, "source.txt")));
+        Assert.Equal("move me\nhead\n", await ReadAsync(Path.Join(fixture.Root, "target.txt")));
     }
 
     /// <summary>

@@ -324,7 +324,7 @@ public class ImagePackTests
     {
         Directory.CreateDirectory(directory);
 
-        var filePath = Path.Combine(directory, fileName);
+        var filePath = Path.Join(directory, fileName);
         System.IO.File.WriteAllBytes(filePath, content);
         return filePath;
     }

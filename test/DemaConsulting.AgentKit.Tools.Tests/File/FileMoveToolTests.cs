@@ -48,8 +48,8 @@ public class FileMoveToolTests
 
         // Assert: the destination holds the content and the source is gone
         Assert.IsType<string>(result);
-        Assert.Equal("content", await ReadAsync(Path.Combine(fixture.Root, "moved.txt")));
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.Equal("content", await ReadAsync(Path.Join(fixture.Root, "moved.txt")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -73,8 +73,8 @@ public class FileMoveToolTests
         // Assert: refused; both files remain unchanged
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
-        Assert.Equal("kept", await ReadAsync(Path.Combine(fixture.Root, "existing.txt")));
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.Equal("kept", await ReadAsync(Path.Join(fixture.Root, "existing.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -98,14 +98,14 @@ public class FileMoveToolTests
             tool,
             new AIFunctionArguments
             {
-                ["source"] = Path.Combine(fixture.Root, "notes.txt"),
-                ["destination"] = Path.Combine(fixture.Outside, "moved.txt")
+                ["source"] = Path.Join(fixture.Root, "notes.txt"),
+                ["destination"] = Path.Join(fixture.Outside, "moved.txt")
             });
 
         // Assert: the source write is refused and the original stays in place
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "notes.txt")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "notes.txt")));
     }
 
     /// <summary>
@@ -154,8 +154,8 @@ public class FileMoveToolTests
         // Assert: the old name is gone, the new one holds the content, and the description names
         // the rename so a model can find the capability
         Assert.IsType<string>(result);
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "draft.txt")));
-        Assert.Equal("content", await ReadAsync(Path.Combine(fixture.Root, "final.txt")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "draft.txt")));
+        Assert.Equal("content", await ReadAsync(Path.Join(fixture.Root, "final.txt")));
         Assert.Contains("renames the file", tool.Description, StringComparison.Ordinal);
     }
 

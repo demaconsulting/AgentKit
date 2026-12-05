@@ -593,7 +593,7 @@ public class ImageTests
 
         using var decoded = ImageTestImages.Decode(
             await System.IO.File.ReadAllBytesAsync(
-                Path.Combine(fixture.Root, "figure.png"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "figure.png"), TestContext.Current.CancellationToken));
         Assert.Equal(12, decoded.Width);
         Assert.Equal(9, decoded.Height);
     }
@@ -642,7 +642,7 @@ public class ImageTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.Contains("  - ../outside (read-write)", text, StringComparison.Ordinal);
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "figure.png")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "figure.png")));
     }
 
     /// <summary>
@@ -720,7 +720,7 @@ public class ImageTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
         Assert.Contains("no content region to trim to", text, StringComparison.Ordinal);
-        Assert.False(System.IO.File.Exists(Path.Combine(fixture.Root, "figure.png")));
+        Assert.False(System.IO.File.Exists(Path.Join(fixture.Root, "figure.png")));
     }
 
     /// <summary>
@@ -748,7 +748,7 @@ public class ImageTests
     {
         Directory.CreateDirectory(directory);
 
-        var filePath = Path.Combine(directory, fileName);
+        var filePath = Path.Join(directory, fileName);
         System.IO.File.WriteAllBytes(filePath, content);
         return filePath;
     }

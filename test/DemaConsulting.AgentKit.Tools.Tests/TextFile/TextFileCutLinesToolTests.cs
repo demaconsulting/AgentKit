@@ -55,7 +55,7 @@ public class TextFileCutLinesToolTests
             "Cut 2 lines (2-3) into buffer 'default'. The file now has 2 lines. "
             + "First: two Last: three Line 2 is now: four",
             text);
-        Assert.Equal("one\nfour\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("one\nfour\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>
@@ -98,7 +98,7 @@ public class TextFileCutLinesToolTests
 
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
-        Assert.Equal("one\ntwo\n", await ReadAsync(Path.Combine(fixture.Root, "note.txt")));
+        Assert.Equal("one\ntwo\n", await ReadAsync(Path.Join(fixture.Root, "note.txt")));
     }
 
     /// <summary>

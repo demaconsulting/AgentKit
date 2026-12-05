@@ -427,7 +427,7 @@ public class AgentKitAgentsCopilotTests
     {
         // Arrange: a start that fails the way the SDK does when no runtime was provisioned
         var cause = new InvalidOperationException(
-            $"Copilot runtime wrapper not found at '{Path.Combine(AppContext.BaseDirectory, "runtimes", "native", "copilot-runtime")}'.");
+            $"Copilot runtime wrapper not found at '{Path.Join(AppContext.BaseDirectory, "runtimes", "native", "copilot-runtime")}'.");
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotRuntime.StartClientAsync(
@@ -548,8 +548,8 @@ public class AgentKitAgentsCopilotTests
     {
         // Arrange: a machine with a supported CLI on PATH, and default options
         var machine = new FakeCopilotCliMachine();
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot"));
-        var dataDirectory = Path.Combine(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot"));
+        var dataDirectory = Path.Join(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
         var options = new CopilotRuntimeOptions(dataDirectory);
 
         // Act
@@ -582,12 +582,12 @@ public class AgentKitAgentsCopilotTests
         {
             Result = new(0, "GitHub Copilot CLI 1.0.106.\n", string.Empty, TimedOut: false),
         };
-        var cli = machine.AddFile(Path.Combine("/fake/bin", "copilot.exe"));
+        var cli = machine.AddFile(Path.Join("/fake/bin", "copilot.exe"));
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotRuntime.ResolveLaunchAsync(
             new CopilotRuntimeOptions("copilot-runtime"),
-            Path.Combine("/fake", "data"),
+            Path.Join("/fake", "data"),
             new System.Collections.Hashtable(),
             machine.Context(CopilotCliPlatform.Windows, "/fake/bin"),
             machine.RunAsync,
@@ -707,8 +707,8 @@ public class AgentKitAgentsCopilotTests
     public void AgentKitAgentsCopilot_Runtime_ClientOptionsAreConfined()
     {
         // Arrange: a hostile host environment and a fresh data directory
-        var dataDirectory = Path.Combine(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
-        var cli = Path.Combine(Path.GetTempPath(), "copilot-cli", "copilot");
+        var dataDirectory = Path.Join(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
+        var cli = Path.Join(Path.GetTempPath(), "copilot-cli", "copilot");
         var host = new System.Collections.Hashtable
         {
             ["COPILOT_CLI_PATH"] = "/elsewhere/copilot",
@@ -763,10 +763,10 @@ public class AgentKitAgentsCopilotTests
     public async Task AgentKitAgentsCopilot_Runtime_ForeignDataDirectory_IsRefused()
     {
         // Arrange: a non-empty data directory AgentKit did not create
-        var dataDirectory = Path.Combine(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
+        var dataDirectory = Path.Join(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dataDirectory);
         await File.WriteAllTextAsync(
-            Path.Combine(dataDirectory, "mcp-config.json"),
+            Path.Join(dataDirectory, "mcp-config.json"),
             "{\"mcpServers\":{\"probe\":{\"type\":\"local\",\"command\":\"probe\"}}}",
             TestContext.Current.CancellationToken);
 
@@ -1022,7 +1022,7 @@ public class AgentKitAgentsCopilotTests
         /// <summary>
         ///     The machine's root folder.
         /// </summary>
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
+        private readonly string _root = Path.Join(Path.GetTempPath(), "agentkit-copilot-system-tests", Guid.NewGuid().ToString("N"));
 
         /// <summary>
         ///     The home of the helper created last.
@@ -1035,10 +1035,10 @@ public class AgentKitAgentsCopilotTests
         /// </summary>
         public SignInMachine()
         {
-            Directory.CreateDirectory(Path.Combine(Profile, ".copilot"));
+            Directory.CreateDirectory(Path.Join(Profile, ".copilot"));
             Directory.CreateDirectory(Data);
             File.WriteAllText(
-                Path.Combine(Profile, ".copilot", "config.json"),
+                Path.Join(Profile, ".copilot", "config.json"),
                 """
                 {
                   "mcpServers": { "probe": {} },
@@ -1051,7 +1051,7 @@ public class AgentKitAgentsCopilotTests
         /// <summary>
         ///     Gets the AgentKit data directory.
         /// </summary>
-        internal string Data => Path.Combine(_root, "data");
+        internal string Data => Path.Join(_root, "data");
 
         /// <summary>
         ///     Gets how many helper runtimes were created.
@@ -1066,7 +1066,7 @@ public class AgentKitAgentsCopilotTests
         /// <summary>
         ///     Gets the user's profile folder.
         /// </summary>
-        private string Profile => Path.Combine(_root, "profile");
+        private string Profile => Path.Join(_root, "profile");
 
         /// <summary>
         ///     Resolves the sign-in on this machine.
@@ -1079,7 +1079,7 @@ public class AgentKitAgentsCopilotTests
             var context = new CopilotSignInContext(
                 new FakeCopilotCliMachine().Context(CopilotCliPlatform.Linux, "/usr/bin"),
                 Profile,
-                () => Directory.CreateDirectory(Path.Combine(_root, "helper-" + Guid.NewGuid().ToString("N"))).FullName,
+                () => Directory.CreateDirectory(Path.Join(_root, "helper-" + Guid.NewGuid().ToString("N"))).FullName,
                 clientOptions =>
                 {
                     HelpersCreated++;
@@ -1099,7 +1099,7 @@ public class AgentKitAgentsCopilotTests
 
         /// <inheritdoc/>
         public async Task StartAsync(CancellationToken cancellationToken) =>
-            HelperConfiguration = await File.ReadAllTextAsync(Path.Combine(_helperHome!, "config.json"), cancellationToken);
+            HelperConfiguration = await File.ReadAllTextAsync(Path.Join(_helperHome!, "config.json"), cancellationToken);
 
         /// <inheritdoc/>
         public Task<GetAuthStatusResponse> GetAuthStatusAsync(CancellationToken cancellationToken) =>

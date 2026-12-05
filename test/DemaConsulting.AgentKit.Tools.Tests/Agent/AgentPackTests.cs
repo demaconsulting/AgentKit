@@ -357,7 +357,7 @@ public class AgentPackTests
         // Arrange: a parent over a workspace, and a profile confined to a directory inside it and
         // downgraded to read-only
         using var workspace = new TemporaryDirectory();
-        var inner = Directory.CreateDirectory(Path.Combine(workspace.Path, "notes")).FullName;
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
 
         var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
         var profile = new AgentProfile("reader", "You read notes.", ["notes_read"], [PathRule.ReadOnly(inner)]);
@@ -414,7 +414,7 @@ public class AgentPackTests
         // Arrange: a parent holding the whole workspace read-write, a reviewer confined read-only to
         // a directory inside it, and an editor stating the parent's own full grant
         using var workspace = new TemporaryDirectory();
-        var inner = Directory.CreateDirectory(Path.Combine(workspace.Path, "notes")).FullName;
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
 
         var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
         var reviewer = new AgentProfile("reviewer", "You review notes.", ["notes_read"], [PathRule.ReadOnly(inner)]);
@@ -435,8 +435,8 @@ public class AgentPackTests
         // location outside it
         var childPolicy = Assert.Single(pack.Policies);
         Assert.Equal(AccessLevel.ReadOnly, Assert.Single(childPolicy.Grants).Access);
-        Assert.True(childPolicy.TryResolveRead(Path.Combine(inner, "note.txt"), out _, out _));
-        Assert.False(childPolicy.TryResolveRead(Path.Combine(workspace.Path, "outside.txt"), out _, out _));
+        Assert.True(childPolicy.TryResolveRead(Path.Join(inner, "note.txt"), out _, out _));
+        Assert.False(childPolicy.TryResolveRead(Path.Join(workspace.Path, "outside.txt"), out _, out _));
     }
 
     /// <summary>
@@ -449,7 +449,7 @@ public class AgentPackTests
     {
         // Arrange: a reviewer that may itself delegate, alongside a wider editor sibling
         using var workspace = new TemporaryDirectory();
-        var inner = Directory.CreateDirectory(Path.Combine(workspace.Path, "notes")).FullName;
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
 
         var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
         var reviewer = new AgentProfile(
@@ -484,7 +484,7 @@ public class AgentPackTests
         Assert.Equal(2, children.Count);
         Assert.Equal(2, children[1].Depth);
         Assert.Equal(2, pack.Policies.Count);
-        Assert.False(pack.Policies[1].TryResolveRead(Path.Combine(workspace.Path, "outside.txt"), out _, out _));
+        Assert.False(pack.Policies[1].TryResolveRead(Path.Join(workspace.Path, "outside.txt"), out _, out _));
     }
 
     /// <summary>
@@ -498,7 +498,7 @@ public class AgentPackTests
     {
         // Arrange: as above, a narrow reviewer that may delegate and a wider editor
         using var workspace = new TemporaryDirectory();
-        var inner = Directory.CreateDirectory(Path.Combine(workspace.Path, "notes")).FullName;
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
 
         var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
         var reviewer = new AgentProfile(

@@ -40,10 +40,10 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a permitted tree holding a link to an ungranted sibling that holds a file
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         Directory.CreateDirectory(tree);
         var outsideFile = TempDirectoryFixture.WriteFile(fixture.Outside, "secret.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(tree, "escape"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(tree, "escape"), fixture.Outside);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: ask for the whole tree, which the walk would have to enter the link to remove
@@ -71,9 +71,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a permitted tree holding both an ordinary file and a link out of the grant
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var inside = TempDirectoryFixture.WriteFile(tree, "output.txt", "inside-content");
-        using var link = DirectoryLink.Create(Path.Combine(tree, "escape"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(tree, "escape"), fixture.Outside);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: ask for the whole tree
@@ -100,7 +100,7 @@ public class FileDeleteDirectoryToolTests
         // Arrange: a link inside the permitted location pointing at an ungranted sibling
         using var fixture = new TempDirectoryFixture();
         var outsideFile = TempDirectoryFixture.WriteFile(fixture.Outside, "secret.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "linked"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "linked"), fixture.Outside);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: name the link directly
@@ -139,9 +139,9 @@ public class FileDeleteDirectoryToolTests
         // Arrange: a link inside the permitted location whose target is removed afterwards, so
         // the entry is a genuine reparse point that leads nowhere
         using var fixture = new TempDirectoryFixture();
-        var target = Path.Combine(fixture.Outside, "target");
+        var target = Path.Join(fixture.Outside, "target");
         Directory.CreateDirectory(target);
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "linked"), target);
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "linked"), target);
         Directory.Delete(target, recursive: false);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
@@ -174,8 +174,8 @@ public class FileDeleteDirectoryToolTests
         // Arrange: a link inside the grant pointing at an ungranted sibling holding a tree
         using var fixture = new TempDirectoryFixture();
         var bait = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Outside, "victim"), "bait.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "escape"), fixture.Outside);
+            Path.Join(fixture.Outside, "victim"), "bait.txt", "outside-content");
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "escape"), fixture.Outside);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: name a path that reaches outside the grant through the link
@@ -188,7 +188,7 @@ public class FileDeleteDirectoryToolTests
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.Contains("escape", text, StringComparison.Ordinal);
         Assert.DoesNotContain(fixture.Outside, text, StringComparison.Ordinal);
-        Assert.True(Directory.Exists(Path.Combine(fixture.Outside, "victim")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Outside, "victim")));
         Assert.True(System.IO.File.Exists(bait));
         Assert.Equal(
             "outside-content",
@@ -217,13 +217,13 @@ public class FileDeleteDirectoryToolTests
         // target being named — so the deeper grant permits nothing and must not be the boundary
         using var fixture = new TempDirectoryFixture();
         var bait = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Outside, "victim", "keep"), "bait.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "escape"), fixture.Outside);
+            Path.Join(fixture.Outside, "victim", "keep"), "bait.txt", "outside-content");
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "escape"), fixture.Outside);
         var policy = new PathPolicy(
             fixture.Root,
             [
                 PathRule.ReadWrite(fixture.Root),
-                PathRule.ReadWrite(Path.Combine(fixture.Root, "escape", "victim"), ["keep"])
+                PathRule.ReadWrite(Path.Join(fixture.Root, "escape", "victim"), ["keep"])
             ]);
         var tool = FileDeleteDirectoryTool.Create(policy);
 
@@ -237,7 +237,7 @@ public class FileDeleteDirectoryToolTests
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.Contains("escape", text, StringComparison.Ordinal);
         Assert.DoesNotContain(fixture.Outside, text, StringComparison.Ordinal);
-        Assert.True(Directory.Exists(Path.Combine(fixture.Outside, "victim", "keep")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Outside, "victim", "keep")));
         Assert.True(System.IO.File.Exists(bait));
         Assert.Equal(
             "outside-content",
@@ -260,7 +260,7 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a permitted tree holding a file the policy's denied pattern rejects
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
         TempDirectoryFixture.WriteFile(tree, "secret.key", "key-content");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.key"])]);
@@ -292,9 +292,9 @@ public class FileDeleteDirectoryToolTests
         // Arrange: a permitted tree whose nested directory holds the withheld file, so the
         // refusal has to come from a descendant the walk reaches rather than from the root
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var ordinary = TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
-        var nested = Path.Combine(tree, "nested");
+        var nested = Path.Join(tree, "nested");
         var withheld = TempDirectoryFixture.WriteFile(nested, "secret.key", "key-content");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.key"])]);
         var tool = FileDeleteDirectoryTool.Create(policy);
@@ -347,9 +347,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a tree of four entries — the named directory, a nested directory and two files
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
-        TempDirectoryFixture.WriteFile(Path.Combine(tree, "nested"), "deep.txt", "content");
+        TempDirectoryFixture.WriteFile(Path.Join(tree, "nested"), "deep.txt", "content");
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: remove it
@@ -369,7 +369,7 @@ public class FileDeleteDirectoryToolTests
     public async Task FileDeleteDirectoryTool_Delete_EmptyDirectory_RemovesIt()
     {
         using var fixture = new TempDirectoryFixture();
-        var empty = Path.Combine(fixture.Root, "empty");
+        var empty = Path.Join(fixture.Root, "empty");
         Directory.CreateDirectory(empty);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
 
@@ -388,9 +388,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a four-entry tree under a host that permits two entries per removal
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         TempDirectoryFixture.WriteFile(tree, "one.txt", "content");
-        TempDirectoryFixture.WriteFile(Path.Combine(tree, "nested"), "two.txt", "content");
+        TempDirectoryFixture.WriteFile(Path.Join(tree, "nested"), "two.txt", "content");
         var tool = FileDeleteDirectoryTool.Create(BoundedPolicy(fixture.Root, 2));
 
         // Act: ask for the whole tree
@@ -412,9 +412,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: the same oversized tree
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var first = TempDirectoryFixture.WriteFile(tree, "one.txt", "content");
-        var second = TempDirectoryFixture.WriteFile(Path.Combine(tree, "nested"), "two.txt", "content");
+        var second = TempDirectoryFixture.WriteFile(Path.Join(tree, "nested"), "two.txt", "content");
         var tool = FileDeleteDirectoryTool.Create(BoundedPolicy(fixture.Root, 2));
 
         // Act: ask for the whole tree
@@ -439,7 +439,7 @@ public class FileDeleteDirectoryToolTests
     public async Task FileDeleteDirectoryTool_Delete_ZeroEntryCeiling_RefusesEvenAnEmptyDirectory()
     {
         using var fixture = new TempDirectoryFixture();
-        var empty = Path.Combine(fixture.Root, "empty");
+        var empty = Path.Join(fixture.Root, "empty");
         Directory.CreateDirectory(empty);
         var tool = FileDeleteDirectoryTool.Create(BoundedPolicy(fixture.Root, 0));
 
@@ -459,7 +459,7 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a readable but unwritable root, so no removal is permitted
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var inside = TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
         var tool = FileDeleteDirectoryTool.Create(policy);
@@ -526,9 +526,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a four-entry tree under a host that permits exactly four entries per removal
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         TempDirectoryFixture.WriteFile(tree, "one.txt", "content");
-        TempDirectoryFixture.WriteFile(Path.Combine(tree, "nested"), "two.txt", "content");
+        TempDirectoryFixture.WriteFile(Path.Join(tree, "nested"), "two.txt", "content");
         var tool = FileDeleteDirectoryTool.Create(BoundedPolicy(fixture.Root, 4));
 
         // Act: ask for the whole tree
@@ -558,9 +558,9 @@ public class FileDeleteDirectoryToolTests
     {
         // Arrange: a permitted tree whose sub-directory cannot be looked inside
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var inside = TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
-        var closedPath = Path.Combine(tree, "closed");
+        var closedPath = Path.Join(tree, "closed");
         Directory.CreateDirectory(closedPath);
         using var closed = RestrictedDirectory.Unreadable(closedPath);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));
@@ -595,9 +595,9 @@ public class FileDeleteDirectoryToolTests
         // Arrange: a four-entry tree whose nested file cannot be removed. The walk plans it
         // whole, so the failure lands in phase two after the first file has already gone.
         using var fixture = new TempDirectoryFixture();
-        var tree = Path.Combine(fixture.Root, "build");
+        var tree = Path.Join(fixture.Root, "build");
         var removable = TempDirectoryFixture.WriteFile(tree, "output.txt", "content");
-        var nested = Path.Combine(tree, "nested");
+        var nested = Path.Join(tree, "nested");
         TempDirectoryFixture.WriteFile(nested, "kept.txt", "content");
         using var locked = RestrictedDirectory.ContentsUndeletable(nested);
         var tool = FileDeleteDirectoryTool.Create(RootedPolicy(fixture.Root));

@@ -230,7 +230,7 @@ public class ImageReadToolTests
         var tool = ImageReadTool.Create(RootedPolicy(fixture.Root));
 
         // Act: request a supported-type file that does not exist
-        var result = await InvokeAsync(tool, Path.Combine(fixture.Root, "absent.png"));
+        var result = await InvokeAsync(tool, Path.Join(fixture.Root, "absent.png"));
 
         // Assert: refused as not found, stating the fact and prescribing nothing
         var text = Assert.IsType<string>(result);
@@ -619,7 +619,7 @@ public class ImageReadToolTests
     {
         Directory.CreateDirectory(directory);
 
-        var filePath = Path.Combine(directory, fileName);
+        var filePath = Path.Join(directory, fileName);
         System.IO.File.WriteAllBytes(filePath, content);
         return filePath;
     }

@@ -33,8 +33,8 @@ public class FileMoveDirectoryToolTests
         // Arrange: a link inside the grant pointing at an ungranted sibling holding a tree
         using var fixture = new TempDirectoryFixture();
         var bait = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Outside, "victim"), "bait.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "escape"), fixture.Outside);
+            Path.Join(fixture.Outside, "victim"), "bait.txt", "outside-content");
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "escape"), fixture.Outside);
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: name a source that reaches outside the grant through the link
@@ -49,8 +49,8 @@ public class FileMoveDirectoryToolTests
         Assert.Contains("escape", text, StringComparison.Ordinal);
         Assert.DoesNotContain(fixture.Outside, text, StringComparison.Ordinal);
         Assert.True(System.IO.File.Exists(bait));
-        Assert.True(Directory.Exists(Path.Combine(fixture.Outside, "victim")));
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "taken")));
+        Assert.True(Directory.Exists(Path.Join(fixture.Outside, "victim")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "taken")));
     }
 
     /// <summary>
@@ -68,9 +68,9 @@ public class FileMoveDirectoryToolTests
         // Arrange: a permitted tree, and a link inside the grant pointing at an ungranted sibling
         using var fixture = new TempDirectoryFixture();
         var inside = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var bait = TempDirectoryFixture.WriteFile(fixture.Outside, "bait.txt", "outside-content");
-        using var link = DirectoryLink.Create(Path.Combine(fixture.Root, "escape"), fixture.Outside);
+        using var link = DirectoryLink.Create(Path.Join(fixture.Root, "escape"), fixture.Outside);
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: name a destination that reaches outside the grant through the link
@@ -85,7 +85,7 @@ public class FileMoveDirectoryToolTests
         Assert.DoesNotContain(fixture.Outside, text, StringComparison.Ordinal);
         Assert.True(System.IO.File.Exists(inside));
         Assert.True(System.IO.File.Exists(bait));
-        Assert.False(Directory.Exists(Path.Combine(fixture.Outside, "placed")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Outside, "placed")));
     }
 
     /// <summary>
@@ -104,7 +104,7 @@ public class FileMoveDirectoryToolTests
         // Arrange: a tree, and a destination inside it whose name begins with two dots
         using var fixture = new TempDirectoryFixture();
         var inside = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: attempt to move the tree into that child
@@ -136,7 +136,7 @@ public class FileMoveDirectoryToolTests
     {
         // Arrange: a permitted directory holding a file the policy's denied pattern rejects
         using var fixture = new TempDirectoryFixture();
-        var drafts = Path.Combine(fixture.Root, "drafts");
+        var drafts = Path.Join(fixture.Root, "drafts");
         var ordinary = TempDirectoryFixture.WriteFile(drafts, "note.txt", "content");
         var withheld = TempDirectoryFixture.WriteFile(drafts, "secret.key", "key-content");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.key"])]);
@@ -153,7 +153,7 @@ public class FileMoveDirectoryToolTests
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.Contains("drafts/secret.key", text, StringComparison.Ordinal);
         Assert.DoesNotContain(fixture.Root, text, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "archive")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "archive")));
         Assert.True(System.IO.File.Exists(ordinary));
         Assert.True(System.IO.File.Exists(withheld));
     }
@@ -176,9 +176,9 @@ public class FileMoveDirectoryToolTests
         // Arrange: a workspace grant with no exclusions, and a second granted location that
         // excludes key material, so only the landing place refuses the file
         using var fixture = new TempDirectoryFixture();
-        var drafts = Path.Combine(fixture.Root, "drafts");
+        var drafts = Path.Join(fixture.Root, "drafts");
         var withheld = TempDirectoryFixture.WriteFile(drafts, "secret.key", "key-content");
-        var vault = Path.Combine(fixture.Outside, "vault");
+        var vault = Path.Join(fixture.Outside, "vault");
         Directory.CreateDirectory(vault);
         var policy = new PathPolicy(
             fixture.Root,
@@ -200,7 +200,7 @@ public class FileMoveDirectoryToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.Contains("../outside/vault/drafts/secret.key", text, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(vault, "drafts")));
+        Assert.False(Directory.Exists(Path.Join(vault, "drafts")));
         Assert.True(System.IO.File.Exists(withheld));
         Assert.Equal(
             "key-content",
@@ -239,8 +239,8 @@ public class FileMoveDirectoryToolTests
         // Arrange: a tree holding a nested file, and an existing parent to move it under
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts", "nested"), "deep.txt", "content");
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "archive"));
+            Path.Join(fixture.Root, "drafts", "nested"), "deep.txt", "content");
+        Directory.CreateDirectory(Path.Join(fixture.Root, "archive"));
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: move the whole tree
@@ -250,11 +250,11 @@ public class FileMoveDirectoryToolTests
 
         // Assert: the source is gone and the nested content arrived intact
         Assert.IsType<string>(result);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "drafts")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "drafts")));
         Assert.Equal(
             "content",
             await System.IO.File.ReadAllTextAsync(
-                Path.Combine(fixture.Root, "archive", "drafts", "nested", "deep.txt"),
+                Path.Join(fixture.Root, "archive", "drafts", "nested", "deep.txt"),
                 TestContext.Current.CancellationToken));
     }
 
@@ -272,7 +272,7 @@ public class FileMoveDirectoryToolTests
     {
         // Arrange: a tree to rename in place
         using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: move it to a name beside itself
@@ -283,8 +283,8 @@ public class FileMoveDirectoryToolTests
         // Assert: the old name is gone, the new one holds the content, and the description names
         // the rename so a model can find the capability
         Assert.IsType<string>(result);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "drafts")));
-        Assert.True(System.IO.File.Exists(Path.Combine(fixture.Root, "final", "note.txt")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "drafts")));
+        Assert.True(System.IO.File.Exists(Path.Join(fixture.Root, "final", "note.txt")));
         Assert.Contains("renames the directory", tool.Description, StringComparison.Ordinal);
     }
 
@@ -302,9 +302,9 @@ public class FileMoveDirectoryToolTests
         // Arrange: two trees, each holding a file that would be lost if either were replaced
         using var fixture = new TempDirectoryFixture();
         var sourceFile = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "source.txt", "source-content");
+            Path.Join(fixture.Root, "drafts"), "source.txt", "source-content");
         var destinationFile = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "final"), "destination.txt", "destination-content");
+            Path.Join(fixture.Root, "final"), "destination.txt", "destination-content");
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: attempt to move onto the existing destination
@@ -332,7 +332,7 @@ public class FileMoveDirectoryToolTests
         // Arrange: a tree, and a destination nested one level inside it
         using var fixture = new TempDirectoryFixture();
         var inside = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var tool = FileMoveDirectoryTool.Create(RootedPolicy(fixture.Root));
 
         // Act: attempt to move the tree into itself
@@ -344,7 +344,7 @@ public class FileMoveDirectoryToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (InvalidRequest)", text, StringComparison.Ordinal);
         Assert.True(System.IO.File.Exists(inside));
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "drafts", "inner")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "drafts", "inner")));
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ public class FileMoveDirectoryToolTests
         // Arrange: a readable but unwritable root holding the tree
         using var fixture = new TempDirectoryFixture();
         var inside = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var policy = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
         var tool = FileMoveDirectoryTool.Create(policy);
 
@@ -382,7 +382,7 @@ public class FileMoveDirectoryToolTests
         // Arrange: a writable workspace and a readable-but-unwritable second location
         using var fixture = new TempDirectoryFixture();
         var inside = TempDirectoryFixture.WriteFile(
-            Path.Combine(fixture.Root, "drafts"), "note.txt", "content");
+            Path.Join(fixture.Root, "drafts"), "note.txt", "content");
         var policy = new PathPolicy(
             fixture.Root,
             [PathRule.ReadWrite(fixture.Root), PathRule.ReadOnly(fixture.Outside)]);
@@ -394,14 +394,14 @@ public class FileMoveDirectoryToolTests
             new AIFunctionArguments
             {
                 ["source"] = "drafts",
-                ["destination"] = Path.Combine(fixture.Outside, "drafts")
+                ["destination"] = Path.Join(fixture.Outside, "drafts")
             });
 
         // Assert: refused, and the source is still in place
         var text = Assert.IsType<string>(result);
         Assert.Contains("Denied (PathNotPermitted)", text, StringComparison.Ordinal);
         Assert.True(System.IO.File.Exists(inside));
-        Assert.False(Directory.Exists(Path.Combine(fixture.Outside, "drafts")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Outside, "drafts")));
     }
 
     /// <summary>

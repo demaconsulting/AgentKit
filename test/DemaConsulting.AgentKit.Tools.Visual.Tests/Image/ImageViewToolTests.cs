@@ -188,7 +188,7 @@ public class ImageViewToolTests
     {
         // Arrange: a workspace holding one directory
         using var fixture = new TempDirectoryFixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "docs.svg"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "docs.svg"));
         var tool = CreateTool(RenderSamples.Policy(fixture.Root));
 
         // Act: no path, a directory, a missing file

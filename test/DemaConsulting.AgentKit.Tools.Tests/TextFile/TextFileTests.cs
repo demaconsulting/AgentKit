@@ -206,7 +206,7 @@ public class TextFileTests
         Assert.Equal(
             "alpha\nBETA\ngamma\n",
             await System.IO.File.ReadAllTextAsync(
-                Path.Combine(fixture.Root, "notes.txt"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "notes.txt"), TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public class TextFileTests
     public async Task TextFile_Family_LargeBlockDuplication_CopiesCreatesAndPastes()
     {
         using var fixture = new TempDirectoryFixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "data"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "data"));
 
         // A non-trivial fixture: 500 numbered lines, each ending with a newline.
         var builder = new System.Text.StringBuilder();
@@ -230,7 +230,7 @@ public class TextFileTests
         }
 
         var original = builder.ToString();
-        var largePath = Path.Combine(fixture.Root, "data", "large.txt");
+        var largePath = Path.Join(fixture.Root, "data", "large.txt");
         await System.IO.File.WriteAllTextAsync(largePath, original, TestContext.Current.CancellationToken);
 
         // The exact 301-line block a copy of lines 200-500 must reproduce.
@@ -268,7 +268,7 @@ public class TextFileTests
         Assert.Equal(
             expectedBlock.ToString(),
             await System.IO.File.ReadAllTextAsync(
-                Path.Combine(fixture.Root, "data", "extract.txt"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "data", "extract.txt"), TestContext.Current.CancellationToken));
         Assert.Equal(
             original,
             await System.IO.File.ReadAllTextAsync(largePath, TestContext.Current.CancellationToken));
@@ -314,11 +314,11 @@ public class TextFileTests
         Assert.Equal(
             "clobbered\n",
             await System.IO.File.ReadAllTextAsync(
-                Path.Combine(fixture.Root, "notes.txt"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "notes.txt"), TestContext.Current.CancellationToken));
         Assert.Equal(
             original,
             await System.IO.File.ReadAllTextAsync(
-                Path.Combine(fixture.Root, "restored.txt"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "restored.txt"), TestContext.Current.CancellationToken));
     }
 
     /// <summary>

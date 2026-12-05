@@ -112,7 +112,7 @@ public class DiagramRenderToolTests
     {
         // Arrange: a writable workspace holding a diagrams folder
         using var fixture = new TempDirectoryFixture();
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "diagrams"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "diagrams"));
         var tool = CreateTool(DiagramPreview.Image, RenderSamples.Policy(fixture.Root));
 
         // Act: draw and save
@@ -123,8 +123,8 @@ public class DiagramRenderToolTests
         // Assert: the caption names the saved file, which holds the returned picture
         var content = Assert.IsType<List<AIContent>>(result);
         var caption = Assert.IsType<TextContent>(content[0]).Text;
-        Assert.Contains("saved to " + Path.Combine("diagrams", "flow.png") + ".", caption, StringComparison.Ordinal);
-        var saved = await File.ReadAllBytesAsync(Path.Combine(fixture.Root, "diagrams", "flow.png"), TestContext.Current.CancellationToken);
+        Assert.Contains("saved to " + Path.Join("diagrams", "flow.png") + ".", caption, StringComparison.Ordinal);
+        var saved = await File.ReadAllBytesAsync(Path.Join(fixture.Root, "diagrams", "flow.png"), TestContext.Current.CancellationToken);
         Assert.Equal(Assert.IsType<DataContent>(content[1]).Data.ToArray(), saved);
     }
 
@@ -226,7 +226,7 @@ public class DiagramRenderToolTests
         Assert.Contains(features, feature => feature!.Contains("\"Draft\"", StringComparison.Ordinal));
         Assert.Contains(features, feature => feature!.Contains("\"Publish\"", StringComparison.Ordinal));
         Assert.NotEmpty(description.GetProperty("dominantColors").EnumerateArray());
-        Assert.True(File.Exists(Path.Combine(fixture.Root, "flow.png")));
+        Assert.True(File.Exists(Path.Join(fixture.Root, "flow.png")));
     }
 
     /// <summary>
@@ -263,7 +263,7 @@ public class DiagramRenderToolTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Outside, "secret.png", ImageTestImages.Png(20, 20));
         TempDirectoryFixture.WriteBytes(fixture.Root, "beside.png", ImageTestImages.Png(20, 20));
-        var sub = Directory.CreateDirectory(Path.Combine(fixture.Root, "sub")).FullName;
+        var sub = Directory.CreateDirectory(Path.Join(fixture.Root, "sub")).FullName;
         var granted = CreateTool(DiagramPreview.Image, new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]));
         var ungranted = CreateTool(DiagramPreview.Image, new PathPolicy(fixture.Root, [PathRule.ReadWrite(sub)]));
 

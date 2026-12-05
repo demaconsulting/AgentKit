@@ -26,7 +26,7 @@ internal sealed class TemporaryDirectory : IDisposable
     /// </summary>
     public TemporaryDirectory()
     {
-        Path = System.IO.Path.Combine(
+        Path = System.IO.Path.Join(
             System.IO.Path.GetTempPath(),
             $"agent-kit-agent-tests-{Guid.NewGuid():N}");
 

@@ -923,7 +923,7 @@ public class ImageCropToolTests
         var tool = ImageCropTool.Create(RootedPolicy(fixture.Root));
 
         // Act: request a region of a croppable-type file that does not exist
-        var result = await InvokeAsync(tool, Path.Combine(fixture.Root, "absent.png"), 0, 0, 4, 4);
+        var result = await InvokeAsync(tool, Path.Join(fixture.Root, "absent.png"), 0, 0, 4, 4);
 
         // Assert: refused as not found, proving the type is judged before existence
         var text = Assert.IsType<string>(result);
@@ -1165,7 +1165,7 @@ public class ImageCropToolTests
         var text = Assert.IsType<string>(result);
         Assert.Contains("Wrote the cropped region", text, StringComparison.Ordinal);
 
-        var written = Path.Combine(fixture.Root, "panel.png");
+        var written = Path.Join(fixture.Root, "panel.png");
         Assert.True(System.IO.File.Exists(written));
 
         using var decoded = ImageTestImages.Decode(
@@ -1201,7 +1201,7 @@ public class ImageCropToolTests
         Assert.IsType<string>(result);
         using var decoded = ImageTestImages.Decode(
             await System.IO.File.ReadAllBytesAsync(
-                Path.Combine(fixture.Root, "figure.png"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "figure.png"), TestContext.Current.CancellationToken));
 
         Assert.Equal(6, decoded.Width);
         Assert.Equal(7, decoded.Height);
@@ -1294,7 +1294,7 @@ public class ImageCropToolTests
         using var fixture = new TempDirectoryFixture();
         var file = WriteBytes(fixture.Root, "picture.png", ImageTestImages.Png(20, 20));
         var tool = ImageCropTool.Create(AsymmetricPolicy(fixture.Root, fixture.Outside));
-        var destination = Path.Combine(fixture.Outside, "panel.png");
+        var destination = Path.Join(fixture.Outside, "panel.png");
 
         // Act: write the region into the location outside the anchor
         var result = await InvokeAsync(tool, file, 1, 1, 4, 4, destination);
@@ -1327,7 +1327,7 @@ public class ImageCropToolTests
         // Assert: the written file carries the PNG signature and decodes at the region's size
         Assert.IsType<string>(result);
         var written = await System.IO.File.ReadAllBytesAsync(
-            Path.Combine(fixture.Root, "panel.png"), TestContext.Current.CancellationToken);
+            Path.Join(fixture.Root, "panel.png"), TestContext.Current.CancellationToken);
         Assert.Equal<byte[]>([0x89, 0x50, 0x4E, 0x47], written[..4]);
 
         using var decoded = ImageTestImages.Decode(written);
@@ -1403,7 +1403,7 @@ public class ImageCropToolTests
 
         // Act: name a destination outside the permitted location
         var result = await InvokeAsync(
-            tool, file, 1, 1, 4, 4, Path.Combine(fixture.Outside, "panel.png"));
+            tool, file, 1, 1, 4, 4, Path.Join(fixture.Outside, "panel.png"));
 
         // Assert: refused by the policy's own decision
         var text = Assert.IsType<string>(result);
@@ -1426,7 +1426,7 @@ public class ImageCropToolTests
         using var fixture = new TempDirectoryFixture();
         var file = WriteBytes(fixture.Root, "picture.png", ImageTestImages.Png(20, 20));
         var tool = ImageCropTool.Create(AsymmetricPolicy(fixture.Root, fixture.Outside));
-        var destination = Path.Combine(fixture.Root, "panel.png");
+        var destination = Path.Join(fixture.Root, "panel.png");
 
         // Act: try to write into the read-only location
         var result = await InvokeAsync(tool, file, 1, 1, 4, 4, destination);
@@ -1560,7 +1560,7 @@ public class ImageCropToolTests
 
         using var decoded = ImageTestImages.Decode(
             await System.IO.File.ReadAllBytesAsync(
-                Path.Combine(fixture.Root, "PANEL.PNG"), TestContext.Current.CancellationToken));
+                Path.Join(fixture.Root, "PANEL.PNG"), TestContext.Current.CancellationToken));
         Assert.Equal(4, decoded.Width);
         Assert.Equal(4, decoded.Height);
     }
@@ -1592,12 +1592,12 @@ public class ImageCropToolTests
         string destination;
         if (string.Equals(kind, "directory", StringComparison.Ordinal))
         {
-            destination = Path.Combine(fixture.Root, "panel.png");
+            destination = Path.Join(fixture.Root, "panel.png");
             Directory.CreateDirectory(destination);
         }
         else
         {
-            destination = Path.Combine(fixture.Root, "absent-dir", "panel.png");
+            destination = Path.Join(fixture.Root, "absent-dir", "panel.png");
         }
 
         // Act: name it as the destination
@@ -1606,7 +1606,7 @@ public class ImageCropToolTests
         // Assert: refused with the fact stated, and no directory materialized
         var text = Assert.IsType<string>(result);
         Assert.Contains(expected, text, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "absent-dir")));
+        Assert.False(Directory.Exists(Path.Join(fixture.Root, "absent-dir")));
     }
 
     /// <summary>
@@ -1661,7 +1661,7 @@ public class ImageCropToolTests
         using var fixture = new TempDirectoryFixture();
         var file = WriteBytes(fixture.Root, "picture.png", ImageTestImages.Png(20, 20));
         WriteBytes(fixture.Root, "taken.png", [0x01]);
-        Directory.CreateDirectory(Path.Combine(fixture.Root, "folder.png"));
+        Directory.CreateDirectory(Path.Join(fixture.Root, "folder.png"));
         var tool = ImageCropTool.Create(RootedPolicy(fixture.Root));
 
         // Act: provoke each refusal this tool composes for a destination
@@ -1733,7 +1733,7 @@ public class ImageCropToolTests
     {
         Directory.CreateDirectory(directory);
 
-        var filePath = Path.Combine(directory, fileName);
+        var filePath = Path.Join(directory, fileName);
         System.IO.File.WriteAllBytes(filePath, content);
         return filePath;
     }
