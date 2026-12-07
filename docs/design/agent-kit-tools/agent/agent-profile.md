@@ -24,7 +24,7 @@ authority the child carries.
 The class is sealed and immutable after construction; a profile is safe for concurrent use.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ---------------- | -------------------------- | -------------------------------------------------------------- |
 | `Name` | `string` | Non-empty; compared ordinally |
 | `Instructions` | `string` | Non-empty; written by the application |
 | `Description` | `string?` | Non-null when supplied; shown to the model beside the name |

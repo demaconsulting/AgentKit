@@ -16,7 +16,7 @@ The class is stateless. A constructed tool captures the store, the embedding gen
 author's controls it was given. Three constants govern its behavior:
 
 | Member | Type | Value | Rationale |
-| --- | --- | --- | --- |
+| ---------------------- | -------- | ------------- | ------------------------------------------ |
 | `ToolName` | `string` | `memory_file` | The name the model is offered |
 | `NearestNeighborCount` | `int` | 1 | The store returns nearest first |
 | `IdentifierLength` | `int` | 8 | Hex characters of a new identifier |

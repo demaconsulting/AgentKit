@@ -119,7 +119,7 @@ the factory changes for it. See *Large Tool Outputs Are Retained in the Tools, N
 it unset preserves the runtime's own default:
 
 | Member | Source | Purpose |
-| --- | --- | --- |
+| ------------------------- | ---------------------------------------- | --------------------------------------------- |
 | `Model` | the supplied model name | backs the session with the chosen model |
 | `WorkingDirectory` | the supplied working directory | the directory the runtime gives the session |
 | `SystemMessage.Content` | the supplied instructions | governs a confined agent as the host intended |

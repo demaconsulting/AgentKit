@@ -44,7 +44,7 @@ decision.
 The subsystem contains six units, plus three shared helpers that are not units:
 
 | Unit | Responsibility |
-| --- | --- |
+| --------------------- | ------------------------------------------------------------------------------- |
 | `ImageMediaTypes` | Maps an extension to the media type the family reads, and refuses the rest |
 | `ImageReadTool` | Publishes `image_read`: returns one permitted file's content with a caption |
 | `ImageCropTool` | Publishes `image_crop`: returns a pixel region of one permitted image |
@@ -77,7 +77,7 @@ application that could construct a single tool directly could also construct one
 family whose prefix protects it from collision.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ----------------------------- | ----------- | ----------------------------- | -------------------------------------- |
 | `ImagePack` | Outbound | AgentKitCore `IToolPack` | Prefix `image`; requires Vision |
 | `ImageReadTool.ToolName` | Outbound | `string` constant | The name the read tool carries |
 | `ImageCropTool.ToolName` | Outbound | `string` constant | The name the crop tool carries |

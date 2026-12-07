@@ -18,7 +18,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | -------------------------------------------------------- |
 | `ToolName` | `string` | `file_copy`; public constant; carries the prefix |
 | `ToolDescription` | `string` | Non-empty; names source, destination and overwrite |
 | Denial messages | `string` | Tool-composed constants; policy denials come from policy |

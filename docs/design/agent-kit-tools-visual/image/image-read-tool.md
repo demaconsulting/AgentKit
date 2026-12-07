@@ -23,7 +23,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | -------------------------------------------------------------- |
 | `ToolName` | `string` | `image_read`; public constant; carries the family prefix |
 | `ToolDescription` | `string` | Non-empty; the basis on which a model chooses this tool |
 | Caption prefix | `string` | Constant; names the media type, never the word "image" alone |

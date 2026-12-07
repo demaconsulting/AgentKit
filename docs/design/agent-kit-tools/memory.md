@@ -24,7 +24,7 @@ correction silently keeps provenance it has reason to believe is stale.
 The subsystem contains eight modeled units and two shared helpers:
 
 | Unit | Responsibility |
-| --- | --- |
+| ------------------ | ---------------------------------------------------------------------- |
 | `MemoryOptions` | The author's near-duplicate threshold and recall count |
 | `MemoryStore` | The two records, the persistence contract and its in-process default |
 | `MemoryFileTool` | Publishes `memory_file`: stores a memory unless one already says it |
@@ -46,7 +46,7 @@ and `InMemoryMemoryStore` as public types, plus the name constant each tool unit
 except through the pack that claims the family prefix.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| --------------------------------- | --------- | -------------------------- | ------------------------------------ |
 | `MemoryPack` | Outbound | AgentKitCore `IToolPack` | Prefix `memory`; no capability |
 | `Memory*Tool.ToolName` | Outbound | `string` constant | The name each tool is published as |
 | `MemoryPack.SuggestedInstruction` | Outbound | `string` constant | Instruction text for the agent |

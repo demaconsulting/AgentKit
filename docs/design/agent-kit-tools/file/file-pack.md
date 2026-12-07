@@ -18,7 +18,7 @@ and passes that same policy to every tool factory.
 The class is sealed and stateless.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------------------ | ------------------ | ------------------------------------------------ |
 | `FamilyPrefix` | `string` | `file`; every published tool name starts here |
 | `IToolPack.FamilyPrefix` | `string` | Explicit implementation returning `FamilyPrefix` |
 | `RequiredCapabilities` | `HostCapabilities` | `None`; the family is available to every host |

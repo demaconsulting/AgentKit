@@ -33,7 +33,7 @@ policy, so an author cannot widen one pack's reach by configuring it separately.
 ### Data Model
 
 | Member | Type | Description |
-| --- | --- | --- |
+| --------------------- | -------------------- | ------------------------------------------------------- |
 | `_policy` | `PathPolicy` | The policy handed to every pack asked for its tools. |
 | `_packs` | `List<IToolPack>` | The packs added so far, in the order they were added. |
 | `_hostCapabilities` | `HostCapabilities` | What the host has declared; initially `None`. |
@@ -96,7 +96,7 @@ Creates the tools of every pack the host can support.
 **Algorithm**, for each pack in the order it was added:
 
 | # | Step | Failure |
-| --- | --- | --- |
+| ----- | ---------------------------------------------------------- | ----------------------------- |
 | 1 | Skip the pack unless `(declared & required) == required` | none; the pack is skipped |
 | 2 | Ask the pack for its tools, rejecting a null collection | `InvalidOperationException` |
 | 3 | Reject a null element | `InvalidOperationException` |

@@ -30,7 +30,7 @@ it, and — when the answer is none — what refusal a model should be handed.
 The class is static and holds no state.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------------- | ---------- | ----------------------------------------------------------------- |
 | `Png` | `string` | `image/png`; public constant |
 | `Jpeg` | `string` | `image/jpeg`; public constant; carried by `.jpg` and `.jpeg` |
 | `Gif` | `string` | `image/gif`; public constant |

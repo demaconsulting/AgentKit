@@ -20,7 +20,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| --------------------- | -------- | ------------------------------------------------------------ |
 | `ToolName` | `string` | `text_file_read`; public constant; carries the family prefix |
 | `ToolDescription` | `string` | Non-empty; the basis on which a model chooses this tool |
 | `LineNumberDelimiter` | `string` | `\|`; display delimiter, never part of file content |

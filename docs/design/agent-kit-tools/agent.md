@@ -25,7 +25,7 @@ never widens a grant, and never hands a tool list down.
 The subsystem contains three units:
 
 | Unit | Responsibility |
-| --- | --- |
+| --------------------- | --------------------------------------------------------------------------- |
 | `AgentProfile` | One named child agent the application is willing to have started |
 | `AgentRunTool` | Publishes `agent_run`; chooses, composes, and shapes the host's request |
 | `AgentPack` | Publishes the family under the `agent` prefix, gated on Delegation |
@@ -39,7 +39,7 @@ constant `AgentRunTool` publishes. The `AgentRunTool` factory and `ChildToolComp
 composition seam is the mechanism the family's safety-critical property depends on.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------- | ----------- | ---------------------------- | -------------------------------------- |
 | `AgentPack` | Outbound | AgentKitCore `IToolPack` | Prefix `agent`; requires Delegation |
 | `AgentProfile` | Outbound | Immutable sealed class | Constructed by the application |
 | `ChildAgentRequest` | Outbound | Immutable sealed class | Constructed only by the library |

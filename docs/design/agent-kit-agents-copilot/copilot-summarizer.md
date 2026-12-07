@@ -136,7 +136,7 @@ for.
 ### Error Handling
 
 | Condition | Handling |
-| --- | --- |
+| ------------------------------- | ------------------------------------------------------ |
 | Null `runtime` or `opener` | `ArgumentNullException` propagates |
 | Disposed `runtime` | `ObjectDisposedException` propagates |
 | Both a model name and a selection, or a foreign selection | `ArgumentException` naming `selection` propagates |

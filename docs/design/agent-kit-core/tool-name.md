@@ -22,7 +22,7 @@ The class is static and stateless and is therefore safe for concurrent use.
 `ToolName` holds no instance state:
 
 | Member | Type | Description |
-| --- | --- | --- |
+| ----------------- | ------------------- | ----------------------------------------------------------- |
 | `MaxLength` | `const int` | The greatest number of characters a name may contain, 64. |
 | `ReservedNames` | `static string[]` | The bare names `read`, `write` and `delete`. |
 
@@ -54,7 +54,7 @@ whatever `Validate` reports for the composed name.
 Applies the complete ruleset, in this order:
 
 | # | Rule | Failure |
-| --- | --- | --- |
+| ----- | --------------------------------------------------------- | ------------------------------------------------ |
 | 1 | `name` is non-null and non-empty | `ArgumentNullException` or `ArgumentException` |
 | 2 | `name` is not `read`, `write` or `delete` (ordinal) | `ArgumentException` |
 | 3 | `name.Length` is at most `MaxLength` | `ArgumentException` |

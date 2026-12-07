@@ -20,7 +20,7 @@ The class is sealed and stateless. The buffer it allocates is local to each `Cre
 field on the pack.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------------------ | ------------------ | -------------------------------------------------- |
 | `FamilyPrefix` | `string` | `text_file`; every published tool name starts here |
 | `IToolPack.FamilyPrefix` | `string` | Explicit implementation returning `FamilyPrefix` |
 | `RequiredCapabilities` | `HostCapabilities` | `None`; the family is available to every host |

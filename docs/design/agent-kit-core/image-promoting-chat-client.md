@@ -47,7 +47,7 @@ wraps.
 constants:
 
 | Member | Type | Description |
-| --- | --- | --- |
+| ------------------- | ---------------- | --------------------------------------------------------------- |
 | `PromotionNotice` | `const string` | The fixed text introducing a promoted image. |
 | `PlaceholderFormat` | `const string` | The text left in a tool result in place of a promoted image. |
 | `ImageMediaType` | `const string` | The top-level media type identifying content to promote. |

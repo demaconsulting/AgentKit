@@ -20,7 +20,7 @@ reason about, and a filtered view is exactly how an item gets forgotten.
 The class is static and holds no state. A constructed tool captures only the store it was given.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | ----------------------------------------------------- |
 | `ToolName` | `string` | `todo_list`; public constant; carries the prefix |
 | Structured result | object | `itemCount` and an ordered `items` array |
 

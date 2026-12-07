@@ -21,7 +21,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | ------------------------------------------------------------- |
 | `ToolName` | `string` | `file_move_directory`; public constant; carries the prefix |
 | `ToolDescription` | `string` | Non-empty; states the rename and the unconditional no-clobber |
 | Denial messages | `string` | Tool-composed constants; policy denials come from policy |

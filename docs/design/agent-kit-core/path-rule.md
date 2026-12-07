@@ -27,7 +27,7 @@ A rule is immutable after construction and is safe for concurrent use.
 ### Data Model
 
 | Member | Type | Description |
-| --- | --- | --- |
+| ---------------------- | ------------------------- | --------------------------------------------------------------- |
 | `Access` | `AccessLevel` | Permission this grant carries: read-only or read-write. |
 | `Root` | `string?` | Real location access is confined to; `null` when unrestricted. |
 | `DenyPatterns` | `IReadOnlyList<string>` | Patterns whose match denies a path regardless of location. |

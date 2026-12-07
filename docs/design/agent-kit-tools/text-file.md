@@ -26,7 +26,7 @@ reports section ranges that compose into these line-based tools.
 The subsystem contains ten units:
 
 | Unit | Responsibility |
-| --- | --- |
+| ------------------------ | ------------------------------------------------------------------------ |
 | `TextFileSearchTool` | Publishes `text_file_search`: finds text in permitted files grep-style |
 | `TextFileReadTool` | Publishes `text_file_read`: returns one permitted file's numbered window |
 | `TextFileCreateTool` | Publishes `text_file_create`: creates one new permitted text file |
@@ -51,7 +51,7 @@ construct a single tool directly could also construct one outside the family who
 from collision.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------ | --------- | ---------------------------- | ------------------------------------- |
 | `TextFilePack` | Outbound | AgentKitCore `IToolPack` | Prefix `text_file`; no capability |
 | `TextFile*Tool.ToolName` | Outbound | `string` constant | The name each tool is published under |
 | `TextFileLineBuffers` | Internal | Named text slot store | One instance per tool composition |

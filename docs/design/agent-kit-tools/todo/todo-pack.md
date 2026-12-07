@@ -29,7 +29,7 @@ a field on the pack, because a store held on the pack would be shared between ev
 that used the same pack instance.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------------------ | ------------------ | ------------------------------------------------ |
 | `FamilyPrefix` | `string` | `todo`; every published tool name starts here |
 | `IToolPack.FamilyPrefix` | `string` | Explicit implementation returning `FamilyPrefix` |
 | `RequiredCapabilities` | `HostCapabilities` | `None`; the family is available to every host |

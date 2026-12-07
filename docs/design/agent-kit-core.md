@@ -490,7 +490,7 @@ The system additionally exposes the tool-contract API:
   `ArgumentNullException` for a null function or limits.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ---------------------------- | ----------------- | ----------------------------- | --------------------------------- |
 | `new ToolLimits(...)` | Inbound | Constructor call | Every ceiling zero or greater |
 | `ToolLimits.Default` | Outbound | `ToolLimits` property read | None; always succeeds |
 | `ToolLimits.MaxReadBytes` | Outbound | `int` property read | None; always succeeds |
@@ -530,7 +530,7 @@ The system additionally exposes the pack composition API:
   tool outside its declared family.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| -------------------------------------- | ----------------- | ------------------------------ | ---------------------- |
 | `IToolPack.FamilyPrefix` | Outbound | `string` property read | Non-null, non-empty |
 | `IToolPack.RequiredCapabilities` | Outbound | `HostCapabilities` read | None; always succeeds |
 | `IToolPack.CreateTools` | Inbound/Outbound | Method call / `IEnumerable` | No null element |
@@ -590,7 +590,7 @@ The system additionally exposes one provider-compatibility API:
   streaming member rewrite the conversation identically and are otherwise pass-through.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------------------- | ------------------ | ------------------------ | ------------------- |
 | `new ImagePromotingChatClient(...)` | Inbound | Constructor call | Client non-null |
 | `GetResponseAsync` | Inbound/Outbound | Method call / `Task` | Messages non-null |
 | `GetStreamingResponseAsync` | Inbound/Outbound | Method call / sequence | Messages non-null |
@@ -616,7 +616,7 @@ The system additionally exposes the agent session API:
   the history unchanged, or the system messages, one record and the verbatim tail.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------------------ | ---------- | ------------------------------ | ------------------------------- |
 | `IAgentSession.SendAsync` | In/Out | Method call / `Task` | Message non-blank, not disposed |
 | `AgentSessionResponse` | Outbound | Immutable class read | Answer and usage non-null |
 | `new AgentSessionOptions(…)` | Inbound | Constructor call | Summarizer non-null |

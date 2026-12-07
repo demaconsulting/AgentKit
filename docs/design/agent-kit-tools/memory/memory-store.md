@@ -23,7 +23,7 @@ persistence has to be able to name what they are persisting.
 `IMemoryStore` holds no state. `InMemoryMemoryStore` is sealed and holds:
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------- | -------------------- | ------------------------------------------- |
 | `_gate` | `object` | Lock guarding all access to `_memories` |
 | `_memories` | `List<MemoryRecord>` | Ordered; ids unique; vectors all one length |
 
@@ -34,7 +34,7 @@ happens below.
 `MemoryRecord`:
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ---------------- | ----------------------- | --------------------------------------------- |
 | `Id` | `string` | Unique within the store; never changed |
 | `Descriptor` | `string` | The only text embedded, and the only searched |
 | `Details` | `string` | Never embedded; returned whole on recall |
@@ -45,7 +45,7 @@ happens below.
 `MemoryMatch`:
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------ | -------------- | ------------------------------------------------- |
 | `Memory` | `MemoryRecord` | The memory found |
 | `Similarity` | `double` | Cosine of one comparison, inclusive range -1 to 1 |
 
