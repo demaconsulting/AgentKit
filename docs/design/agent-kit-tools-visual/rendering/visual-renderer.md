@@ -87,10 +87,9 @@ phrases rewritten. The note's detail is used only when it is a code: the library
 detail of a refused file for a record of its requested and real paths, which is host detail and is
 never shown.
 
-**Any exception** the drawing raises other than the timeout's cancellation is classified by
-`RenderErrorShaper` and returned as a failure. The content is model-authored and the library a
-prerelease, so a defect it raises on hostile input must become a failure the model is told about,
-not the end of the agent's turn.
+**Any exception** the drawing raises other than the timeout's cancellation is classified by `RenderErrorShaper` and
+returned as a failure. The content is model-authored and the library parses hostile input, so a defect it raises on
+hostile input must become a failure the model is told about, not the end of the agent's turn.
 
 ##### WarmUpAsync(IEnumerable&lt;string&gt; formats, CancellationToken cancellationToken)
 

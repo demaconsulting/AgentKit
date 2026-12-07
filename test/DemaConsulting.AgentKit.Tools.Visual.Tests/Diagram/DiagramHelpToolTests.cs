@@ -138,7 +138,7 @@ public partial class DiagramHelpToolTests
 
         // Assert: the card's own list of the topics below it names the flowchart card, the options
         // card appears nowhere on the card, and host cards are refused
-        var below = Section(mermaid, "Cards");
+        var below = Section(mermaid, "Subtopics");
         Assert.Contains("- mermaid/flowchart\n", below, StringComparison.Ordinal);
         Assert.DoesNotContain("mermaid/options", mermaid, StringComparison.Ordinal);
         Assert.StartsWith("Denied (TargetNotFound)", options, StringComparison.Ordinal);

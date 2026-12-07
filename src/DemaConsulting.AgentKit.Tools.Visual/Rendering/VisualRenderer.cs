@@ -299,7 +299,7 @@ internal sealed class VisualRenderer
         }
         catch (Exception exception)
         {
-            // The content is model-authored and the library a prerelease: a defect it raises on
+            // The content is model-authored and the library parses it: a defect it raises on
             // hostile input must become a failure the model is told about, not the end of the
             // agent's turn.
             return RenderOutcome.Failed(RenderErrorShaper.Classify(exception));

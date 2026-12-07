@@ -50,6 +50,6 @@ and gives it to both of its tools; and `DiagramRenderTool` asks it, through `Fin
 language is served before a failure names it. The catalog and its views are immutable and safe for concurrent use, and
 the render options are immutable once constructed, so one view and one set of options are shared by every call.
 
-**Release precondition.** The version the Viewer depends on is a prerelease, so a non-prerelease release of
-`AgentKitToolsVisual` also requires a non-prerelease HelpCards, which a stable CanvasNet release needs in any case. The
-library is produced by the same organization under the same template and quality gates.
+The version the Viewer depends on is a stable release, so a stable release of `AgentKitToolsVisual` carries no
+prerelease transitive dependency. The library is produced by the same organization under the same template and quality
+gates.

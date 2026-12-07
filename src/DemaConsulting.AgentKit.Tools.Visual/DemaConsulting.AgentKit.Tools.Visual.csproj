@@ -78,11 +78,10 @@
          Viewer brings the core, the format libraries and DemaConsulting.HelpCards (the engine
          of its help cards, which the diagram help tool serves) transitively, the CanvasNet
          packages at the same version.
-         Ships no native binaries and no unsafe code; its decoders are managed. A prerelease
-         pin, chosen because 0.1.0 inflates PNG data without bound - a stable
-         AgentKitToolsVisual release waits on a stable 0.2.0. See 'CanvasNet OTS Integration
+         Ships no native binaries and no unsafe code; its decoders are managed. Pinned at 0.2.0
+         or later because 0.1.0 inflates PNG data without bound. See 'CanvasNet OTS Integration
          Design'. -->
-    <PackageReference Include="DemaConsulting.CanvasNet.Viewer" Version="0.2.0-beta.16" />
+    <PackageReference Include="DemaConsulting.CanvasNet.Viewer" Version="0.2.0" />
   </ItemGroup>
 
   <!-- Build Tool Dependencies -->
