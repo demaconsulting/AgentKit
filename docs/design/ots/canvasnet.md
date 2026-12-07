@@ -53,7 +53,7 @@ receive it; `AgentKitTools` references no imaging library.
   color type, including palette-indexed and grayscale files, with palette indices resolved through the file's own
   palette. Decompression is bounded by the size the header declares: pixel data that would inflate beyond it is rejected
   without being inflated, which is what makes the family's header-based decode budget a bound on what decoding actually
-  allocates rather than only on the decoded buffer. This bound arrived in the 0.2 release line pinned here; the 0.1
+  allocates rather than only on the decoded buffer. This bound arrived in the pinned release; the earlier stable
   release inflated the whole stream before checking its length, so a file inside the binary ceiling could
   allocate gigabytes before being refused
 - JPEG decoding — baseline and progressive frames, one-component and three-component, with the
@@ -139,7 +139,7 @@ only under the file-access policy the Rendering subsystem maps from the access p
 *VisualAccess Unit Design*.
 
 **Version floor.** The version pinned in the project file is a stable release. The library's
-0.1 release is the one this package depended on before, and it is superseded here
+earlier stable release is the one this package depended on before, and it is superseded here
 because it inflates PNG pixel data without bound. Falling back to that release
 would reopen the unbounded inflation, which the requirement on bounded decompression and its test would then
 report. The risk the dependency carries is
