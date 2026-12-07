@@ -19,7 +19,7 @@ decides at what values.
 The class is sealed and public. Instances are immutable after construction.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------------------ | --------------- | ------------------------------------------ |
 | `NearDuplicateThreshold` | `double` | A number in the inclusive range 0.0 to 1.0 |
 | `RecallCount` | `int` | Not negative |
 | `Default` | `MemoryOptions` | A shared instance carrying both defaults |

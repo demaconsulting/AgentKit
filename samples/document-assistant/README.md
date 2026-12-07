@@ -217,7 +217,7 @@ to standard error and exits with code 1; Ctrl-C still ends the run cleanly with 
 ## Options
 
 | Option | Description |
-| --- | --- |
+| -------- | ------------- |
 | `--workspace <path>` | Folder relative paths anchor to, and which is granted. **Required.** |
 | `--session <path>` | Folder for agent-written artifacts. Granted read-write; created if absent. |
 | `--read-only-workspace` | Grant the workspace read-only; the session folder stays writable. |

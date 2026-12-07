@@ -14,7 +14,7 @@ decisions — which embedding backend, which controls, which persistence — ent
 The class is sealed and immutable after construction.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------ | --------------------- | ------------------------------------------ |
 | `_generator` | `IEmbeddingGenerator` | Non-null; never inspected |
 | `_options` | `MemoryOptions` | Non-null; supplied controls or the default |
 | `_store` | `IMemoryStore?` | Null when the application supplied none |

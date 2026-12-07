@@ -140,7 +140,7 @@ host process with it, which is the one outcome a damage ceiling must not have.
 ### Data Model
 
 | Member | Type | Description |
-| --- | --- | --- |
+| -------------------------------- | ------------- | ----------------------------------------------------------------- |
 | `MaxReadBytes` | `int` | Ceiling on the bytes a tool may read from one source. |
 | `MaxResultCharacters` | `int` | Ceiling on the characters a tool result may return to the model. |
 | `MaxBinaryBytes` | `int` | Ceiling on the bytes of binary content a tool may return. |
@@ -197,7 +197,7 @@ applied.
 ### Error Handling
 
 | Condition | Handling |
-| --- | --- |
+| ----------------------------- | --------------------------------------------- |
 | A negative ceiling supplied | `ArgumentOutOfRangeException` propagates |
 | A zero ceiling supplied | Not an error; accepted and exposed as zero |
 

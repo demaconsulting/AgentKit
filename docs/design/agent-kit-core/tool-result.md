@@ -33,7 +33,7 @@ The class is static and stateless and is therefore safe for concurrent use.
 composed:
 
 | Member | Type | Description |
-| --- | --- | --- |
+| ------------------ | ---------------- | ----------------------------------------------------------------- |
 | `DenialPrefix` | `const string` | The fixed word introducing a refusal. |
 | `RedirectPrefix` | `const string` | The fixed opening of the classification sentence. |
 | `RedirectSuffix` | `const string` | The fixed close of the classification sentence. |
@@ -41,7 +41,7 @@ composed:
 `DenialReason` names the situations a tool may refuse for:
 
 | Member | Value | The situation it names |
-| --- | --- | --- |
+| ----------------------------- | ------- | ------------------------------------------------------------- |
 | `PathNotPermitted` | 1 | The requested path lies outside the permitted location. |
 | `ResourceTooLarge` | 2 | The resource exceeds a ceiling the host configured. |
 | `UnsupportedMediaType` | 3 | The media type is not one this tool can handle. |

@@ -22,7 +22,7 @@ composition can withhold the family from a host that cannot delegate.
 The class is sealed and immutable after construction; it is safe for concurrent use.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| --------------------------- | --------------------------- | ------------------------------------------------------ |
 | `FamilyPrefix` (constant) | `string` | `agent`; leads every tool name it creates |
 | `IToolPack.FamilyPrefix` | `string` | Reports the constant above |
 | `RequiredCapabilities` | `HostCapabilities` | `Delegation`; the family is gated on it |

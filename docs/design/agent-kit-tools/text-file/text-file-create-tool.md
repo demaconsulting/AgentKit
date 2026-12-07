@@ -19,7 +19,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | -------------------------------------------------------------- |
 | `ToolName` | `string` | `text_file_create`; public constant; carries the family prefix |
 | `ToolDescription` | `string` | Non-empty; the basis on which a model chooses this tool |
 | Denial messages | `string` | Tool-composed constants; policy denials come from policy |

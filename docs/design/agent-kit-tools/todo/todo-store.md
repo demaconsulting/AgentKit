@@ -23,7 +23,7 @@ The class is sealed and internal. One instance is allocated by `TodoPack.CreateT
 composition and shared by that composition's list, set and remove tools.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| -------- | ---------------- | ------------------------------------------------------------- |
 | `_gate` | `object` | Lock guarding all access to `_items` |
 | `_items` | `List<TodoItem>` | Insertion order preserved; identifiers unique inside the list |
 

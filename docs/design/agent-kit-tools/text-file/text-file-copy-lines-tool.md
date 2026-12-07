@@ -21,7 +21,7 @@ The class is static and holds no state. A constructed tool captures two immutabl
 `PathPolicy` supplied by the pack and the `TextFileLineBuffers` instance shared with cut and paste.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | --------------------- | ----------------------------------------------------------- |
 | `ToolName` | `string` | `text_file_copy_lines`; public constant; carries the prefix |
 | `ToolDescription` | `string` | Non-empty; explains the 1-based inclusive range |
 | `PathPolicy` | `PathPolicy` | Captured by the guarded delegate |

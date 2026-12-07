@@ -24,7 +24,7 @@ tool executed correctly). Each runtime item's verification document
 ## Runtime OTS Items
 
 | OTS Item | Verification Approach |
-| --- | --- |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
 | CanvasNet | AgentKit tests: images built in-test, read, cropped, drawn and compared |
 | HelpCards | AgentKit tests reading the filtered drawing help through the diagram help tool |
 | Microsoft.Agents.AI | AgentKit integration tests building an agent from an IChatClient |

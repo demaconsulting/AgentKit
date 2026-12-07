@@ -28,7 +28,7 @@ The class is static and holds no state. A constructed tool holds exactly two cap
 replaced afterwards.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | --------------------- | ---------------------------------------------------------- |
 | `ToolName` | `string` | `text_file_write`; public constant; carries family prefix |
 | `ToolDescription` | `string` | Non-empty; names the sibling tools and the recovery slot |
 | Denial messages | `string` | Tool-composed constants; policy denials come from policy |

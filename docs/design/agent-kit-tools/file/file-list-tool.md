@@ -19,7 +19,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ---------------------- | -------- | ------------------------------------------------------- |
 | `ToolName` | `string` | `file_list`; public constant; carries the family prefix |
 | `DefaultSearchPattern` | `string` | `*`; used when no pattern is supplied |
 | `RecursivePrefix` | `string` | `**/`; accepted and stripped before enumeration |

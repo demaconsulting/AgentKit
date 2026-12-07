@@ -67,7 +67,7 @@ the wrapped form must not read it as a regression.
 Verified against the `Microsoft.Extensions.AI.Abstractions` version this library pins:
 
 | Declared return type | Value returned | Without the guard | With the guard |
-| --- | --- | --- | --- |
+| ------------------------ | --------------------- | --------------------------------------- | ------------------- |
 | `Task<object>` | `DataContent` | `JsonElement` (a `data:` URI in JSON) | `DataContent` |
 | `Task<object>` | `List<AIContent>` | `JsonElement` (a JSON array) | `List<AIContent>` |
 | `Task<object>` | `string` | `JsonElement` (a JSON string) | `string` |

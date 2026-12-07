@@ -21,7 +21,7 @@ a job that quietly loses its fourth phase.
 The subsystem contains five units:
 
 | Unit | Responsibility |
-| --- | --- |
+| ---------------- | ------------------------------------------------------------------------- |
 | `TodoStore` | Holds one agent's flat task list; internal, allocated per composition |
 | `TodoListTool` | Publishes `todo_list`: reports the list in the order it was written down |
 | `TodoSetTool` | Publishes `todo_set`: adds a step, or updates one already carrying its id |
@@ -37,7 +37,7 @@ family prefix — and the store one composition holds is not reachable from anot
 tools.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------------- | --------- | ---------------------------- | -------------------------------------- |
 | `TodoPack` | Outbound | AgentKitCore `IToolPack` | Prefix `todo`; no capability |
 | `Todo*Tool.ToolName` | Outbound | `string` constant | The name each tool is published under |
 | `TodoPack.SuggestedInstruction` | Outbound | `string` constant | Instruction text for the agent |

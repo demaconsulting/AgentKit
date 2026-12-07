@@ -24,7 +24,7 @@ file as the thing being managed.
 The subsystem contains eight units:
 
 | Unit | Responsibility |
-| --- | --- |
+| ------------------------- | ----------------------------------------------------------------------- |
 | `FileListTool` | Publishes `file_list`: lists permitted files of any type |
 | `FileCopyTool` | Publishes `file_copy`: copies one readable file to one writable path |
 | `FileMoveTool` | Publishes `file_move`: moves one writable source to one writable path |
@@ -54,7 +54,7 @@ publishes. Each tool's factory is `internal`, so a tool cannot be obtained excep
 that claims its family prefix.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| -------------------- | --------- | ---------------------------- | ------------------------------------- |
 | `FilePack` | Outbound | AgentKitCore `IToolPack` | Prefix `file`; no capability |
 | `File*Tool.ToolName` | Outbound | `string` constant | The name each tool is published under |
 | `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction |

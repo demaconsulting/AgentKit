@@ -88,7 +88,7 @@ family on a host that will not delegate, contributes no tools because the compos
 its pack for them.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------- | ------------------ | ---------------------------- | -------------------------------------- |
 | `IToolPack` | Outbound | AgentKitCore pack contract | Implemented by each family |
 | `ToolPackBuilder` | Inbound/Outbound | AgentKitCore composition | Governed by one `PathPolicy` |
 | `TextFilePack` | Outbound | AgentKitCore pack contract | Prefix `text_file`; no capability |

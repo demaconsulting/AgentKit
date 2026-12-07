@@ -23,7 +23,7 @@ The class is sealed and internal. One instance is allocated by `TextFilePack.Cre
 composition and shared by that composition's write, cut, copy and paste tools.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | ---------------------------- | -------------------------------------------------------- |
 | `DefaultSlot` | `string` | `default`; used when cut, copy or paste supplies no name |
 | `OverwrittenSlot` | `string` | `overwritten`; where a write puts content it displaces |
 | `_gate` | `object` | Lock guarding all access to `_slots` |

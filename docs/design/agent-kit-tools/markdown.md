@@ -20,7 +20,7 @@ levels are reported without changing how section ends are computed.
 The subsystem contains two units:
 
 | Unit | Responsibility |
-| --- | --- |
+| --------------------- | -------------------------------------------------------------------- |
 | `MarkdownOutlineTool` | Publishes `markdown_outline`: reports heading sections and ranges |
 | `MarkdownPack` | Publishes the outline tool as one family under the `markdown` prefix |
 
@@ -31,7 +31,7 @@ unit publishes. The tool's factory is `internal`, so a tool cannot be obtained e
 pack that claims its family prefix.
 
 | Interface | Direction | Format | Constraints |
-| --- | --- | --- | --- |
+| ------------------------------ | --------- | ---------------------------- | --------------------------------- |
 | `MarkdownPack` | Outbound | AgentKitCore `IToolPack` | Prefix `markdown`; no capability |
 | `MarkdownOutlineTool.ToolName` | Outbound | `string` constant | `markdown_outline` |
 | Structured outline result | Outbound | ToolResult structured object | Path, section count and sections |

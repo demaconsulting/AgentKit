@@ -20,7 +20,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ------------------ | -------- | ------------------------------------------------------- |
 | `ToolName` | `string` | `markdown_outline`; public constant; carries the prefix |
 | `MaxHeadingLevel` | `int` | `6`; greatest ATX heading level Markdown defines |
 | `MaxHeadingIndent` | `int` | `3`; four spaces begins an indented code block |

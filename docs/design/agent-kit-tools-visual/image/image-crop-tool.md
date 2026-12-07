@@ -57,7 +57,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 `PathPolicy` supplied at construction — and that value is immutable.
 
 | Member | Type | Invariant |
-| --- | --- | --- |
+| ----------------- | -------- | -------------------------------------------------------------- |
 | `ToolName` | `string` | `image_crop`; public constant; carries the family prefix |
 | `ToolDescription` | `string` | Non-empty; names the coordinate space and both outcomes |
 | Croppable set | `string` | Held by `ImageMediaTypes`; interpolated into its refusals |
@@ -70,7 +70,7 @@ has to reach. The fifth stays here, because it names *what* could not be written
 that produced it knows that:
 
 | Constant | Reason | Why that reason |
-| --- | --- | --- |
+| ------------------------------------- | ---------------- | ----------------------------------------------------- |
 | `ImageDestination.MustBePng` | `InvalidRequest` | No file exists yet whose type could be unsupported |
 | `ImageDestination.IsDirectory` | `InvalidRequest` | Matches `TextFileCreateTool.PathIsDirectory` |
 | `ImageDestination.Exists` | `InvalidRequest` | Matches `TextFileCreateTool.FileExists` |
