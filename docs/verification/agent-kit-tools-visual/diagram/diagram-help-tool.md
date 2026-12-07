@@ -66,7 +66,7 @@ flowchart; `Mermaid/Graph` (an alias, in other case, with spaces) returns the sa
 
 **Test**: `DiagramHelpTool_Help_HostOrientedCards_AreHidden`
 
-The `mermaid` card lists `mermaid/flowchart` in its `## Cards` section and names `mermaid/options` nowhere;
+The `mermaid` card lists `mermaid/flowchart` in its `## Subtopics` section and names `mermaid/options` nowhere;
 `mermaid/options` and `files` are refused as `TargetNotFound`. Also evidence for `AgentKit-OTS-HelpCards-TagFilter`.
 
 ##### AgentKitToolsVisual-Diagram-HelpTool-UnknownTopicSuggests: An Unknown Topic Is Refused With Suggestions

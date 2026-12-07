@@ -51,7 +51,7 @@ Internal: the pack filters the catalog and supplies it.
   its summary — then a line inviting a call with a topic id.
 - **A topic**: `catalog.Find(topic.Trim())`, which matches ids and aliases case-insensitively. The
   answer is the engine's `Render` of the card: its title as a heading, its summary, aliases and body,
-  the topics below it under `## Cards`, its examples under `## Examples` — each with its name, kind,
+  the topics below it under `## Subtopics`, its examples under `## Examples` — each with its name, kind,
   file name, description and full content in a fenced block of its language — and the topics beside
   it under `## See also`.
 - **An unknown topic**: `Denied(TargetNotFound)` with `No help topic '<topic>'.` (the echo limited

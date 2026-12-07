@@ -53,8 +53,8 @@ receive it; `AgentKitTools` references no imaging library.
   color type, including palette-indexed and grayscale files, with palette indices resolved through the file's own
   palette. Decompression is bounded by the size the header declares: pixel data that would inflate beyond it is rejected
   without being inflated, which is what makes the family's header-based decode budget a bound on what decoding actually
-  allocates rather than only on the decoded buffer. This bound arrived in the prerelease line pinned here; the earlier
-  stable release inflated the whole stream before checking its length, so a file inside the binary ceiling could
+  allocates rather than only on the decoded buffer. This bound arrived in the pinned release; the earlier stable
+  release inflated the whole stream before checking its length, so a file inside the binary ceiling could
   allocate gigabytes before being refused
 - JPEG decoding — baseline and progressive frames, one-component and three-component, with the
   common chroma-subsampling factors
@@ -138,13 +138,10 @@ given bytes too, never the input's path, but it opens the files a drawn document
 only under the file-access policy the Rendering subsystem maps from the access policy; see
 *VisualAccess Unit Design*.
 
-**Release precondition.** The version pinned in the project file is a prerelease. The library's
+**Version floor.** The version pinned in the project file is a stable release. The library's
 earlier stable release is the one this package depended on before, and it is superseded here
-because it inflates PNG pixel data without bound. A non-prerelease release of `AgentKitToolsVisual`
-therefore requires a non-prerelease CanvasNet release that carries the bound first, because a stable
-package must not carry a prerelease transitive dependency. Falling back to the earlier stable
-release instead would reopen the
-unbounded inflation, which the requirement on bounded decompression and its test would then
-report. This is recorded here rather than discovered at release time. The risk it carries is
+because it inflates PNG pixel data without bound. Falling back to that release
+would reopen the unbounded inflation, which the requirement on bounded decompression and its test would then
+report. The risk the dependency carries is
 small: the library is produced by the same organization under the same template and quality gates,
 is MIT licensed, ships no native binaries and contains no unsafe code.

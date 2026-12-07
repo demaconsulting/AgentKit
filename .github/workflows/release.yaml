@@ -73,6 +73,7 @@ jobs:
           artifacts: artifacts/*
           bodyFile: artifacts/build_notes.md
           generateReleaseNotes: false
+          prerelease: ${{ contains(inputs.version, '-') }}
 
       - name: NuGet login
         if: inputs.publish == 'publish'
