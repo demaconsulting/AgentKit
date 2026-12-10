@@ -74,6 +74,8 @@
     <!-- Referenced explicitly rather than taken transitively through OllamaSharp: DelegatingChatClient
          and ChatOptions appear on this package's own public surface, so the dependency is direct. -->
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
+    <!-- Pinned for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg): Microsoft.Extensions.AI.Abstractions brings in a vulnerable System.Text.Json 10.0.13. Remove once it depends on a patched version. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <!-- Build-time only: PrivateAssets="All" keeps the documentation generator out of any
          consuming project's dependency graph. -->
     <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.5.12" PrivateAssets="All" />

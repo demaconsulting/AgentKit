@@ -82,6 +82,8 @@
          or later because 0.1.0 inflates PNG data without bound. See 'CanvasNet OTS Integration
          Design'. -->
     <PackageReference Include="DemaConsulting.CanvasNet.Viewer" Version="0.2.0" />
+    <!-- Pinned for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg): DemaConsulting.AgentKit.Core (via Microsoft.Extensions.AI.Abstractions) brings in a vulnerable System.Text.Json 10.0.13. Remove once it depends on a patched version. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Build Tool Dependencies -->
