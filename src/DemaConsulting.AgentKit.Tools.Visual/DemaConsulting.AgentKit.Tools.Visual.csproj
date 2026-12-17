@@ -94,7 +94,7 @@
     <!-- Build-time only: PrivateAssets="All" keeps the documentation generator out of any
          consuming project's dependency graph. -->
     <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.5.12" PrivateAssets="All" />
-    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.4" PrivateAssets="all" />
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.5" PrivateAssets="all" />
     <PackageReference Include="Polyfill" Version="11.4.5" PrivateAssets="All" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
   </ItemGroup>
@@ -126,9 +126,10 @@
   </ItemGroup>
 
   <!-- Reviewed license conclusions of the shipped third-party packages (Polyfill is source-only and compiled in).
-       Not concluded, because the evidence shows more than the declared license (owner decisions pending):
        System.Text.Encodings.Web (embedded Unicode data), System.Numerics.Tensors (code derived from a BSD-3-Clause
-       project) and DemaConsulting.CanvasNet, .MathMl, .Mermaid and .VegaLite (bundled fonts and third-party code). -->
+       project) and DemaConsulting.CanvasNet, .MathMl and .Mermaid (bundled fonts and third-party code) are concluded in
+       the 2026-12-17 group below. DemaConsulting.CanvasNet.VegaLite is left unconcluded: it will be covered by
+       CanvasNet's own SbomMark SBOM. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Polyfill" Version="[11.0.0, 12.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream license.txt at 11.4.5 (MIT text); source-only reviewed 2026-12-13" />
@@ -160,6 +161,19 @@
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
     <SbomMarkConclude Include="System.Text.Json" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
+  </ItemGroup>
+
+  <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet" Version="[0.2.0, 0.3.0)" Declared="MIT"
+                      License="MIT AND OFL-1.1-RFN AND OFL-1.1-no-RFN" Reason="nuspec MIT; bundled Liberation and Noto fonts; decided 2026-12-17 under owner AND policy" />
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Mermaid" Version="[0.2.0, 0.3.0)" Declared="MIT"
+                      License="MIT AND ISC AND BSD-3-Clause" Reason="nuspec MIT; ports of MIT, ISC, BSD-3 JS libraries; decided 2026-12-17 under owner AND policy" />
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.MathMl" Version="[0.2.0, 0.3.0)" Declared="MIT"
+                      License="MIT AND Unicode-3.0 AND W3C-20150513" Reason="nuspec MIT; Unicode and W3C derived data tables; decided 2026-12-17 under owner AND policy" />
+    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 11.0.0)" Declared="MIT"
+                      License="MIT AND BSD-3-Clause" Reason="nuspec MIT; aocl-libm-ose BSD-3-Clause code; decided 2026-12-17 under owner AND policy" />
+    <SbomMarkConclude Include="System.Text.Encodings.Web" Version="[10.0.0, 11.0.0)" Declared="MIT"
+                      License="MIT AND Unicode-3.0" Reason="nuspec MIT; Unicode-3.0 data bitmap in dll; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->
