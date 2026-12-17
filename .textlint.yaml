@@ -176,13 +176,6 @@ words:
   - Hlink
   - Foregnd
   - Visio
-  # Names in the SBOM decoration of the cividis color map that DemaConsulting.CanvasNet.VegaLite contains: the
-  # color map, its authors, the repository (cmaputil) that publishes it and the copyright holder of its license.
-  - Anderton
-  - Battelle
-  - cividis
-  - cmaputil
-  - Renslow
 
 ignorePaths:
   - '**/.git/**'

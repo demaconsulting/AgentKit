@@ -35,10 +35,8 @@ no bundled assets and no list of published projects are needed.
 Each project lists a `SbomMarkConclude` item per shipped third-party package that was reviewed, with the declared
 license, the concluded license and the reason. A shipped package whose review showed more than its declared license
 (bundled data or third-party code under further licenses) carries the conjunction that the owner decided on
-2026-12-17 (for example `MIT AND Unicode-3.0`). The one conclusion that names a license without an SPDX identifier,
-`DemaConsulting.CanvasNet.VegaLite`, is stated in the decoration file
-`src/DemaConsulting.AgentKit.Tools.Visual/sbom-vegalite-decoration.yaml`, because an `SbomMarkConclude` item cannot name
-a `LicenseRef`; that file also supplies the text of the license. A stale
+2026-12-17 (for example `MIT AND Unicode-3.0`). `DemaConsulting.CanvasNet.VegaLite` is left unconcluded and keeps its
+declared license, because CanvasNet will cover it in its own SbomMark SBOM. A stale
 review stays a visible warning (`WarningsNotAsErrors` names `SBM3046` and `SBM3049`), so that a dependency update does
 not fail the build.
 

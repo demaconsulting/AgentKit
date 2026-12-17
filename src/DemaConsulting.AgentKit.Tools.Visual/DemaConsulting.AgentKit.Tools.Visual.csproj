@@ -46,7 +46,7 @@
          SbomMarkDecorationFile names the file that credits the author of the source-only Polyfill package,
          whose nuspec names only the package as its author. -->
     <SbomMarkConformance>ntia-2021</SbomMarkConformance>
-    <SbomMarkDecorationFile>..\sbom-decoration.yaml;sbom-vegalite-decoration.yaml</SbomMarkDecorationFile>
+    <SbomMarkDecorationFile>..\sbom-decoration.yaml</SbomMarkDecorationFile>
 
     <!-- API Documentation Configuration -->
     <!-- ApiMark turns this project's XML doc comments into gradually-disclosed Markdown API
@@ -127,9 +127,9 @@
 
   <!-- Reviewed license conclusions of the shipped third-party packages (Polyfill is source-only and compiled in).
        System.Text.Encodings.Web (embedded Unicode data), System.Numerics.Tensors (code derived from a BSD-3-Clause
-       project) and DemaConsulting.CanvasNet, .MathMl, .Mermaid and .VegaLite (bundled fonts and third-party code) are
-       concluded in the 2026-12-17 group below; the .VegaLite conclusion names a LicenseRef, which an SbomMarkConclude
-       item cannot carry, so it is in sbom-vegalite-decoration.yaml together with the license text. -->
+       project) and DemaConsulting.CanvasNet, .MathMl and .Mermaid (bundled fonts and third-party code) are concluded in
+       the 2026-12-17 group below. DemaConsulting.CanvasNet.VegaLite is left unconcluded: it will be covered by
+       CanvasNet's own SbomMark SBOM. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Polyfill" Version="[11.0.0, 12.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream license.txt at 11.4.5 (MIT text); source-only reviewed 2026-12-13" />
