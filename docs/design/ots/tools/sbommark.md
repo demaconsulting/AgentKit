@@ -45,5 +45,6 @@ The `sbommark` command is also consumed as a dotnet tool restored from the tool 
 any finding. A further informational step runs `dotnet sbommark check <package> --profile bsi-tr-03183-2` for each
 package and never fails the job. The build job also runs
 `dotnet fileassert --results artifacts/fileassert-sbommark-{os}.trx sbommark`, which asserts that every package
-contains both SBOMs and stores the results as OTS evidence. Each invocation is a single process call with no persistent
-state.
+contains both SBOMs and stores the results as OTS evidence. The build-docs job runs `dotnet sbommark report` on each
+package of the Windows build, which gives the build notes one dependency section per package. Each invocation is a
+single process call with no persistent state.

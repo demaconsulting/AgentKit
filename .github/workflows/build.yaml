@@ -468,7 +468,7 @@ jobs:
           dotnet versionmark --capture --job-id "build-docs" \
             --output "artifacts/versionmark-build-docs.json" -- \
             dotnet git pandoc canvasnet weasyprint sarifmark sonarmark reqstream \
-            buildmark versionmark reviewmark fileassert sysml2tools
+            buildmark versionmark reviewmark fileassert sysml2tools sbommark
           echo "✓ Tool versions captured"
 
       # === PREPARE DOCUMENT OUTPUT ===
@@ -530,6 +530,40 @@ jobs:
         run: |
           echo "=== Build Notes Report ==="
           cat docs/build_notes/generated/build_notes.md
+
+      # SbomMark reports the SBOM embedded in each package of this run (windows build, matching this job's OS):
+      # one section for each of the six packages. The package ids share prefixes (Tools and Tools.Visual), so
+      # the packages are named explicitly rather than globbed.
+      - name: Download packages for SBOM reports
+        uses: actions/download-artifact@v8
+        with:
+          name: packages-windows-latest
+          path: sbom-packages
+
+      - name: Generate SBOM Reports with SbomMark
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          report() {
+            dotnet sbommark report "sbom-packages/DemaConsulting.AgentKit.$1.${VERSION}.nupkg" \
+              --depth 1 --dependencies all --group license --title "$2 Dependency Report" \
+              --output "docs/build_notes/generated/sbom-$3.md"
+          }
+          report Core "Core" core
+          report Tools "Tools" tools
+          report Tools.Visual "Tools Visual" tools-visual
+          report Agents.ChatClient "Agents ChatClient" agents-chatclient
+          report Agents.Copilot "Agents Copilot" agents-copilot
+          report Agents.Ollama "Agents Ollama" agents-ollama
+
+      - name: Display SBOM Reports
+        shell: bash
+        run: |
+          for report in docs/build_notes/generated/sbom-*.md; do
+            echo "=== ${report} ==="
+            cat "${report}"
+          done
 
       - name: Publish Tool Versions
         shell: bash
