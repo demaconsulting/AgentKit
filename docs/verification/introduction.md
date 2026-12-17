@@ -287,6 +287,7 @@ the parts of the repository's Toolchain rather than of any system:
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
+- **SbomMark** — package SBOM generation and checking tool
 - **SonarMark** — SonarCloud quality report tool
 - **SonarScanner** — SonarCloud static analysis scanner
 - **SysML2Tools** — architecture model lint and diagram rendering tool

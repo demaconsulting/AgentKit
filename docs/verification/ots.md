@@ -47,6 +47,7 @@ tool executed correctly). Each runtime item's verification document
 | ReqStream | Self-validation CLI suite plus pipeline evidence via --enforce traceability |
 | ReviewMark | Self-validation CLI suite plus pipeline evidence via review plan/report |
 | SarifMark | Self-validation CLI suite plus pipeline evidence via SARIF markdown report |
+| SbomMark | Self-validation CLI suite plus pipeline evidence via package verification, checks, and FileAssert |
 | SonarMark | Self-validation CLI suite plus pipeline evidence via SonarCloud report |
 | SonarScanner | Pipeline evidence: FileAssert check of the submitted analysis task (no self-validation) |
 | SysML2Tools | Self-validation CLI suite plus pipeline evidence via lint and rendered SVGs |
