@@ -81,7 +81,7 @@
     <!-- Pinned for CVE-2026-128145 (GHSA-jhxf-6qff-p2jg): DemaConsulting.AgentKit.Core (via Microsoft.Extensions.AI.Abstractions) brings in a vulnerable System.Text.Json 10.0.13. Remove once it depends on a patched version. -->
     <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.5.12" PrivateAssets="All" />
-    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.4" PrivateAssets="all" />
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.1.5" PrivateAssets="all" />
     <PackageReference Include="Polyfill" Version="11.4.5" PrivateAssets="All" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
   </ItemGroup>
@@ -113,7 +113,7 @@
   </ItemGroup>
 
   <!-- Reviewed license conclusions of the shipped third-party packages (Polyfill is source-only and compiled in).
-       Not concluded: System.Text.Encodings.Web, whose assembly embeds Unicode data (owner decision pending). -->
+       System.Text.Encodings.Web, whose assembly embeds Unicode data, is concluded in the 2026-12-17 group below. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Polyfill" Version="[11.0.0, 12.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream license.txt at 11.4.5 (MIT text); source-only reviewed 2026-12-13" />
@@ -123,6 +123,11 @@
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
     <SbomMarkConclude Include="System.Text.Json" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
+  </ItemGroup>
+
+  <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
+    <SbomMarkConclude Include="System.Text.Encodings.Web" Version="[10.0.0, 11.0.0)" Declared="MIT"
+                      License="MIT AND Unicode-3.0" Reason="nuspec MIT; Unicode-3.0 data bitmap in dll; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->

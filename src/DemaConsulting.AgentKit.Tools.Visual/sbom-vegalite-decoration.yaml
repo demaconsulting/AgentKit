@@ -1,0 +1,68 @@
+---
+schema: sbommark-decoration/1
+# The reviewed license conclusion of DemaConsulting.CanvasNet.VegaLite (decided 2026-12-17 under the owner's AND
+# policy). The package declares MIT but also carries third-party code and data: BSD-3-Clause, ISC, Apache-2.0 and CC0-1.0
+# material and the color values of the cividis color map, whose license (the Battelle Memorial Institute license of
+# the cmaputil repository) has no SPDX identifier and so is the local license LicenseRef-cmaputil-Battelle. An SbomMarkConclude
+# item cannot name a LicenseRef (SBM3048), so the conclusion is stated here, and the text of the license is supplied by
+# the component below. The text is the section "cmaputil" of licenses/LICENSE-cividis.txt of the package, reproduced
+# exactly. Reviewed for DemaConsulting.CanvasNet.VegaLite 0.2.0 to 0.2.2.
+components:
+  - id: cividis-color-map
+    name: "cividis color map values (cmaputil)"
+    version: "2017"
+    kind: data
+    purl: "pkg:generic/cmaputil-cividis@2017"
+    supplier: {organization: "Battelle Memorial Institute", url: "https://github.com/pnnl/cmaputil"}
+    manufacturer: {organization: "Battelle Memorial Institute", url: "https://github.com/pnnl/cmaputil"}
+    homepage: "https://github.com/pnnl/cmaputil"
+    source: "https://github.com/pnnl/cmaputil"
+    copyright: "Copyright (c) 2017, Battelle Memorial Institute"
+    description: >-
+      The color values of the cividis color map (Jamie R. Nunez, Christopher R. Anderton and Ryan S. Renslow, Pacific
+      Northwest National Laboratory), published by Vega as samples of the polynomial approximation that
+      d3-scale-chromatic uses and compiled into DemaConsulting.CanvasNet.VegaLite.
+    license: "LicenseRef-cmaputil-Battelle"
+    concluded-license: "LicenseRef-cmaputil-Battelle"
+    dependencies-complete: false
+    license-text: |
+      Copyright (c) 2017, Battelle Memorial Institute
+
+      1.  Battelle Memorial Institute (hereinafter Battelle) hereby grants
+      permission to any person or entity lawfully obtaining a copy of this software
+      and associated documentation files (hereinafter “the Software”) to
+      redistribute and use the Software in source and binary forms, with or without
+      modification. Such person or entity may use, copy, modify, merge, publish,
+      distribute, sublicense, and/or sell copies of the Software, and may permit
+      others to do so, subject to the following conditions:
+
+      + Redistributions of source code must retain the above copyright notice, this
+      list of conditions and the following disclaimers.
+
+      + Redistributions in binary form must reproduce the above copyright notice,
+      this list of conditions and the following disclaimer in the documentation
+      and/or other materials provided with the distribution.
+
+      + Other than as used herein, neither the name Battelle Memorial Institute or
+      Battelle may be used in any form whatsoever without the express written
+      consent of Battelle.
+
+      2.  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+      "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+      THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+      ARE DISCLAIMED. IN NO EVENT SHALL BATTELLE OR CONTRIBUTORS BE LIABLE FOR ANY
+      DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+      (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+      LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+      ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+      (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+      SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+overrides:
+  - match: {name: DemaConsulting.CanvasNet.VegaLite, version: "0.2.0"}
+    concluded-license: "MIT AND BSD-3-Clause AND ISC AND Apache-2.0 AND CC0-1.0 AND LicenseRef-cmaputil-Battelle"
+    dependencies-complete: false
+relationships:
+  - from: "purl:pkg:nuget/DemaConsulting.CanvasNet.VegaLite@0.2.0"
+    type: derived-from
+    to: cividis-color-map
+    comment: "The cividis color values in the VegaLite assembly were adapted from the cmaputil sample values (licenses/LICENSE-cividis.txt of the package)"
