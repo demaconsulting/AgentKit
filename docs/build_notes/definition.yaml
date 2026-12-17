@@ -6,6 +6,12 @@ input-files:
   - docs/build_notes/title.txt
   - docs/build_notes/introduction.md
   - docs/build_notes/generated/build_notes.md
+  - docs/build_notes/generated/sbom-core.md
+  - docs/build_notes/generated/sbom-tools.md
+  - docs/build_notes/generated/sbom-tools-visual.md
+  - docs/build_notes/generated/sbom-agents-chatclient.md
+  - docs/build_notes/generated/sbom-agents-copilot.md
+  - docs/build_notes/generated/sbom-agents-ollama.md
   - docs/build_notes/generated/versions.md
 template: template.html
 table-of-contents: true

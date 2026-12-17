@@ -89,6 +89,11 @@ words:
   - reqstream
   - reviewmark
   - sarifmark
+  - sbommark
+  - sboms
+  - cyclonedx
+  - chatclient
+  - Cropp
   - sonarmark
   - svgz
   - sysml
