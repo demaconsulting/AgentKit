@@ -167,7 +167,7 @@ if ($Changed) {
         # review-plan: the same inputs as ReviewMark (its definition and the files its patterns track)
         $inputsChanged['review-plan'] = $inputsChanged.reviewmark
 
-        # document-sets: the documentation tree (chapter files, definition.yaml files) and the SysML2 model
+        # document-sets: the documentation tree (chapter files, printmark.yaml files) and the SysML2 model
         $inputsChanged['doc-sets'] = Test-AnyMatch $files '^docs/'
 
         # tool-names: the C# sources that declare tool names, README.md, and the user guide
@@ -337,21 +337,21 @@ if ($run['review-plan']) {
 
 # [PROJECT-SPECIFIC] Document-set completeness.
 #
-# Pandoc builds each document from the ordered 'input-files' list in its definition.yaml and
-# reports nothing about a chapter the list omits: the omitted chapter is simply absent from the
-# output. ReviewMark, ReqStream and 'sysml2tools lint' all read the chapter files directly and
-# so pass while the shipped document is missing them. That is how the Todo, Memory and Agent
-# families - three of seven, including every memory tool - plus ImagePromotingChatClient and
+# PrintMark builds each document from the ordered 'files' list of its printmark.yaml (paths relative to
+# the project file) and, unless run with --strict, reports nothing about a chapter the list omits: the
+# omitted chapter is simply absent from the output. ReviewMark, ReqStream and 'sysml2tools lint' all read
+# the chapter files directly and so pass while the shipped document is missing them. That is how the Todo,
+# Memory and Agent families - three of seven, including every memory tool - plus ImagePromotingChatClient and
 # TextFileCopyLinesTool were dropped from the Design and Verification documents and stayed
 # dropped across two releases.
 #
 # Two directions are checked, because each catches an omission the other cannot:
-#   (1) disk vs. definition - every non-generated chapter file under a document set is listed,
+#   (1) disk vs. project - every non-generated chapter file under a document set is listed,
 #       and every non-generated entry listed actually exists. Catches a chapter that was
 #       written but never wired into the document, and an entry left behind after a rename.
-#   (2) model vs. definition - every 'designFiles' and 'verificationFiles' artifact location
+#   (2) model vs. project - every 'designFiles' and 'verificationFiles' artifact location
 #       recorded in the SysML2 model's 'metadata info : SoftwareInfo' annotations names a file
-#       that exists AND is listed in that document's definition.yaml. Catches a modelled unit
+#       that exists AND is listed in that document's printmark.yaml. Catches a modelled unit
 #       whose chapter was never written at all, which direction (1) cannot see. The check fails
 #       if the model yields no such locations at all, so a change to the metadata convention
 #       cannot silently turn it into a no-op.
@@ -360,15 +360,19 @@ if ($run['review-plan']) {
 if ($run['doc-sets']) {
     Write-Host "Linting: document-set completeness..."
 
-    $definitionEntries = @{}   # 'docs/<set>' -> string[] of listed .md paths
+    $definitionEntries = @{}   # 'docs/<set>' -> string[] of listed .md paths (repository-relative)
 
-    foreach ($definition in Get-ChildItem docs -Recurse -Filter definition.yaml -ErrorAction SilentlyContinue) {
+    foreach ($definition in Get-ChildItem docs -Recurse -Filter printmark.yaml -ErrorAction SilentlyContinue |
+            Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^printmark:\s*1\s*$' }) {
+        # Only real PrintMark projects (they declare 'printmark: 1'); other files that happen to be named
+        # printmark.yaml, such as the PrintMark OTS requirements under docs/reqstream, are not document sets.
         $setRoot = $definition.Directory
         $setKey = "docs/$($setRoot.Name)"
 
+        # Entries are relative to the project file; make them repository-relative like the model references
         $listed = [regex]::Matches(
             (Get-Content $definition.FullName -Raw),
-            '(?m)^\s*-\s+(\S+\.md)\s*$') | ForEach-Object { $_.Groups[1].Value }
+            '(?m)^\s*-\s+(\S+\.md)\s*(?:#.*)?$') | ForEach-Object { "$setKey/" + $_.Groups[1].Value }
         $definitionEntries[$setKey] = @($listed)
 
         $onDisk = Get-ChildItem $setRoot.FullName -Recurse -Filter *.md -ErrorAction SilentlyContinue |
@@ -377,7 +381,7 @@ if ($run['doc-sets']) {
 
         foreach ($chapter in $onDisk) {
             if ($listed -notcontains $chapter) {
-                Write-Host "document-set: $chapter exists but is not listed in $setKey/definition.yaml"
+                Write-Host "document-set: $chapter exists but is not listed in $setKey/printmark.yaml"
                 $lintError = $true
             }
         }
@@ -385,7 +389,7 @@ if ($run['doc-sets']) {
         foreach ($entry in $listed) {
             if ($entry -match '(^|/)generated/') { continue }
             if (-not (Test-Path $entry)) {
-                Write-Host "document-set: $setKey/definition.yaml lists $entry, which does not exist"
+                Write-Host "document-set: $setKey/printmark.yaml lists $entry, which does not exist"
                 $lintError = $true
             }
         }
@@ -423,7 +427,7 @@ if ($run['doc-sets']) {
                 $lintError = $true
             }
             elseif ($definitionEntries.ContainsKey($setKey) -and $definitionEntries[$setKey] -notcontains $ref.Path) {
-                Write-Host "document-set: the model references $($ref.Path), which $setKey/definition.yaml does not list"
+                Write-Host "document-set: the model references $($ref.Path), which $setKey/printmark.yaml does not list"
                 $lintError = $true
             }
         }

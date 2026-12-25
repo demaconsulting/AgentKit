@@ -59,10 +59,10 @@ Toolchain, not of any system.
 | --- | --- |
 | ApiMark | Generates Markdown API reference documentation from XML doc comments |
 | BuildMark | Generates build-notes documentation from GitHub Actions metadata |
-| CanvasNet Tool | Renders the diagrams of the documents (Pandoc filter) and the README images |
-| FileAssert | Validates generated documents (HTML/PDF) against acceptance criteria |
+| CanvasNet Tool | Draws and compares the README picture (banner and architecture figure) at authoring time |
+| FileAssert | Validates generated documents (PDF) against acceptance criteria |
 | LintMark | Lints and auto-fixes the Markdown files |
-| Pandoc | Converts Markdown documentation to HTML |
+| PrintMark | Compiles Markdown documentation directly to PDF/A-3u, drawing its diagrams |
 | ReqStream | Enforces requirements-to-test traceability |
 | ReviewMark | Enforces file review coverage and currency |
 | SarifMark | Converts CodeQL SARIF results into a markdown report |
@@ -72,7 +72,6 @@ Toolchain, not of any system.
 | SysML2Tools | Validates the SysML2 architecture model and renders its views to SVG |
 | TextLint | Spell-checks the documentation, configuration, and source files |
 | VersionMark | Captures and publishes tool-version information |
-| WeasyPrint | Converts HTML documentation to PDF |
 | xUnit | Discovers and executes unit and integration tests |
 | YamlLint | Lints and auto-fixes the YAML files |
 
