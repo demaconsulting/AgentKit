@@ -95,7 +95,7 @@ Help: <help tool> topic '<tag>/diagnostics'.
 
 ##### Rewrite(string text) and Scrub(string text, PathPolicy policy, string? inputFolder)
 
-`Rewrite` replaces "by the file-access policy '<name>'" with "by the access policy", "the allowed
+`Rewrite` replaces `by the file-access policy '<name>'` with "by the access policy", "the allowed
 roots" with "the locations the agent may read", and removes a trailing "Hint: …" the library
 appended. `Scrub` replaces, longest first, the working directory, every grant root and the input's
 folder with their form relative to the working directory (`.` for the working directory itself) or

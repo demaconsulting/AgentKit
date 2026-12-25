@@ -117,7 +117,7 @@ registered profile, and the five captured values for the rest of its life.
    `ResourceTooLarge` refusal naming the ceiling without retention of large outputs, and a retained
    preview with it — and any other answer is returned as text.
 
-##### DescribeTool(IReadOnlyList<AgentProfile> profiles)
+##### `DescribeTool(IReadOnlyList<AgentProfile> profiles)`
 
 Composes the tool description a model reads while choosing. Every registered profile's name is
 included; a profile's description is included where it has one, in parentheses beside the name.

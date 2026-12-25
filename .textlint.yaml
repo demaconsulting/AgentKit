@@ -85,6 +85,8 @@ words:
   - xunit
   - mklink
   - Pandoc
+  - pdfa
+  - printmark
   - Qube
   - reqstream
   - reviewmark

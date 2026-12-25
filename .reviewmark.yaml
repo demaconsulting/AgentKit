@@ -2187,13 +2187,13 @@ reviews:
       - "docs/verification/ots/ollamasharp.md"                             # OTS verification
       - "test/DemaConsulting.AgentKit.Agents.ChatClient.LiveTests/**/*.cs"      # opt-in live Ollama suite
 
-  # OTS-Pandoc Review (one per OTS item)
-  - id: OTS-Pandoc
-    title: Review that Pandoc Provides Required Functionality
+  # OTS-PrintMark Review (one per OTS item)
+  - id: OTS-PrintMark
+    title: Review that PrintMark Provides Required Functionality
     paths:
-      - "docs/reqstream/ots/tools/pandoc.yaml"                                   # OTS requirements
-      - "docs/design/ots/tools/pandoc.md"                                       # OTS integration design
-      - "docs/verification/ots/tools/pandoc.md"                                 # OTS verification
+      - "docs/reqstream/ots/tools/printmark.yaml"                                # OTS requirements
+      - "docs/design/ots/tools/printmark.md"                                     # OTS integration design
+      - "docs/verification/ots/tools/printmark.md"                               # OTS verification
 
   # OTS-ReqStream Review (one per OTS item)
   - id: OTS-ReqStream
@@ -2266,14 +2266,6 @@ reviews:
       - "docs/reqstream/ots/tools/versionmark.yaml"                              # OTS requirements
       - "docs/design/ots/tools/versionmark.md"                                   # OTS integration design
       - "docs/verification/ots/tools/versionmark.md"                           # OTS verification
-
-  # OTS-WeasyPrint Review (one per OTS item)
-  - id: OTS-WeasyPrint
-    title: Review that WeasyPrint Provides Required Functionality
-    paths:
-      - "docs/reqstream/ots/tools/weasyprint.yaml"                              # OTS requirements
-      - "docs/design/ots/tools/weasyprint.md"                                   # OTS integration design
-      - "docs/verification/ots/tools/weasyprint.md"                            # OTS verification
 
   # OTS-YamlLint Review (one per OTS item)
   - id: OTS-YamlLint

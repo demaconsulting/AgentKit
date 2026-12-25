@@ -70,17 +70,18 @@ sections:
           - AgentKit-OTS-ReviewMark-PlanCoverage
 
       - id: Quality-DocumentationGeneration
-        title: The repository shall rely on Pandoc and WeasyPrint to generate HTML and PDF documentation.
+        title: >-
+          The repository shall rely on PrintMark, the CanvasNet tool, and ApiMark to generate its PDF
+          documentation and its pictures.
         tags: [quality]
         justification: |
-          Documentation generation depends on Pandoc's format conversion and
-          WeasyPrint's PDF rendering. This grouping requirement links those OTS
+          Documentation generation depends on PrintMark's compilation of Markdown to PDF, which draws the
+          diagrams of the design and verification documents itself, and on the CanvasNet tool's rendering of
+          the README images. This grouping requirement links those OTS
           requirements to the quality root so they participate in orphan detection
           without being falsely reported as disconnected from library functionality.
         children:
-          - AgentKit-OTS-Pandoc
-          - AgentKit-OTS-WeasyPrint
-          - AgentKit-OTS-CanvasNetTool-PandocFilter
+          - AgentKit-OTS-PrintMark
           - AgentKit-OTS-CanvasNetTool-Render
 
       - id: Quality-RequirementsTraceability
