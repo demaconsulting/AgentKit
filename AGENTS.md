@@ -38,6 +38,7 @@ throughout the repository.
 │   ├── requirements_report/
 │   ├── reqstream/
 │   ├── sysml2/
+│   ├── theme/
 │   ├── user_guide/
 │   └── verification/
 ├── src/
@@ -86,6 +87,7 @@ yet cover something.
   `-Project` focuses on named projects); see `pwsh ./build.ps1 -Help`.
 - **`lint.ps1`** - Runs the lint checks (`-All` is the CI merge gate). Requires a scope; see
   `pwsh ./lint.ps1 -Help`.
+- **`AGENT-NOTES.md`** - Facts agents discovered in this repository; maintained by the orchestrator agent only.
 - **`scripts/ProjectScripts.psm1`** - PowerShell module with the scoping logic the three scripts share.
   Delivered by the Agents release zip and shared verbatim across repositories: never edit it here
   (see *Project Scripts*).
@@ -106,6 +108,8 @@ Before any work, read and apply the relevant standards from `.github/standards/`
 - **Any documentation**: `technical-documentation.md`
 - **Diagrams in documentation**: `diagram-documentation.md` (and the `canvasnet` skill for tooling)
 - **Reading PDF or Office documents**: the `docdown` skill
+- **Producing or restyling PDF documents** (`printmark.yaml`, themes, cover, TOC, PM diagnostics): the `printmark` skill
+  (and `technical-documentation.md` for the document structure)
 - **Project scripts** (changing `build.ps1`, `lint.ps1`, `fix.ps1`, or `scripts/`): `project-scripts.md`
 
 Load only the standards your task needs.
@@ -134,7 +138,8 @@ Specialized agents MUST generate a completion report:
    `{unique-id}` is a short unique suffix (e.g., 8-char hex or timestamp)
 2. Start with `**Result**: (SUCCEEDED|FAILED|INCOMPLETE)` as the first metadata field
 3. Include the agent-specific report sections defined in each agent's prompt
-4. Return the summary to the caller
+4. Return the summary to the caller, naming any surprise that cost effort (tool quirk, false positive, or a gap in
+   the agents or standards) so the orchestrator can record it
 
 Result semantics for orchestrator decision-making:
 
