@@ -71,7 +71,7 @@ sections:
 
       - id: Quality-DocumentationGeneration
         title: >-
-          The repository shall rely on PrintMark, the CanvasNet tool, and ApiMark to generate its PDF
+          The repository shall rely on PrintMark and the CanvasNet tool to generate its PDF
           documentation and its pictures.
         tags: [quality]
         justification: |

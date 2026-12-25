@@ -362,7 +362,10 @@ if ($run['doc-sets']) {
 
     $definitionEntries = @{}   # 'docs/<set>' -> string[] of listed .md paths (repository-relative)
 
-    foreach ($definition in Get-ChildItem docs -Recurse -Filter printmark.yaml -ErrorAction SilentlyContinue) {
+    foreach ($definition in Get-ChildItem docs -Recurse -Filter printmark.yaml -ErrorAction SilentlyContinue |
+            Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^printmark:\s*1\s*$' }) {
+        # Only real PrintMark projects (they declare 'printmark: 1'); other files that happen to be named
+        # printmark.yaml, such as the PrintMark OTS requirements under docs/reqstream, are not document sets.
         $setRoot = $definition.Directory
         $setKey = "docs/$($setRoot.Name)"
 
