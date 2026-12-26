@@ -104,8 +104,9 @@
   </ItemGroup>
 
   <!-- Reviewed license conclusions of the shipped third-party packages.
-       System.Text.Encodings.Web (embedded Unicode data), System.Numerics.Tensors (code derived from a BSD-3-Clause
-       project) and Microsoft.ML.Tokenizers (ported third-party code) are concluded in the 2026-12-17 group below. -->
+       System.Numerics.Tensors (code derived from a BSD-3-Clause project) and Microsoft.ML.Tokenizers (ported
+       third-party code) are concluded in the 2026-12-17 group below. The System.* packages that come with the
+       .NET 10 and later framework are not shipped, so none is concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Google.Protobuf" Version="[3.0.0, 4.0.0)" Declared="BSD-3-Clause"
                       License="BSD-3-Clause" Reason="nuspec BSD-3-Clause expression; upstream LICENSE at the nuspec commit (BSD-3) reviewed 2026-12-16" />
@@ -135,23 +136,13 @@
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.txt (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
     <SbomMarkConclude Include="Microsoft.Extensions.Primitives" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Diagnostics.DiagnosticSource" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.IO.Pipelines" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Text.Json" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Threading.Channels" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
   </ItemGroup>
 
   <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
     <SbomMarkConclude Include="Microsoft.ML.Tokenizers" Version="[2.0.0, 2.1.0)" Declared="MIT"
                       License="MIT AND Apache-2.0 AND BSD-2-Clause" Reason="nuspec MIT; ported Apache-2.0 and BSD-2 code; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 12.0.0)" Declared="MIT"
                       License="MIT AND BSD-3-Clause" Reason="nuspec MIT; aocl-libm-ose BSD-3-Clause code; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="System.Text.Encodings.Web" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT AND Unicode-3.0" Reason="nuspec MIT; Unicode-3.0 data bitmap in dll; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->

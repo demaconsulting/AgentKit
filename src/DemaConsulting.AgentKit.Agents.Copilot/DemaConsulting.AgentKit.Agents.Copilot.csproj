@@ -134,8 +134,8 @@
     <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
-  <!-- Reviewed license conclusions of the shipped third-party packages.
-       System.Text.Encodings.Web, whose assembly embeds Unicode data, is concluded in the 2026-12-17 group below. -->
+  <!-- Reviewed license conclusions of the shipped third-party packages. The System.* packages that come with the
+       .NET 10 and later framework are not shipped, so none is concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Microsoft.Agents.AI.Abstractions" Version="[1.0.0, 2.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE at tag dotnet-1.28.0 (MIT text) reviewed 2026-12-16" />
@@ -147,17 +147,6 @@
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
     <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Diagnostics.DiagnosticSource" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.IO.Pipelines" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Text.Json" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-  </ItemGroup>
-
-  <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
-    <SbomMarkConclude Include="System.Text.Encodings.Web" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT AND Unicode-3.0" Reason="nuspec MIT; Unicode-3.0 data bitmap in dll; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->

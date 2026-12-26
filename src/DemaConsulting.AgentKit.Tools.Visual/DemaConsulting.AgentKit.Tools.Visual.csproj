@@ -75,10 +75,11 @@
          Viewer brings the core, the format libraries and DemaConsulting.HelpCards (the engine
          of its help cards, which the diagram help tool serves) transitively, the CanvasNet
          packages at the same version.
-         Ships no native binaries and no unsafe code; its decoders are managed. Pinned at 0.2.0
-         or later because 0.1.0 inflates PNG data without bound. See 'CanvasNet OTS Integration
+         Ships no native binaries and no unsafe code; its decoders are managed. Pinned at 0.4.2
+         because 0.1.0 inflates PNG data without bound and the 0.4 line moved the drawing and font
+         API (DrawingContext, TextRenderer, DemaConsulting.Fonts). See 'CanvasNet OTS Integration
          Design'. -->
-    <PackageReference Include="DemaConsulting.CanvasNet.Viewer" Version="0.2.0" />
+    <PackageReference Include="DemaConsulting.CanvasNet.Viewer" Version="0.4.2" />
   </ItemGroup>
 
   <!-- Build Tool Dependencies -->
@@ -117,52 +118,47 @@
   </ItemGroup>
 
   <!-- Reviewed license conclusions of the shipped third-party packages.
-       System.Text.Encodings.Web (embedded Unicode data), System.Numerics.Tensors (code derived from a BSD-3-Clause
-       project) and DemaConsulting.CanvasNet, .MathMl and .Mermaid (bundled fonts and third-party code) are concluded in
-       the 2026-12-17 group below. DemaConsulting.CanvasNet.VegaLite is left unconcluded: it will be covered by
-       CanvasNet's own SbomMark SBOM. -->
+       System.Numerics.Tensors (code derived from a BSD-3-Clause project) and DemaConsulting.CanvasNet.MathMl and
+       .Mermaid (third-party code and data) are concluded in the 2026-12-17 group below; DemaConsulting.CanvasNet
+       0.4.2 bundles no fonts any more, so it is concluded as its declared MIT. The fonts come from the
+       DemaConsulting.Fonts* packages, which declare their own OFL licenses. DemaConsulting.CanvasNet.VegaLite is
+       left unconcluded: it will be covered by CanvasNet's own SbomMark SBOM. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="DemaConsulting.HelpCards" Version="[0.1.0, 0.2.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-13" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Charts" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Charts" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Layout" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Layout" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT; upstream LICENSE (MIT); bundled dagre and lodash are MIT reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Pdf" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Pdf" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.PlantUml" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.PlantUml" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT; upstream LICENSE (MIT); bundled PlantUML notice is MIT reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Pptx" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Pptx" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Render3D" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Render3D" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Scad" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Scad" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Svg" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Svg" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Viewer" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Viewer" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Vsdx" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Vsdx" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE (MIT text) reviewed 2026-12-16" />
     <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.IO.Pipelines" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="System.Text.Json" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
   </ItemGroup>
 
   <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet" Version="[0.2.0, 0.3.0)" Declared="MIT"
-                      License="MIT AND OFL-1.1-RFN AND OFL-1.1-no-RFN" Reason="nuspec MIT; bundled Liberation and Noto fonts; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Mermaid" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet" Version="[0.4.2, 0.5.0)" Declared="MIT"
+                      License="MIT" Reason="nuspec MIT; version 0.4.2 bundles no fonts, the DemaConsulting.Fonts* packages carry them under their declared OFL licenses; reviewed 2026-12-26" />
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.Mermaid" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT AND ISC AND BSD-3-Clause" Reason="nuspec MIT; ports of MIT, ISC, BSD-3 JS libraries; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="DemaConsulting.CanvasNet.MathMl" Version="[0.2.0, 0.3.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.CanvasNet.MathMl" Version="[0.4.2, 0.5.0)" Declared="MIT"
                       License="MIT AND Unicode-3.0 AND W3C-20150513" Reason="nuspec MIT; Unicode and W3C derived data tables; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 12.0.0)" Declared="MIT"
                       License="MIT AND BSD-3-Clause" Reason="nuspec MIT; aocl-libm-ose BSD-3-Clause code; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="System.Text.Encodings.Web" Version="[10.0.0, 11.0.0)" Declared="MIT"
-                      License="MIT AND Unicode-3.0" Reason="nuspec MIT; Unicode-3.0 data bitmap in dll; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->
