@@ -66,13 +66,13 @@ $checks = [ordered]@{
     yamllint    = @{ Title = 'YAML';             Skip = 'no YAML files changed' }
     textlint    = @{ Title = 'spelling';         Skip = 'no spell-checked files changed' }
     lintmark    = @{ Title = 'markdown';         Skip = 'no Markdown files changed' }
+    'doc-sets'  = @{ Title = 'document sets';    Skip = 'no documentation chapters or printmark.yaml files changed' }
     reqstream   = @{ Title = 'reqstream';        Skip = 'no requirements files changed' }
     versionmark = @{ Title = 'versionmark';      Skip = '.versionmark.yaml not changed' }
     reviewmark  = @{ Title = 'reviewmark';       Skip = 'no reviewed files changed' }
     sysml2tools = @{ Title = 'sysml2tools';      Skip = 'no SysML2 model files changed' }
     # [PROJECT-SPECIFIC] Repository-specific checks (each is described at its run step below)
     'review-plan'   = @{ Title = 'review-plan coverage';       Skip = 'no reviewed files changed' }
-    'doc-sets'    = @{ Title = 'document-set completeness'; Skip = 'no documentation files changed' }
     'tool-names'    = @{ Title = 'tool names in user-facing prose'; Skip = 'no source or user-facing files changed' }
     'review-sets'   = @{ Title = 'review-set hierarchy';      Skip = 'no review-set or model files changed' }
     format      = @{ Title = 'dotnet format';    Skip = 'no C# or project files changed' }
@@ -166,9 +166,6 @@ if ($Changed) {
         # [PROJECT-SPECIFIC] Input filters for the repository-specific checks.
         # review-plan: the same inputs as ReviewMark (its definition and the files its patterns track)
         $inputsChanged['review-plan'] = $inputsChanged.reviewmark
-
-        # document-sets: the documentation tree (chapter files, printmark.yaml files) and the SysML2 model
-        $inputsChanged['doc-sets'] = Test-AnyMatch $files '^docs/'
 
         # tool-names: the C# sources that declare tool names, README.md, and the user guide
         $inputsChanged['tool-names'] = Test-AnyMatch $files '^src/.*\.cs$|^README\.md$|^docs/user_guide/'
