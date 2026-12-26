@@ -187,7 +187,7 @@ probe's output open after the probe exits. What is stopped therefore differs per
   moment that holds the pipe until its `exec` closes it, remains a theoretical race. Processes the scan
   cannot read (another user's) are passed over. A process that has left the tree and holds neither pipe
   is not found. If the output streams are not pipes, only the tree is stopped.
-- **macOS and other platforms** — `Kill` stops only the processes still in the tree. .NET 8 to 10 offer
+- **macOS and other platforms** — `Kill` stops only the processes still in the tree. .NET 10 and 11 offer
   no managed means to find an orphan there; the library's ends of the pipes are closed when the run
   returns, so nothing in the library waits on such a process.
 

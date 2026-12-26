@@ -82,7 +82,7 @@ scenario observes another's files and the suite is order-independent. One scenar
 file-system refusal with a file name longer than a single path component may be — 255 characters on
 NTFS, ext4 and APFS alike — which is the component limit rather than the total path length, so the
 scenario does not depend on a host's long-path configuration. The test project multi-targets
-`net8.0`, `net9.0` and `net10.0`, so every scenario below runs three times.
+`net10.0` and `net11.0`, so every scenario below runs twice.
 
 #### Acceptance Criteria
 

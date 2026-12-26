@@ -32,7 +32,7 @@ within the model's context window on each supported provider.
 - 🎚️ **Model Catalog and Settings**: List models by capability; effort, tier, and window are checked at session start
 - 🧪 **Testable Offline**: An in-memory provider session exercises the whole session lifecycle without a model
 - 📚 **Agent-Readable API Reference**: Every package ships a gradually-disclosed Markdown API reference
-- 🖥️ **Multi-Platform Support**: Builds and runs on Windows, Linux, and macOS, targeting .NET 8, 9, and 10
+- 🖥️ **Multi-Platform Support**: Builds and runs on Windows, Linux, and macOS, targeting .NET 10 and 11
 - 📋 **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
 
 ## Installation

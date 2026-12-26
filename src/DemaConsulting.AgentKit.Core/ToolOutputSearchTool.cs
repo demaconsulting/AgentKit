@@ -94,7 +94,7 @@ public static class ToolOutputSearchTool
     ///     The cap exists because building a matcher costs time that grows with the pattern's
     ///     length, and the per-line <see cref="MatchTimeout"/> covers matching only, never the
     ///     parsing and construction of the expression. Without it the model would choose how long
-    ///     construction runs. Measured on .NET 8, 9 and 10, a pattern at this length builds in tens
+    ///     construction runs. Measured on .NET 10, a pattern at this length builds in tens
     ///     of milliseconds even when written to be costly, where an uncapped one can take over a
     ///     second before the first timeout-guarded match begins. The cap bounds construction; it
     ///     is not a hard time limit on it, and that residual cost is accepted. A thousand

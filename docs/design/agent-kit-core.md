@@ -925,9 +925,8 @@ runtimes:
 
 | Target Framework | Runtime / Environment |
 | --- | --- |
-| `net8.0` | .NET 8 LTS |
-| `net9.0` | .NET 9 |
-| `net10.0` | .NET 10 |
+| `net10.0` | .NET 10 LTS |
+| `net11.0` | .NET 11 |
 
 The library is supported on the following operating systems:
 

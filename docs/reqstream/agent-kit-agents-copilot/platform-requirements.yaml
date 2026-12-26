@@ -4,7 +4,7 @@
 # These requirements specify the platforms and frameworks the library must support.
 # They ensure the library works across the required execution environments.
 #
-# Test links can include a source filter prefix (e.g. "windows@", "ubuntu@", "net8.0@") to restrict
+# Test links can include a source filter prefix (e.g. "windows@", "ubuntu@", "net10.0@") to restrict
 # which test results count as evidence for a requirement. This is critical for platform and framework
 # requirements - removing these filters invalidates the evidence-based proof.
 #
@@ -12,9 +12,8 @@
 #   windows@TestName  - proves the test passed on a Windows platform
 #   ubuntu@TestName   - proves the test passed on a Linux (Ubuntu) platform
 #   macos@TestName    - proves the test passed on a macOS platform
-#   net8.0@TestName   - proves the test passed under the .NET 8 runtime
-#   net9.0@TestName   - proves the test passed under the .NET 9 runtime
 #   net10.0@TestName  - proves the test passed under the .NET 10 runtime
+#   net11.0@TestName  - proves the test passed under the .NET 11 runtime
 
 sections:
   - title: Platform Support
@@ -46,26 +45,18 @@ sections:
           # Tests link to "macos" to ensure results come from macOS platform
           - "macos@AgentKitAgentsCopilot_BuildSessionConfig_AvailableToolsDerivedFromSuppliedTools"
 
-      - id: AgentKitAgentsCopilot-Platform-Net8
-        title: The library shall support .NET 8 runtime.
-        tags: [system]
-        justification: |
-          .NET 8 is an LTS release providing long-term stability for enterprise users.
-        tests:
-          - "net8.0@AgentKitAgentsCopilot_BuildSessionConfig_AvailableToolsDerivedFromSuppliedTools"
-
-      - id: AgentKitAgentsCopilot-Platform-Net9
-        title: The library shall support .NET 9 runtime.
-        tags: [system]
-        justification: |
-          .NET 9 support enables users to leverage the latest .NET features.
-        tests:
-          - "net9.0@AgentKitAgentsCopilot_BuildSessionConfig_AvailableToolsDerivedFromSuppliedTools"
-
       - id: AgentKitAgentsCopilot-Platform-Net10
         title: The library shall support .NET 10 runtime.
         tags: [system]
         justification: |
-          .NET 10 support ensures the library remains compatible with the latest .NET ecosystem.
+          .NET 10 is an LTS release providing long-term stability for enterprise users.
         tests:
           - "net10.0@AgentKitAgentsCopilot_BuildSessionConfig_AvailableToolsDerivedFromSuppliedTools"
+
+      - id: AgentKitAgentsCopilot-Platform-Net11
+        title: The library shall support .NET 11 runtime.
+        tags: [system]
+        justification: |
+          .NET 11 support ensures the library remains compatible with the latest .NET ecosystem.
+        tests:
+          - "net11.0@AgentKitAgentsCopilot_BuildSessionConfig_AvailableToolsDerivedFromSuppliedTools"
