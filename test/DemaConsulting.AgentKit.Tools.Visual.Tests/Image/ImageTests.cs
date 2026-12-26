@@ -2,6 +2,7 @@ using System.Text.Json;
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.Visual.Image;
 using DemaConsulting.CanvasNet.Canvas;
+using DemaConsulting.CanvasNet.Codecs;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Image;
@@ -216,6 +217,44 @@ public class ImageTests
         var content = Assert.IsType<List<AIContent>>(result);
         Assert.IsNotType<JsonElement>(result);
         Assert.Equal(SampleBytes, Assert.IsType<DataContent>(content[1]).Data.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves the decoding library reports, from a header read alone, that a well-formed file's
+    ///     pixel data will not decode.
+    /// </summary>
+    /// <remarks>
+    ///     The report the family's admission step consults before it decodes. CanvasNet 0.4.2
+    ///     decodes every well-formed PNG and JPEG, so the one input it still reports this way is a
+    ///     GIF whose first frame fails its LZW decode while the container is entirely well formed.
+    ///     The file here is such a GIF: a one-pixel image whose compressed data starts with a code
+    ///     beyond the dictionary. The header reader returns the declared size and
+    ///     <c>CanDecode == false</c> rather than throwing, which is what lets a caller refuse such
+    ///     a file without attempting the decode it is trying to avoid.
+    /// </remarks>
+    [Fact]
+    public void Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader()
+    {
+        // Arrange: a well-formed one-pixel GIF with a two-color global table and corrupt LZW data
+        byte[] gif =
+        [
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // "GIF89a"
+            0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, // logical screen: 1x1, global color table
+            0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, // global color table: black, white
+            0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // image descriptor: 1x1
+            0x02, // LZW minimum code size
+            0x02, 0xFF, 0xFF, 0x00, // one data block of two bytes, then the terminator
+            0x3B, // trailer
+        ];
+
+        // Act: read the header
+        using var stream = new MemoryStream(gif);
+        var info = GifCodec.GetInfo(stream);
+
+        // Assert: the declared size is reported, and the pixel data is reported as undecodable
+        Assert.Equal(1, info.Width);
+        Assert.Equal(1, info.Height);
+        Assert.False(info.CanDecode);
     }
 
     /// <summary>

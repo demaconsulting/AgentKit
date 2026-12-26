@@ -373,7 +373,6 @@ sections:
                 tests:
                   - ImageAutoCropTool_AutoCrop_FileWhoseExtensionLiesAboutItsContent_ReturnsDenialWithoutDimensions
                   - ImageAutoCropTool_AutoCrop_TruncatedPngBody_ReturnsDenialNamingTheDeclaredDimensions
-                  - ImageAutoCropTool_AutoCrop_Adam7InterlacedPng_ReturnsDenialNamingTheDeclaredDimensions
                   - ImageAutoCropTool_AutoCrop_ZeroByteFile_ReturnsDenialWithoutThrowing
 
               - id: AgentKitToolsVisual-Image-AutoCropTool-RefusesNonCroppableType

@@ -19,22 +19,24 @@ foundation. SkiaSharp and Magick.NET both ship native binaries, which
 additionally bind the package to a runtime-identifier matrix AgentKit does not otherwise have.
 ImageSharp's license is not compatible with this library's terms. StbImageSharp is a translation of
 a C library and carries no encoder, so it could read an image but not return a region of one.
-CanvasNet is MIT licensed, targets every framework AgentKit does, and brings a single further
-dependency — `System.Numerics.Tensors` — with no native component.
+CanvasNet is MIT licensed, targets `net10.0` and `net11.0` — the frameworks AgentKit targets — and brings no
+native component. Its further dependencies are `System.Numerics.Tensors`, `DemaConsulting.FileScope` (the
+operating-system file access layer, see below) and `DemaConsulting.Fonts` with the `DemaConsulting.Fonts.*`
+font packages, which carry the fonts as embedded resources under their own OFL licenses.
 
-The version pinned in the project file was inspected for that property rather than assumed to keep it.
-The package carries managed assemblies only — no `runtimes/` folder and no native asset of any
-kind — and the assembly is compiled without unsafe code. It does declare platform invoke calls,
-which the earlier stable release did not: its file-reference resolver calls the operating system's own path and handle
-functions (the Windows kernel library and the Unix C library) to establish where an opened file
-really is. Those calls are not image parsing. The region tools use none of the APIs they serve —
-they give the library only bytes already in memory — but the Viewer uses them when a drawn document
-references another file, and that is exactly what makes the confinement of referenced files sound:
-the file-access policy is asked about the real path of the opened handle, so a link swapped in after
-a check cannot slip through. The Viewer packages were inspected the same way: no `runtimes/` folder,
-no unsafe code, and no platform invoke outside the core. That includes the two further packages the Viewer brings:
-the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which
-depends on nothing further (see *HelpCards Design*). The decoders that see hostile input remain entirely managed, and no
+The version pinned in the project file was inspected for that property rather than assumed to keep it. The package
+carries managed assemblies only — no `runtimes/` folder and no native asset of any kind — and the core assembly is
+compiled without unsafe code and declares no platform invoke calls. The file-reference resolver of the Viewer
+establishes where an opened file really is through `DemaConsulting.FileScope`, which calls the operating system's own
+path and handle functions (the Windows system libraries and the Unix C library) and is the one
+dependency compiled with unsafe code; `DemaConsulting.Fonts` declares four such calls (to the same kinds of
+library). Those calls are not image parsing. The region tools use none of the APIs they serve — they give the library
+only bytes already in memory — but the Viewer uses them when a drawn document references another file, and that is
+exactly what makes the confinement of referenced files sound: the file-access policy is asked about the real path of the
+opened handle, so a link swapped in after a check cannot slip through. The Viewer packages were inspected the same way:
+no `runtimes/` folder, no unsafe code, and no platform invoke in any of them. That includes the two further packages the
+Viewer brings: the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which depends
+on nothing further (see *HelpCards Design*). The decoders that see hostile input remain entirely managed, and no
 assembly references a network stack.
 
 It is one of the two runtime NuGet dependencies the AgentKit packages carry outside the
@@ -66,11 +68,12 @@ receive it; `AgentKitTools` references no imaging library.
 - PNG encoding — writes a pixel buffer back out losslessly, so a region returned to a model
   carries the source's pixels rather than a re-compressed approximation of them
 
-The library reports decode feasibility from the header itself, so the image family holds no format
-knowledge of its own and refuses a well-formed file the decoder declines in its own words rather
-than surfacing the library's. Adam7-interlaced PNG is today the only input the report marks as
-undecodable; because the family reads the report rather than the format, a decoder that later
-gains or loses a capability is reflected without a change here.
+The library reports decode feasibility from the header itself, so the image family holds no format knowledge of its own
+and refuses a well-formed file the decoder declines in its own words rather than surfacing the library's. A well-formed
+GIF whose first frame fails its LZW decode is the one input the pinned release reports as undecodable (it decodes every
+well-formed PNG and JPEG, Adam7-interlaced included, so the file kinds this family admits never reach that refusal
+today); because the family reads the report rather than the format, a decoder that later gains or loses a capability is
+reflected without a change here.
 
 The Viewer features used by the Rendering subsystem:
 
@@ -144,4 +147,6 @@ because it inflates PNG pixel data without bound. Falling back to that release
 would reopen the unbounded inflation, which the requirement on bounded decompression and its test would then
 report. The risk the dependency carries is
 small: the library is produced by the same organization under the same template and quality gates,
-is MIT licensed, ships no native binaries and contains no unsafe code.
+is MIT licensed, ships no native binaries and its decoders contain no unsafe code. The pinned release line (0.4) also
+moved the drawing and font API, which this package does not use beyond the pixel buffer, the codecs and the Viewer, so
+the move from 0.2.0 needed no source change.

@@ -109,15 +109,27 @@ that the encoding alters none of them.
 
 **Requirement coverage**: `AgentKit-OTS-CanvasNet-Crop`, `AgentKit-OTS-CanvasNet-Encode`.
 
-#### ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions
+#### ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly
 
-**Scenario**: A complete, well-formed PNG declaring Adam7 interlacing — today the one well-formed
-input this library does not decode — is offered to the image crop tool.
+**Scenario**: The same picture is stored as an Adam7-interlaced PNG, with its pixels laid out in the
+seven passes the format defines, and as an ordinary PNG, and a region whose origin is not on a pass
+boundary is taken from each through the image crop tool.
 
-**Expected**: A refusal stating the file is well formed but uses a feature the tool does not
-decode, naming the size the header declared, and specifically **not** the undecodable refusal —
-so the feasibility was reported from the header, before any decode was attempted, and the
-consuming tool needed no knowledge of the PNG format to say so.
+**Expected**: Every pixel of the region taken from the interlaced file is the pixel the picture
+defines at that position and equals the pixel of the region taken from the ordinary file, so no pass
+was read from the wrong place. CanvasNet 0.2.0 declined such a file from its header and the tool
+refused it; 0.4.2 decodes it, so this scenario replaces the earlier refusal scenario.
+
+**Requirement coverage**: `AgentKit-OTS-CanvasNet-Decode`.
+
+#### Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
+
+**Scenario**: The header of a well-formed one-pixel GIF whose compressed pixel data is corrupt is
+read with the library's GIF header reader — the one input the pinned release still reports as
+undecodable, since it decodes every well-formed PNG and JPEG.
+
+**Expected**: The declared size is reported and the file is marked as one that cannot be decoded,
+with no exception thrown — so feasibility is reported from the header, before any decode is attempted.
 
 **Requirement coverage**: `AgentKit-OTS-CanvasNet-DecodeFeasibility`.
 
@@ -161,6 +173,7 @@ which draw through the real library:
   ImageCropTool_Crop_HeaderDeclaringMorePixelsThanTheDecodeBudget_IsRefusedNamingTheBudget
 - **`AgentKit-OTS-CanvasNet-Decode`**:
   ImageCropTool_Crop_PalettizedPng_ReturnsCroppedImageContent,
+  ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly,
   ImageCropTool_Crop_PermittedJpeg_ReturnsPngContent
 - **`AgentKit-OTS-CanvasNet-BoundedInflate`**:
   ImageCropTool_Crop_PngInflatingBeyondItsDeclaredSize_IsRefusedWithoutInflatingIt
@@ -169,7 +182,7 @@ which draw through the real library:
 - **`AgentKit-OTS-CanvasNet-Encode`**:
   ImageCropTool_Crop_ReturnedRegion_CarriesTheSourcePixelsExactly
 - **`AgentKit-OTS-CanvasNet-DecodeFeasibility`**:
-  ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions
+  Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
 - **`AgentKit-OTS-CanvasNet-ViewerRender`**:
   ImageViewTool_View_SupportedFile_ReturnsAPngPicture,
   VisualRenderer_RenderAsync_Svg_IsDrawnOnOpaqueWhite,

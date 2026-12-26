@@ -33,20 +33,27 @@ sections:
           - id: AgentKit-OTS-CanvasNet-Decode
             title: >-
               CanvasNet shall decode PNG and JPEG files into an addressable pixel buffer,
-              including a PNG whose pixels are stored as palette indices.
+              including a PNG whose pixels are stored as palette indices and a PNG stored in
+              Adam7 interlaced passes.
             justification: |
               The image family returns a region of an image, which requires the whole image to
               exist as addressable pixels first. Palette-indexed storage is called out because it
               is the format most easily mishandled — the file stores one index per pixel and the
               buffer must hold the RGBA those indices resolve to — and because it is the format a
-              hostile caller would reach for, since it compresses best. AgentKit's own tests that
+              hostile caller would reach for, since it compresses best. Adam7 interlacing is
+              called out because the pixels of such a file are stored as seven reduced images
+              rather than in row order, so a decoder that read the passes from the wrong place
+              would return a scrambled picture without any error. AgentKit's own tests that
               take a region of a palette-indexed PNG and assert the resulting pixel is the
-              palette's color rather than a raw index, and that take a region of a JPEG, prove
+              palette's color rather than a raw index, that take a region of an interlaced PNG and
+              assert every pixel is the one the picture defines and the one an ordinary file of the
+              same picture yields, and that take a region of a JPEG, prove
               the decoder behaves as required; the palette assertion would fail loudly if the
               capability regressed.
             tags: [ots]
             tests:
               - ImageCropTool_Crop_PalettizedPng_ReturnsCroppedImageContent
+              - ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly
               - ImageCropTool_Crop_PermittedJpeg_ReturnsPngContent
 
           - id: AgentKit-OTS-CanvasNet-BoundedInflate
@@ -112,12 +119,14 @@ sections:
               never carry. A header reader that reports decode feasibility removes both, and
               generalizes the refusal to any feature the decoder does not implement rather than
               the one this library happened to know how to detect. AgentKit's own test, which
-              offers a complete, well-formed Adam7-interlaced PNG to the crop tool and asserts a
-              refusal stating the file is well formed rather than undecodable, proves the report
+              reads the header of a well-formed GIF whose pixel data will not LZW-decode — the
+              one input the pinned release still reports this way, since it decodes every
+              well-formed PNG and JPEG — and asserts the declared size is reported with the
+              file marked undecodable rather than an exception thrown, proves the report
               behaves as required.
             tags: [ots]
             tests:
-              - ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions
+              - Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
 
           - id: AgentKit-OTS-CanvasNet-ViewerRender
             title: >-

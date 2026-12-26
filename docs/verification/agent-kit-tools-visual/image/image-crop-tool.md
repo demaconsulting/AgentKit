@@ -340,20 +340,6 @@ The counterpart: JPEG bytes in a file named `.png`. Asserts by pattern that **no
 — nothing was read, so nothing is claimed — and asserts that no text from the decoding library
 reaches the model, since its messages are developer-facing and may echo values read out of the file.
 
-##### AgentKitToolsVisual-Image-CropTool-RefusesUndecodableContent: A Well-Formed File the Decoder Declines Is Refused
-
-**Test**: `ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions`
-
-Adam7 interlacing is today the one thing a well-formed, specification-conforming file can declare
-that this unit will not decode, so the file is **not damaged** and must not be described as though
-it were. Asserts the refusal states the file is well formed but uses a feature the tool does not
-decode, states the declared size, and is specifically **not** the undecodable refusal — the
-distinction is drawn from the header reader's feasibility report rather than from an exception, so
-the unit needed no knowledge of the PNG format to draw it. Asserts it names **no sibling tool**:
-handing over the size directly serves the model better than sending it to another tool for the
-same fact, and naming a tool here would be a route to the content the refusal withheld rather than
-a statement of what the file is.
-
 ##### AgentKitToolsVisual-Image-CropTool-RefusesUndecodableContent: An Empty File Is Refused
 
 **Test**: `ImageCropTool_Crop_ZeroByteFile_ReturnsDenialWithoutThrowing`

@@ -184,30 +184,111 @@ internal static class ImageTestImages
     }
 
     /// <summary>
-    ///     Builds a PNG whose header declares Adam7 interlacing.
+    ///     Builds a genuine Adam7-interlaced PNG: the header declares Adam7 interlacing and the
+    ///     pixel data is laid out in the seven passes the format defines.
     /// </summary>
     /// <remarks>
-    ///     Interlacing is the one thing a well-formed, specification-conforming PNG can declare
-    ///     that this library will not decode, so it is the one case where a file is entirely
-    ///     sound and still has to be refused. The file is complete — header, pixel data and
-    ///     terminator — so that nothing but the interlace declaration can be what a refusal is
-    ///     responding to. The pixel data is not itself laid out in Adam7 passes, which no code
-    ///     path under test reaches: the header reader reports the file as one the decoder will
-    ///     not decode, and the tool refuses on that report, long before the layout would matter.
+    ///     CanvasNet 0.2.0 reported an Adam7 file as one it would not decode, so this fixture used
+    ///     to carry ordinary scanlines under an interlaced header and relied on the refusal made
+    ///     from that report. CanvasNet 0.4.2 decodes both interlace methods, so the file has to be
+    ///     a real one: each pass is a reduced image of the pixels at its own start offsets and
+    ///     steps, one filter byte (none) to a scanline, and a pass with no pixels is omitted.
+    ///     The pixels are those of <see cref="NonInterlacedTruecolorPng"/>, so the two files are
+    ///     the same picture stored two ways.
     /// </remarks>
     /// <param name="width">The width of the image, in pixels.</param>
     /// <param name="height">The height of the image, in pixels.</param>
     /// <returns>The encoded PNG file.</returns>
     internal static byte[] Adam7InterlacedPng(int width, int height)
     {
-        // One filter byte per scanline followed by three bytes per pixel, as a truecolor file.
-        var raw = new byte[height * (1 + (width * 3))];
+        // Start column, start row, column step and row step of the seven Adam7 passes.
+        (int X, int Y, int DX, int DY)[] passes =
+        [
+            (0, 0, 8, 8),
+            (4, 0, 8, 8),
+            (0, 4, 4, 8),
+            (2, 0, 4, 4),
+            (0, 2, 2, 4),
+            (1, 0, 2, 2),
+            (0, 1, 1, 2),
+        ];
+
+        using var raw = new MemoryStream();
+        foreach (var (startX, startY, stepX, stepY) in passes)
+        {
+            if (startX >= width || startY >= height)
+            {
+                continue;
+            }
+
+            for (var y = startY; y < height; y += stepY)
+            {
+                raw.WriteByte(0);
+                for (var x = startX; x < width; x += stepX)
+                {
+                    var pixel = Adam7TestPixel(x, y);
+                    raw.WriteByte(pixel.R);
+                    raw.WriteByte(pixel.G);
+                    raw.WriteByte(pixel.B);
+                }
+            }
+        }
 
         return Concat(
             PngSignature,
             HeaderChunk(width, height, colorType: 2, interlace: 1),
-            Chunk("IDAT", ZlibCompress(raw)),
+            Chunk("IDAT", ZlibCompress(raw.ToArray())),
             Chunk("IEND", []));
+    }
+
+    /// <summary>
+    ///     Builds an ordinary, non-interlaced truecolor PNG of the same picture as
+    ///     <see cref="Adam7InterlacedPng"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The oracle for the interlaced decoder: both files are decoded and every pixel of the
+    ///     one is compared with the pixel of the other.
+    /// </remarks>
+    /// <param name="width">The width of the image, in pixels.</param>
+    /// <param name="height">The height of the image, in pixels.</param>
+    /// <returns>The encoded PNG file.</returns>
+    internal static byte[] NonInterlacedTruecolorPng(int width, int height)
+    {
+        using var raw = new MemoryStream();
+        for (var y = 0; y < height; y++)
+        {
+            raw.WriteByte(0);
+            for (var x = 0; x < width; x++)
+            {
+                var pixel = Adam7TestPixel(x, y);
+                raw.WriteByte(pixel.R);
+                raw.WriteByte(pixel.G);
+                raw.WriteByte(pixel.B);
+            }
+        }
+
+        return Concat(
+            PngSignature,
+            HeaderChunk(width, height, colorType: 2, interlace: 0),
+            Chunk("IDAT", ZlibCompress(raw.ToArray())),
+            Chunk("IEND", []));
+    }
+
+    /// <summary>
+    ///     Gives the color of the pixel at a position of the picture both interlace fixtures
+    ///     store.
+    /// </summary>
+    /// <remarks>
+    ///     Every position of the sizes the fixtures are built at differs from its neighbors in
+    ///     at least one channel, so a pixel read from the wrong pass or the wrong place is
+    ///     detected.
+    /// </remarks>
+    /// <param name="x">The column of the pixel.</param>
+    /// <param name="y">The row of the pixel.</param>
+    /// <returns>The opaque color of the pixel.</returns>
+    internal static Rgba32 Adam7TestPixel(int x, int y)
+    {
+        return new Rgba32((byte)((x * 7) + 1), (byte)((y * 11) + 3), (byte)((x * y) + 5), 255);
     }
 
     /// <summary>

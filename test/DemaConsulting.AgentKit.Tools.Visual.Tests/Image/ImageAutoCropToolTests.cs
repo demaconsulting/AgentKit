@@ -1588,33 +1588,6 @@ public class ImageAutoCropToolTests
     }
 
     /// <summary>
-    ///     Proves a well-formed PNG declaring interlacing is refused, naming its dimensions.
-    /// </summary>
-    /// <remarks>
-    ///     The one case where a file is entirely sound and still has to be refused: the decoder
-    ///     reports from the header that it will not decode it, so the refusal says the file is of
-    ///     a kind this tool does not decode rather than that it is damaged.
-    /// </remarks>
-    /// <returns>A task that completes when the scenario has been verified.</returns>
-    [Fact]
-    public async Task ImageAutoCropTool_AutoCrop_Adam7InterlacedPng_ReturnsDenialNamingTheDeclaredDimensions()
-    {
-        // Arrange: a complete, specification-conforming PNG declaring Adam7 interlacing
-        using var fixture = new TempDirectoryFixture();
-        var file = WriteBytes(
-            fixture.Root, "interlaced.png", ImageTestImages.Adam7InterlacedPng(24, 18));
-        var tool = ImageAutoCropTool.Create(RootedPolicy(fixture.Root));
-
-        // Act: ask for its content region
-        var result = await InvokeAsync(tool, file);
-
-        // Assert: refused as a kind not decoded, with the declared size named
-        var text = Assert.IsType<string>(result);
-        Assert.Contains("Denied (UnsupportedMediaType)", text, StringComparison.Ordinal);
-        Assert.Contains("24x18 pixels", text, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     ///     Proves an empty file is refused rather than throwing at the model.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
