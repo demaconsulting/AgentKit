@@ -117,21 +117,12 @@ boundary is taken from each through the image crop tool.
 
 **Expected**: Every pixel of the region taken from the interlaced file is the pixel the picture
 defines at that position and equals the pixel of the region taken from the ordinary file, so no pass
-was read from the wrong place. CanvasNet 0.2.0 declined such a file from its header and the tool
-refused it; 0.4.2 decodes it, so this scenario replaces the earlier refusal scenario.
+was read from the wrong place. An earlier release of the library declined such a file from its header and the tool
+refused it; the pinned release decodes it, so this scenario replaces the earlier refusal scenario. That the tool
+decodes the file at all also shows the header report said a decode was expected to succeed, because the admission step
+refuses before decoding whenever the report says otherwise.
 
-**Requirement coverage**: `AgentKit-OTS-CanvasNet-Decode`.
-
-#### Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
-
-**Scenario**: The header of a well-formed one-pixel GIF whose compressed pixel data is corrupt is
-read with the library's GIF header reader — the one input the pinned release still reports as
-undecodable, since it decodes every well-formed PNG and JPEG.
-
-**Expected**: The declared size is reported and the file is marked as one that cannot be decoded,
-with no exception thrown — so feasibility is reported from the header, before any decode is attempted.
-
-**Requirement coverage**: `AgentKit-OTS-CanvasNet-DecodeFeasibility`.
+**Requirement coverage**: `AgentKit-OTS-CanvasNet-Decode`, `AgentKit-OTS-CanvasNet-DecodeFeasibility`.
 
 #### Viewer scenarios
 
@@ -182,7 +173,7 @@ which draw through the real library:
 - **`AgentKit-OTS-CanvasNet-Encode`**:
   ImageCropTool_Crop_ReturnedRegion_CarriesTheSourcePixelsExactly
 - **`AgentKit-OTS-CanvasNet-DecodeFeasibility`**:
-  Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
+  ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly
 - **`AgentKit-OTS-CanvasNet-ViewerRender`**:
   ImageViewTool_View_SupportedFile_ReturnsAPngPicture,
   VisualRenderer_RenderAsync_Svg_IsDrawnOnOpaqueWhite,

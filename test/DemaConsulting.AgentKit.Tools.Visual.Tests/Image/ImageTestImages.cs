@@ -188,9 +188,10 @@ internal static class ImageTestImages
     ///     pixel data is laid out in the seven passes the format defines.
     /// </summary>
     /// <remarks>
-    ///     CanvasNet 0.2.0 reported an Adam7 file as one it would not decode, so this fixture used
-    ///     to carry ordinary scanlines under an interlaced header and relied on the refusal made
-    ///     from that report. CanvasNet 0.4.2 decodes both interlace methods, so the file has to be
+    ///     Interlacing was once the one thing a well-formed, specification-conforming PNG could declare
+    ///     that the decoding library would not decode, and this fixture then carried ordinary
+    ///     scanlines under an interlaced header and relied on the refusal made from the header
+    ///     report. The pinned release decodes both interlace methods, so the file has to be
     ///     a real one: each pass is a reduced image of the pixels at its own start offsets and
     ///     steps, one filter byte (none) to a scanline, and a pass with no pixels is omitted.
     ///     The pixels are those of <see cref="NonInterlacedTruecolorPng"/>, so the two files are

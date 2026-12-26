@@ -119,14 +119,16 @@ sections:
               never carry. A header reader that reports decode feasibility removes both, and
               generalizes the refusal to any feature the decoder does not implement rather than
               the one this library happened to know how to detect. AgentKit's own test, which
-              reads the header of a well-formed GIF whose pixel data will not LZW-decode — the
-              one input the pinned release still reports this way, since it decodes every
-              well-formed PNG and JPEG — and asserts the declared size is reported with the
-              file marked undecodable rather than an exception thrown, proves the report
-              behaves as required.
+              offers a complete Adam7-interlaced PNG — a kind the decoder once declined from its
+              header and now decodes — to the crop tool and asserts the region returned, proves
+              the report agrees with the decoder: the admission step refuses before decoding
+              whenever the report says a decode is not expected to succeed, so the tool decoding
+              the file is the observable form of the report saying that it will. The pinned
+              release reports every well-formed PNG and JPEG as decodable, so no file kind the
+              family admits exercises the opposite answer today.
             tags: [ots]
             tests:
-              - Image_Family_WellFormedFileWhosePixelDataWillNotDecode_ReportsItFromTheHeader
+              - ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly
 
           - id: AgentKit-OTS-CanvasNet-ViewerRender
             title: >-

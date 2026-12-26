@@ -69,10 +69,10 @@ receive it; `AgentKitTools` references no imaging library.
   carries the source's pixels rather than a re-compressed approximation of them
 
 The library reports decode feasibility from the header itself, so the image family holds no format knowledge of its own
-and refuses a well-formed file the decoder declines in its own words rather than surfacing the library's. A well-formed
-GIF whose first frame fails its LZW decode is the one input the pinned release reports as undecodable (it decodes every
-well-formed PNG and JPEG, Adam7-interlaced included, so the file kinds this family admits never reach that refusal
-today); because the family reads the report rather than the format, a decoder that later gains or loses a capability is
+and refuses a well-formed file the decoder declines in its own words rather than surfacing the library's. The pinned
+release decodes every well-formed PNG and JPEG, Adam7-interlaced included, and reports each as decodable, so the file
+kinds this family admits never reach that refusal today; because the family reads the report rather than the format, a
+decoder that later gains or loses a capability is
 reflected without a change here.
 
 The Viewer features used by the Rendering subsystem:
@@ -147,6 +147,6 @@ because it inflates PNG pixel data without bound. Falling back to that release
 would reopen the unbounded inflation, which the requirement on bounded decompression and its test would then
 report. The risk the dependency carries is
 small: the library is produced by the same organization under the same template and quality gates,
-is MIT licensed, ships no native binaries and its decoders contain no unsafe code. The pinned release line (0.4) also
+is MIT licensed, ships no native binaries and its decoders contain no unsafe code. The pinned release also
 moved the drawing and font API, which this package does not use beyond the pixel buffer, the codecs and the Viewer, so
-the move from 0.2.0 needed no source change.
+moving to it from the previous pin needed no source change.

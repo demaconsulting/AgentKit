@@ -743,9 +743,12 @@ public class ImageCropToolTests
     ///     Proves an Adam7-interlaced PNG is decoded and its region returned exactly.
     /// </summary>
     /// <remarks>
-    ///     CanvasNet 0.2.0 declined this file from its header, so the tool refused it as a kind it
-    ///     does not decode. CanvasNet 0.4.2 decodes both interlace methods and reports every
-    ///     well-formed PNG as decodable, so the tool now returns the region. The picture is
+    ///     An earlier release of the decoding library declined this file from its header, so the
+    ///     tool refused it as a kind it does not decode. The pinned release decodes both interlace
+    ///     methods and reports every well-formed PNG as decodable, so the tool now returns the
+    ///     region. That the tool decodes at all is the observable form of the header report
+    ///     saying a decode is expected to succeed, because the admission step refuses before
+    ///     decoding whenever it says otherwise. The picture is
     ///     stored twice, once interlaced and once not, and the region taken from the interlaced
     ///     file is compared pixel for pixel with the pixels the picture is defined to have, and
     ///     with the same region of the ordinary file, so a pass read from the wrong place fails
