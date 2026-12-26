@@ -73,6 +73,7 @@ $checks = [ordered]@{
     sysml2tools = @{ Title = 'sysml2tools';      Skip = 'no SysML2 model files changed' }
     # [PROJECT-SPECIFIC] Repository-specific checks (each is described at its run step below)
     'review-plan'   = @{ Title = 'review-plan coverage';       Skip = 'no reviewed files changed' }
+    'doc-model'     = @{ Title = 'model-to-document references'; Skip = 'no documentation or model files changed' }
     'tool-names'    = @{ Title = 'tool names in user-facing prose'; Skip = 'no source or user-facing files changed' }
     'review-sets'   = @{ Title = 'review-set hierarchy';      Skip = 'no review-set or model files changed' }
     format      = @{ Title = 'dotnet format';    Skip = 'no C# or project files changed' }
@@ -169,6 +170,9 @@ if ($Changed) {
         # [PROJECT-SPECIFIC] Input filters for the repository-specific checks.
         # review-plan: the same inputs as ReviewMark (its definition and the files its patterns track)
         $inputsChanged['review-plan'] = $inputsChanged.reviewmark
+
+        # doc-model: the SysML2 model (where the references live) and the documents that must list them
+        $inputsChanged['doc-model'] = Test-AnyMatch $files '^docs/sysml2/model/|^docs/(.*\.md|(.*/)?printmark\.yaml)$'
 
         # tool-names: the C# sources that declare tool names, README.md, and the user guide
         $inputsChanged['tool-names'] = Test-AnyMatch $files '^src/.*\.cs$|^README\.md$|^docs/user_guide/'
@@ -367,6 +371,63 @@ if ($run['review-plan']) {
     }
 } else {
     Write-Skipped 'review-plan'
+}
+
+# [PROJECT-SPECIFIC] Model-to-document completeness (the doc-sets check cannot see this direction).
+#
+# Every 'designFiles' and 'verificationFiles' artifact location recorded in the SysML2 model's
+# 'metadata info : SoftwareInfo' annotations must name a file that exists AND is listed (as a path token, or
+# matched by a glob) in the printmark.yaml of the document set it lives in. Catches a modelled unit whose chapter
+# was never written, or written but left out of the PDF. The check fails if the model yields no such locations
+# at all, so a change to the metadata convention cannot silently turn it into a no-op.
+if ($run['doc-model']) {
+    Write-Host "Linting: model-to-document references..."
+    $modelRefs = @(
+        foreach ($modelFile in Get-ChildItem docs/sysml2/model -Recurse -Filter *.sysml -ErrorAction SilentlyContinue) {
+            $blocks = [regex]::Matches(
+                (Get-Content $modelFile.FullName -Raw),
+                'metadata\s+\w+\s*:\s*SoftwareInfo\s*\{([^}]*)\}')
+            foreach ($block in $blocks) {
+                $attributes = [regex]::Matches(
+                    $block.Groups[1].Value,
+                    '\b(?:design|verification)Files\s*=\s*\(([^)]*)\)\s*;')
+                foreach ($attribute in $attributes) {
+                    foreach ($value in [regex]::Matches($attribute.Groups[1].Value, '"([^"]+)"')) {
+                        $value.Groups[1].Value
+                    }
+                }
+            }
+        })
+
+    if ($modelRefs.Count -eq 0) {
+        Write-Host "doc-model: no designFiles/verificationFiles metadata found in docs/sysml2/model"
+        $lintError = $true
+    }
+
+    $bound = '[\s"''\[\],{}:]'
+    foreach ($ref in $modelRefs) {
+        if (-not (Test-Path $ref)) {
+            Write-Host "doc-model: the model references $ref, which does not exist"
+            $lintError = $true
+            continue
+        }
+        $parts = $ref -split '/'
+        $projectFile = "$($parts[0])/$($parts[1])/printmark.yaml"
+        # A reference outside a PrintMark document set (no project file there) has nothing to be listed in
+        if (-not (Test-Path $projectFile)) { continue }
+        $relative = $parts[2..($parts.Count - 1)] -join '/'
+        $text = (Get-Content -LiteralPath $projectFile | Where-Object { $_ -notmatch '^\s*#' } |
+                ForEach-Object { $_ -replace '\s+#.*$', '' }) -join "`n"
+        $globs = @([regex]::Matches($text, '[^\s"''\[\],{}:]*[*?][^\s"''\[\],{}:]*') |
+                ForEach-Object { Convert-GlobToRegex ($_.Value -replace '^(\./|\$\{\.\}/)', '') })
+        $token = "(^|$bound)(\./|\`$\{\.\}/)?$([regex]::Escape($relative))($|$bound)"
+        if ($text -notmatch $token -and -not @($globs | Where-Object { $relative -match $_ })) {
+            Write-Host "doc-model: the model references $ref, which $projectFile does not list"
+            $lintError = $true
+        }
+    }
+} else {
+    Write-Skipped 'doc-model'
 }
 
 # [PROJECT-SPECIFIC] Tool names named in user-facing prose must exist, and none may be missing.
