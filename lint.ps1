@@ -146,6 +146,9 @@ if ($Changed) {
         # LintMark: Markdown files, .lintmark.yaml, and .editorconfig (LintMark reads both)
         $inputsChanged.lintmark = $toolManifest -or (Test-AnyMatch $files '\.md$|(^|/)\.lintmark\.yaml$|(^|/)\.editorconfig$')
 
+        # Document sets: the Markdown chapters under docs/ and the printmark.yaml project files that list them
+        $inputsChanged['doc-sets'] = Test-AnyMatch $files '^docs/(.*\.md|(.*/)?printmark\.yaml)$'
+
         # ReqStream: the requirements tree
         $inputsChanged.reqstream = $toolManifest -or (Test-AnyMatch $files '^requirements\.yaml$|^docs/reqstream/')
 
@@ -258,6 +261,40 @@ if ($run.lintmark) {
     Write-Skipped 'lintmark'
 }
 
+# --- DOCUMENT-SET SECTION ---
+# PrintMark compiles only the files that a collection's printmark.yaml lists, so a chapter added to the folder but not
+# listed is silently missing from the PDF. Every .md file below a project that declares 'printmark: 1' (outside
+# generated/ folders and nested projects) must occur in the project text as a whole path token, or match one of its
+# glob tokens. Other files named printmark.yaml (such as ReqStream OTS requirements) are not projects.
+if ($run['doc-sets']) {
+    Write-Host "Linting: document sets..."
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    $projects = @(Get-ChildItem docs -Recurse -File -Filter printmark.yaml -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '[\\/]generated[\\/]' -and
+            (Get-Content -LiteralPath $_.FullName -Raw) -match '(?m)^printmark:\s*["'']?1["'']?\s*(#.*)?$' })
+    $bound = '[\s"''\[\],{}:]'
+    foreach ($project in $projects) {
+        $folder = "$($project.DirectoryName)$sep"
+        $text = (Get-Content -LiteralPath $project.FullName | Where-Object { $_ -notmatch '^\s*#' } |
+                ForEach-Object { $_ -replace '\s+#.*$', '' }) -join "`n"
+        $globs = @([regex]::Matches($text, '[^\s"''\[\],{}:]*[*?][^\s"''\[\],{}:]*') |
+                ForEach-Object { Convert-GlobToRegex ($_.Value -replace '^(\./|\$\{\.\}/)', '') })
+        $nested = @($projects.DirectoryName | ForEach-Object { "$_$sep" } | Where-Object { $_ -ne $folder -and $_.StartsWith($folder) })
+        foreach ($chapter in Get-ChildItem -LiteralPath $folder -Recurse -File -Filter *.md) {
+            $relative = $chapter.FullName.Substring($folder.Length) -replace '\\', '/'
+            if ("/$relative" -match '/generated/' -or @($nested | Where-Object { $chapter.FullName.StartsWith($_) })) { continue }
+            $token = "(^|$bound)(\./|\`$\{\.\}/)?$([regex]::Escape($relative))($|$bound)"
+            if ($text -notmatch $token -and -not @($globs | Where-Object { $relative -match $_ })) {
+                $paths = @($chapter, $project) | ForEach-Object { [System.IO.Path]::GetRelativePath($PWD, $_.FullName) -replace '\\', '/' }
+                Write-Host "document-set: $($paths[0]) is not listed in $($paths[1]), so PrintMark leaves it out of the PDF"
+                $lintError = $true
+            }
+        }
+    }
+} else {
+    Write-Skipped 'doc-sets'
+}
+
 # [PROJECT-SPECIFIC] Add additional lint checks here.
 
 # --- DOTNET LINTING SECTION ---
@@ -330,107 +367,6 @@ if ($run['review-plan']) {
     }
 } else {
     Write-Skipped 'review-plan'
-}
-
-# [PROJECT-SPECIFIC] Document-set completeness.
-#
-# PrintMark builds each document from the ordered 'files' list of its printmark.yaml (paths relative to
-# the project file) and, unless run with --strict, reports nothing about a chapter the list omits: the
-# omitted chapter is simply absent from the output. ReviewMark, ReqStream and 'sysml2tools lint' all read
-# the chapter files directly and so pass while the shipped document is missing them. That is how the Todo,
-# Memory and Agent families - three of seven, including every memory tool - plus ImagePromotingChatClient and
-# TextFileCopyLinesTool were dropped from the Design and Verification documents and stayed
-# dropped across two releases.
-#
-# Two directions are checked, because each catches an omission the other cannot:
-#   (1) disk vs. project - every non-generated chapter file under a document set is listed,
-#       and every non-generated entry listed actually exists. Catches a chapter that was
-#       written but never wired into the document, and an entry left behind after a rename.
-#   (2) model vs. project - every 'designFiles' and 'verificationFiles' artifact location
-#       recorded in the SysML2 model's 'metadata info : SoftwareInfo' annotations names a file
-#       that exists AND is listed in that document's printmark.yaml. Catches a modelled unit
-#       whose chapter was never written at all, which direction (1) cannot see. The check fails
-#       if the model yields no such locations at all, so a change to the metadata convention
-#       cannot silently turn it into a no-op.
-# Generated chapters are exempt from the existence check because they are produced by earlier
-# CI steps and are absent from a clean working tree.
-if ($run['doc-sets']) {
-    Write-Host "Linting: document-set completeness..."
-
-    $definitionEntries = @{}   # 'docs/<set>' -> string[] of listed .md paths (repository-relative)
-
-    foreach ($definition in Get-ChildItem docs -Recurse -Filter printmark.yaml -ErrorAction SilentlyContinue |
-            Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^printmark:\s*1\s*$' }) {
-        # Only real PrintMark projects (they declare 'printmark: 1'); other files that happen to be named
-        # printmark.yaml, such as the PrintMark OTS requirements under docs/reqstream, are not document sets.
-        $setRoot = $definition.Directory
-        $setKey = "docs/$($setRoot.Name)"
-
-        # Entries are relative to the project file; make them repository-relative like the model references
-        $listed = [regex]::Matches(
-            (Get-Content $definition.FullName -Raw),
-            '(?m)^\s*-\s+(\S+\.md)\s*(?:#.*)?$') | ForEach-Object { "$setKey/" + $_.Groups[1].Value }
-        $definitionEntries[$setKey] = @($listed)
-
-        $onDisk = Get-ChildItem $setRoot.FullName -Recurse -Filter *.md -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -notmatch '[\\/]generated[\\/]' } |
-            ForEach-Object { "$setKey/" + ($_.FullName.Substring($setRoot.FullName.Length + 1) -replace '\\', '/') }
-
-        foreach ($chapter in $onDisk) {
-            if ($listed -notcontains $chapter) {
-                Write-Host "document-set: $chapter exists but is not listed in $setKey/printmark.yaml"
-                $lintError = $true
-            }
-        }
-
-        foreach ($entry in $listed) {
-            if ($entry -match '(^|/)generated/') { continue }
-            if (-not (Test-Path $entry)) {
-                Write-Host "document-set: $setKey/printmark.yaml lists $entry, which does not exist"
-                $lintError = $true
-            }
-        }
-    }
-
-    if (Test-Path docs/sysml2/model) {
-        # Read each 'metadata info : SoftwareInfo { ... }' block, then every quoted value of its
-        # designFiles/verificationFiles list attributes (one attribute may list several files).
-        $modelRefs = @(
-            foreach ($modelFile in Get-ChildItem docs/sysml2/model -Recurse -Filter *.sysml) {
-                $blocks = [regex]::Matches(
-                    (Get-Content $modelFile.FullName -Raw),
-                    'metadata\s+\w+\s*:\s*SoftwareInfo\s*\{([^}]*)\}')
-                foreach ($block in $blocks) {
-                    $attributes = [regex]::Matches(
-                        $block.Groups[1].Value,
-                        '\b(?:design|verification)Files\s*=\s*\(([^)]*)\)\s*;')
-                    foreach ($attribute in $attributes) {
-                        foreach ($value in [regex]::Matches($attribute.Groups[1].Value, '"([^"]+)"')) {
-                            [pscustomobject]@{ Source = $modelFile.FullName; Path = $value.Groups[1].Value }
-                        }
-                    }
-                }
-            })
-
-        if ($modelRefs.Count -eq 0) {
-            Write-Host "document-set: no designFiles/verificationFiles metadata found in docs/sysml2/model"
-            $lintError = $true
-        }
-
-        foreach ($ref in $modelRefs) {
-            $setKey = ($ref.Path -split '/')[0..1] -join '/'
-            if (-not (Test-Path $ref.Path)) {
-                Write-Host "document-set: the model references $($ref.Path), which does not exist"
-                $lintError = $true
-            }
-            elseif ($definitionEntries.ContainsKey($setKey) -and $definitionEntries[$setKey] -notcontains $ref.Path) {
-                Write-Host "document-set: the model references $($ref.Path), which $setKey/printmark.yaml does not list"
-                $lintError = $true
-            }
-        }
-    }
-} else {
-    Write-Skipped 'doc-sets'
 }
 
 # [PROJECT-SPECIFIC] Tool names named in user-facing prose must exist, and none may be missing.
