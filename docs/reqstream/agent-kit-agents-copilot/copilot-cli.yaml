@@ -127,7 +127,7 @@ sections:
               whatever becomes of its parent, and closing the job ends what is left; a process started in
               the moment between the probe's start and its assignment is stopped only through the tree.
               On Linux the processes holding the probe's output pipes are exactly those keeping the probe
-              open, and /proc names them. On macOS, .NET 8 to 10 offer no comparable means, so only the
+              open, and /proc names them. On macOS, .NET 10 and 11 offer no comparable means, so only the
               tree is stopped there; the library's ends of the pipes are still closed when the run
               returns.
             tests:

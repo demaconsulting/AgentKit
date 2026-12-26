@@ -24,10 +24,9 @@ describes that dependency as a component. Shipped third-party packages carry rev
 The MSBuild extension is a build-time package reference of each shipped project (`PrivateAssets="all"`), so it never
 becomes a dependency of a package. The projects set no SBOM identity or supplier properties: the identity of an SBOM
 comes from the nuspec of its package, and its supplier defaults to the package authors. Each project sets
-`SbomMarkConformance` to `ntia-2021`, so that `dotnet pack` evaluates the same conformance profile as the CI gate, and
-`SbomMarkDecorationFile`, which names `src/sbom-decoration.yaml`. That file credits Simon Cropp as the supplier and
-manufacturer of the source-only Polyfill package, whose nuspec names only the package as its author, and records the
-upstream source repository and a description of the package. The libraries are multi-targeted, so each package ships one
+`SbomMarkConformance` to `ntia-2021`, so that `dotnet pack` evaluates the same conformance profile as the CI gate. No
+project needs a decoration file, because every shipped package names its own supplier in its nuspec. The libraries are
+multi-targeted, so each package ships one
 assembly per target framework, and every shipped file is recorded under the component that brought it. The packages
 that reference `DemaConsulting.AgentKit.Core` list it as a NuGet dependency; none of them bundles another project, so
 no bundled assets and no list of published projects are needed.

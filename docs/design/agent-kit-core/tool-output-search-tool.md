@@ -60,7 +60,7 @@ Builds the tool through `GuardedToolFactory.Create` with a delegate declared to 
    accepts different patterns on different target frameworks, and builds more slowly; its linear-time matching is not
    needed because the per-line timeout and the search budget already bound matching. The match timeout covers matching
    only, never parsing and construction, whose cost grows with the pattern's length. That residual risk is bounded by
-   the pattern cap: measured on .NET 8, 9 and 10, a 1,000-character pattern written to be costly builds in tens of
+   the pattern cap: measured on .NET 10, a 1,000-character pattern written to be costly builds in tens of
    milliseconds, where an uncapped one can take over a second. The cap bounds construction; it is not a hard time limit
    on it.
 4. Makes one pass over the lines in order. Before each line it checks the elapsed time against the

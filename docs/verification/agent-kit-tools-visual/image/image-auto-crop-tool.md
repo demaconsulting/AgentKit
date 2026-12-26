@@ -82,7 +82,7 @@ scenario observes another's files and the suite is order-independent. One scenar
 file-system refusal with a file name longer than a single path component may be — 255 characters on
 NTFS, ext4 and APFS alike — which is the component limit rather than the total path length, so the
 scenario does not depend on a host's long-path configuration. The test project multi-targets
-`net8.0`, `net9.0` and `net10.0`, so every scenario below runs three times.
+`net10.0` and `net11.0`, so every scenario below runs twice.
 
 #### Acceptance Criteria
 
@@ -514,13 +514,6 @@ Nothing was read, so nothing is claimed. Asserts no size is stated and no host p
 
 The size was learned, so it is stated, which tells the model the file is damaged rather than of the
 wrong kind.
-
-##### AgentKitToolsVisual-Image-AutoCropTool-RefusesUndecodableContent: An Interlaced PNG Is Refused Naming the Declared Size
-
-**Test**: `ImageAutoCropTool_AutoCrop_Adam7InterlacedPng_ReturnsDenialNamingTheDeclaredDimensions`
-
-The one case where a file is entirely sound and still has to be refused: the decoder reports from
-the header that it will not decode it.
 
 ##### AgentKitToolsVisual-Image-AutoCropTool-RefusesUndecodableContent: An Empty File Is Refused Without Throwing
 

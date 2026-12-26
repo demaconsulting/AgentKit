@@ -174,7 +174,7 @@ it was asked to observe.
 
 ## Design Constraints
 
-- **Platform**: .NET 8, .NET 9 and .NET 10, on Windows, Linux and macOS.
+- **Platform**: .NET 10 and .NET 11, on Windows, Linux and macOS.
 - **Network**: `ReadAsync` requires a reachable Ollama server to produce anything better than the
   assumed default; `Select` requires none; the decorator performs no I/O of its own.
 - **Security**: no credentials are held or transmitted by this system; the client is the

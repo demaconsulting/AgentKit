@@ -21,7 +21,7 @@ throughout the repository.
 - **technologies**: `.NET`, `Microsoft.Extensions.AI`
 - **packages**: `DemaConsulting.AgentKit.Core`, `.Tools`, `.Tools.Visual`, `.Agents.ChatClient`, `.Agents.Copilot`,
   `.Agents.Ollama` (libraries, no tool commands)
-- **dotnet**: `net8.0;net9.0;net10.0`, .NET 8 or later
+- **dotnet**: `net10.0;net11.0`, .NET 10 or later
 - **tests**: `xUnit v3`, `Microsoft.Testing.Platform`, `{Unit}Tests.cs`, `{System}Tests.cs`, opt-in `test/*.LiveTests`
 - **naming**: `{System}-{Item}-{Feature}` (e.g. `AgentKitCore-PathRule-Rooted`); `{Class}_{Method}_{Scenario}_{Result}`
 

@@ -740,39 +740,50 @@ public class ImageCropToolTests
     }
 
     /// <summary>
-    ///     Proves a well-formed file the decoder will not decode is refused clearly, naming the
-    ///     kind of refusal and the declared size.
+    ///     Proves an Adam7-interlaced PNG is decoded and its region returned exactly.
     /// </summary>
     /// <remarks>
-    ///     Adam7 interlacing is today the one thing a well-formed, specification-conforming file
-    ///     of this type can declare that the decoder will not decode, so the file is not damaged
-    ///     and must not be described as though it were. The distinction is drawn from the header
-    ///     reader's feasibility report rather than from this library's own knowledge of the PNG
-    ///     format, so the refusal names no feature — the report names none — and generalizes to
-    ///     any feature a decoder later declines. The refusal hands over the declared size
-    ///     directly rather than naming the read tool, which would be a route to the content this
-    ///     refusal withheld rather than a statement of what the file is.
+    ///     An earlier release of the decoding library declined this file from its header, so the
+    ///     tool refused it as a kind it does not decode. The pinned release decodes both interlace
+    ///     methods and reports every well-formed PNG as decodable, so the tool now returns the
+    ///     region. That the tool decodes at all is the observable form of the header report
+    ///     saying a decode is expected to succeed, because the admission step refuses before
+    ///     decoding whenever it says otherwise. The picture is
+    ///     stored twice, once interlaced and once not, and the region taken from the interlaced
+    ///     file is compared pixel for pixel with the pixels the picture is defined to have, and
+    ///     with the same region of the ordinary file, so a pass read from the wrong place fails
+    ///     here.
     /// </remarks>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task ImageCropTool_Crop_Adam7InterlacedPng_IsRefusedNamingTheDimensions()
+    public async Task ImageCropTool_Crop_Adam7InterlacedPng_ReturnsTheRegionExactly()
     {
-        // Arrange: a permitted PNG declaring Adam7 interlacing
+        // Arrange: the same picture stored as an Adam7-interlaced PNG and as an ordinary one
         using var fixture = new TempDirectoryFixture();
-        var file = WriteBytes(fixture.Root, "woven.png", ImageTestImages.Adam7InterlacedPng(64, 32));
+        var interlaced = WriteBytes(fixture.Root, "woven.png", ImageTestImages.Adam7InterlacedPng(64, 32));
+        var ordinary = WriteBytes(fixture.Root, "plain.png", ImageTestImages.NonInterlacedTruecolorPng(64, 32));
         var tool = ImageCropTool.Create(RootedPolicy(fixture.Root));
 
-        // Act: ask for a region of it
-        var result = await InvokeAsync(tool, file, 4, 4, 8, 8);
+        // Act: ask for a region of each, whose origin is not on an Adam7 pass boundary
+        var interlacedResult = await InvokeAsync(tool, interlaced, 3, 5, 21, 17);
+        var ordinaryResult = await InvokeAsync(tool, ordinary, 3, 5, 21, 17);
 
-        // Assert: refused as well formed but undecodable, with the size stated and no tool named
-        var text = Assert.IsType<string>(result);
-        Assert.Contains("Denied (UnsupportedMediaType)", text, StringComparison.Ordinal);
-        Assert.Contains("well formed", text, StringComparison.Ordinal);
-        Assert.Contains("does not decode", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("could not be decoded", text, StringComparison.Ordinal);
-        Assert.Contains("64x32 pixels", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(ImageReadTool.ToolName, text, StringComparison.Ordinal);
+        // Assert: the interlaced file's region is the picture's own pixels, and the ordinary file's
+        var interlacedData = Assert.IsType<DataContent>(Assert.IsType<List<AIContent>>(interlacedResult)[1]);
+        var ordinaryData = Assert.IsType<DataContent>(Assert.IsType<List<AIContent>>(ordinaryResult)[1]);
+        using var fromInterlaced = ImageTestImages.Decode(interlacedData.Data.ToArray());
+        using var fromOrdinary = ImageTestImages.Decode(ordinaryData.Data.ToArray());
+
+        Assert.Equal(21, fromInterlaced.Width);
+        Assert.Equal(17, fromInterlaced.Height);
+        for (var row = 0; row < fromInterlaced.Height; row++)
+        {
+            for (var column = 0; column < fromInterlaced.Width; column++)
+            {
+                Assert.Equal(ImageTestImages.Adam7TestPixel(3 + column, 5 + row), fromInterlaced[column, row]);
+                Assert.Equal(fromOrdinary[column, row], fromInterlaced[column, row]);
+            }
+        }
     }
 
     /// <summary>

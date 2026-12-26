@@ -46,7 +46,7 @@ Each shipped project sets four properties:
 - **`ApiMarkEnforceDocsSeverity`** — `Error`. See below.
 
 The targets run once per build — for the first target framework only — which is correct for these
-multi-targeted projects, whose public surface is identical across `net8.0`, `net9.0`, and `net10.0`.
+multi-targeted projects, whose public surface is identical across `net10.0` and `net11.0`.
 Generation depends on `GenerateDocumentationFile`, which all four shipped projects already set.
 
 ### Documentation Enforcement

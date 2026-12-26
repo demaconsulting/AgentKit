@@ -39,7 +39,7 @@ compliance evidence is generated automatically on every CI run.
   requirements, justifications, trace matrix, and quality reports
 - **CodeQL and SonarCloud**: Security and quality analysis runs on every build
 - **Multi-Platform and Multi-Runtime**: The libraries build and run on Windows, Linux, and macOS,
-  and target .NET 8, 9, and 10
+  and target .NET 10 and 11
 - **Automated Testing**: xUnit v3 tests run on every platform and runtime in the GitHub Actions
   workflows that gate every change
 

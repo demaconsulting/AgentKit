@@ -126,7 +126,7 @@
   <text class="cmd file" x="378" y="503">policy</text>
   <text class="cmd" x="468" y="503">)</text>
   <text class="cmd" x="108" y="539">.Add(new FilePack()).Build()</text>
-  <text class="note" x="58" y="604">.NET 8, 9, 10 &#183; Windows, Linux, macOS</text>
+  <text class="note" x="58" y="604">.NET 10, 11 &#183; Windows, Linux, macOS</text>
 
   <!-- Input cards -->
   <g>
