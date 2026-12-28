@@ -215,10 +215,10 @@ public class ProviderCompletionStructuredTests
 
     /// <summary>
     ///     Proves a preference for prompt mode wins even when native is available, and a preference for
-    ///     native fails before sending when it is not.
+    ///     native fails before any session is created when it is not.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeSending()
+    public async Task ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeCreatingASession()
     {
         // Arrange
         var capable = Factory(NativeCapable, Good);
@@ -237,13 +237,45 @@ public class ProviderCompletionStructuredTests
                 new StructuredOutputOptions<Verdict> { Preference = StructuredOutputPreference.Native },
                 cancellationToken: TestContext.Current.CancellationToken));
 
-        // Assert
+        // Assert: the refusal created nothing
         Assert.Equal(StructuredOutputMode.Prompt, forced.Metadata.StructuredOutput);
         Assert.Equal(ProviderResponseFormatKind.Text, Assert.Single(Assert.Single(capable.Sessions).Options).ResponseFormat.Kind);
         Assert.Equal([ProviderCallOption.JsonSchemaResponse], thrown.Options);
-        var session = Assert.Single(incapable.Sessions);
-        Assert.Empty(session.Messages);
-        Assert.True(session.IsDisposed);
+        Assert.Empty(incapable.Sessions);
+    }
+
+    /// <summary>
+    ///     Proves the enforcement mode is chosen from the factory's declaration alone: a native-capable
+    ///     factory is asked for the schema, a prompt-only one is not, and neither needs a session to decide.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_ModeIsChosenFromTheFactoryDeclaration()
+    {
+        // Arrange: factories whose sessions declare nothing, so only the factory's declaration can decide
+        var native = new RecordingProviderSessionFactory(
+            new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]),
+            (_, _) => new ProviderTurn(Good));
+        var prompt = new RecordingProviderSessionFactory(
+            new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]),
+            (_, _) => new ProviderTurn(Good),
+            factoryCapabilities: PromptOnly);
+
+        // Act
+        var nativeResult = await native.CompleteAsync<Verdict>(
+            "i",
+            "x",
+            cancellationToken: TestContext.Current.CancellationToken);
+        var promptResult = await prompt.CompleteAsync<Verdict>(
+            "i",
+            "x",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the decision followed the factory, not what the session could have done
+        Assert.Equal(StructuredOutputMode.Native, nativeResult.Metadata.StructuredOutput);
+        Assert.Equal(StructuredOutputMode.Prompt, promptResult.Metadata.StructuredOutput);
+        Assert.Equal(
+            ProviderResponseFormatKind.Text,
+            Assert.Single(Assert.Single(prompt.Sessions).Options).ResponseFormat.Kind);
     }
 
     /// <summary>
@@ -284,10 +316,10 @@ public class ProviderCompletionStructuredTests
     }
 
     /// <summary>
-    ///     Proves an option the provider does not honor is refused before anything is sent.
+    ///     Proves an option the provider does not honor is refused before any session is created.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeSending()
+    public async Task ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeCreatingASession()
     {
         // Arrange: the provider honors no temperature
         var factory = Factory(PromptOnly, Good, sessionsCheckOptions: false);
@@ -300,8 +332,41 @@ public class ProviderCompletionStructuredTests
                 options: new ProviderCallOptions { Temperature = 0f },
                 cancellationToken: TestContext.Current.CancellationToken));
 
-        // Assert
-        Assert.Empty(Assert.Single(factory.Sessions).Messages);
+        // Assert: nothing was created, so nothing could have been sent
+        Assert.Empty(factory.Sessions);
+    }
+
+    /// <summary>
+    ///     Proves a huge reply full of unexpected properties yields a correction that is bounded: it
+    ///     stays within the size cap, keeps the fixed template, and carries none of the reply's text.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_HugeUnexpectedObject_CorrectionSentToTheModelIsBounded()
+    {
+        // Arrange: the first reply has 30,000 unexpected properties, one named with the canary
+        var members = string.Join(",", Enumerable.Range(0, 30_000).Select(i => $"\"k{i}\":{i}"));
+        var factory = Factory(
+            PromptOnly,
+            [$$"""{"Label":"spam","Score":3,"{{Canary}}":1,{{members}}}""", Good],
+            sessionsCheckOptions: true);
+
+        // Act
+        var result = await factory.CompleteAsync<Verdict>(
+            "Classify.",
+            "input",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the call recovered, and the correction was bounded and fixed-template
+        Assert.Equal(new Verdict("spam", 3), result.Value);
+        var correction = Assert.Single(factory.Sessions).Messages[1];
+        const string Prefix = "Your reply was not valid: ";
+        const string Suffix = ". Reply with only JSON matching the schema.";
+        Assert.StartsWith(Prefix, correction, StringComparison.Ordinal);
+        Assert.EndsWith(Suffix, correction, StringComparison.Ordinal);
+        Assert.True(
+            correction.Length <= Prefix.Length + StructuredOutputValidation.MaxCorrectionDetailLength + 100 + Suffix.Length);
+        Assert.DoesNotContain(Canary, correction, StringComparison.Ordinal);
+        Assert.Equal(StructuredOutputValidation.MaxErrors, result.Attempts[0].Errors.Count);
     }
 
     /// <summary>

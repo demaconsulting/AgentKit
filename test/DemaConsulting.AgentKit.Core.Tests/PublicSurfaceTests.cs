@@ -77,6 +77,7 @@ public class PublicSurfaceTests
             "ProviderCapabilities",
             "ProviderCompletionExtensions",
             "ProviderFinishReason",
+            "ProviderOptionLimits",
             "ProviderOptionNotSupportedException",
             "ProviderResponseFormat",
             "ProviderResponseFormatKind",

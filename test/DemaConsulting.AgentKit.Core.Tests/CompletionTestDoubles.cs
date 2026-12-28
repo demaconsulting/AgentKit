@@ -124,14 +124,21 @@ internal sealed class RecordingProviderSessionFactory : IProviderSessionFactory
     /// <param name="capabilities">The options every session declares.</param>
     /// <param name="responder">The answer for each send, by zero-based index and message.</param>
     /// <param name="sessionsCheckOptions">Whether sessions refuse an undeclared option themselves.</param>
+    /// <param name="factoryCapabilities">
+    ///     What the factory itself declares before any session exists, or <see langword="null"/> for
+    ///     the same as the sessions. A wider value than <paramref name="capabilities"/> models a factory
+    ///     whose sessions are narrower than it declared.
+    /// </param>
     public RecordingProviderSessionFactory(
         ProviderCapabilities capabilities,
         Func<int, string, ProviderTurn> responder,
-        bool sessionsCheckOptions = true)
+        bool sessionsCheckOptions = true,
+        ProviderCapabilities? factoryCapabilities = null)
     {
         _capabilities = capabilities;
         _responder = responder;
         _sessionsCheckOptions = sessionsCheckOptions;
+        Capabilities = factoryCapabilities ?? capabilities;
     }
 
     /// <summary>
@@ -140,11 +147,42 @@ internal sealed class RecordingProviderSessionFactory : IProviderSessionFactory
     public List<RecordingProviderSession> Sessions { get; } = [];
 
     /// <inheritdoc/>
+    public ProviderCapabilities Capabilities { get; }
+
+    /// <inheritdoc/>
     public Task<IProviderSession> CreateAsync(
         ProviderSessionSeed seed,
         CancellationToken cancellationToken = default)
     {
         var session = new RecordingProviderSession(seed, _capabilities, _responder, _sessionsCheckOptions);
+        Sessions.Add(session);
+        return Task.FromResult<IProviderSession>(session);
+    }
+}
+
+/// <summary>
+///     A provider session factory written the way one was before factory capabilities existed: it
+///     implements only <c>CreateAsync</c>, so it inherits the default <c>Capabilities</c> (none).
+/// </summary>
+internal sealed class LegacyProviderSessionFactory : IProviderSessionFactory
+{
+    /// <summary>
+    ///     Gets the number of sessions created.
+    /// </summary>
+    public int CreateCount { get; private set; }
+
+    /// <summary>
+    ///     Gets the sessions created, oldest first.
+    /// </summary>
+    public List<LegacyProviderSession> Sessions { get; } = [];
+
+    /// <inheritdoc/>
+    public Task<IProviderSession> CreateAsync(
+        ProviderSessionSeed seed,
+        CancellationToken cancellationToken = default)
+    {
+        CreateCount++;
+        var session = new LegacyProviderSession();
         Sessions.Add(session);
         return Task.FromResult<IProviderSession>(session);
     }

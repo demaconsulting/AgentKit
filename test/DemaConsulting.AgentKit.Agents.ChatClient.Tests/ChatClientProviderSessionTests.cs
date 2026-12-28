@@ -328,6 +328,63 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
+    ///     Proves a session with a finite window refuses a provider answer that reports no usage by
+    ///     default, with a message naming both settings the application can change, and leaves the
+    ///     session as it was.
+    /// </summary>
+    /// <remarks>
+    ///     This is the default, not an opt-in: a windowed session that cannot read its occupancy would
+    ///     never compact, and no estimate is ever made in its place.
+    /// </remarks>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings()
+    {
+        // Arrange: a default factory with a finite window, over a client reporting no usage, then usage
+        var client = new RecordingChatClient()
+            .Queue(RecordingChatClient.AnswerWithoutUsage("lost answer"))
+            .Queue("kept answer", inputTokens: 50);
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, 8000),
+            EmptySeed());
+
+        // Act: the first turn reports nothing
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("lost", TestContext.Current.CancellationToken));
+
+        // Assert: both settings are named, the window is stated, and the usage-less turn is not recorded
+        Assert.Contains("requireUsage", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("windowTokens", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("8,000", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, session.CurrentUsage.UsedTokens);
+
+        // The session is unchanged: the next turn does not carry the refused message or its answer
+        await session.SendAsync("kept", TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(client.LastMessages, message => message.Text.Contains("lost", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves asking for required usage on a session with no window still refuses a provider that
+    ///     reports none, with a message that does not claim a window.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses()
+    {
+        // Arrange: no window, usage explicitly required
+        var client = new RecordingChatClient().Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, requireUsage: true),
+            EmptySeed());
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("hello", TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Contains("requireUsage", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("-token context window", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves a tool call and its result are recorded as the paired transcript entries this
     ///     library's transcript expects, each carrying the provider's own call identifier so a
     ///     rotation can keep them together.

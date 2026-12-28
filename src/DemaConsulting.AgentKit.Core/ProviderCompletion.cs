@@ -20,7 +20,9 @@ public sealed record CompletionResult(string Text, ProviderCallMetadata Metadata
 ///     </para>
 ///     <para>
 ///     <b>Honest about what an adapter can do.</b> Options (<see cref="ProviderCallOptions"/>) are
-///     honored or refused before anything is sent, and the result carries the metadata an auditor
+///     honored or refused from the factory's declaration
+///     (<see cref="IProviderSessionFactory.Capabilities"/>) <em>before any session is created</em>,
+///     so nothing is created or sent for an option the adapter cannot honor, and the result carries the metadata an auditor
 ///     needs: provider, model, version where revealed, tokens (or an explicit not-reported), finish
 ///     reason, timing and the options the call actually ran with.
 ///     </para>
@@ -55,7 +57,7 @@ public static class ProviderCompletionExtensions
     /// </param>
     /// <param name="options">
     ///     The per-call options, or <see langword="null"/> for none. An option the provider adapter
-    ///     does not honor is refused before anything is sent.
+    ///     does not honor is refused before any session is created.
     /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The reply and the call's metadata.</returns>
@@ -63,9 +65,12 @@ public static class ProviderCompletionExtensions
     ///     <paramref name="factory"/>, <paramref name="instructions"/> or <paramref name="input"/> is
     ///     <see langword="null"/>.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     An option is outside its range, or outside the range the adapter honors (for example an
+    ///     Ollama seed beyond 32 bits). No session was created and nothing was sent.
+    /// </exception>
     /// <exception cref="ProviderOptionNotSupportedException">
-    ///     An option is not honored by the adapter. Nothing was sent.
+    ///     An option is not honored by the adapter. No session was created and nothing was sent.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     /// <example>
@@ -100,13 +105,17 @@ public static class ProviderCompletionExtensions
         var effective = options ?? ProviderCallOptions.Default;
         effective.Validate();
 
+        // Refused from the factory's declaration before any session exists: no session is created
+        // and nothing is sent for an option the adapter does not honor or a value outside its limits.
+        factory.Capabilities.ThrowIfUnsupported(effective);
+
         var session = await CreateToolFreeSessionAsync(factory, instructions, cancellationToken)
             .ConfigureAwait(false);
 
         await using (session.ConfigureAwait(false))
         {
-            // Refused here as well as by the adapter: a third-party session that did not check
-            // would otherwise drop the option silently, and the contract is that none is.
+            // Defense in depth: a session narrower than its factory, or a third-party session that
+            // did not check, would otherwise drop the option silently, and the contract is that none is.
             session.Capabilities.ThrowIfUnsupported(effective);
 
             var turn = await session.SendAsync(input, effective, cancellationToken).ConfigureAwait(false);
@@ -143,7 +152,7 @@ public static class ProviderCompletionExtensions
     ///     <para>
     ///     A type outside the supported subset, or a preference of
     ///     <see cref="StructuredOutputPreference.Native"/> the adapter cannot honor, fails before
-    ///     anything is sent.
+    ///     any session is created and so before anything is sent.
     ///     </para>
     /// </remarks>
     /// <typeparam name="T">The object type the reply is read as.</typeparam>
@@ -164,10 +173,15 @@ public static class ProviderCompletionExtensions
     ///     <paramref name="factory"/>, <paramref name="instructions"/> or <paramref name="input"/> is
     ///     <see langword="null"/>.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     An option is outside its range, or outside the range the adapter honors. No session was
+    ///     created and nothing was sent.
+    /// </exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> already sets a response format.</exception>
     /// <exception cref="NotSupportedException"><typeparamref name="T"/> is outside the supported schema subset.</exception>
     /// <exception cref="ProviderOptionNotSupportedException">
-    ///     An option, or native enforcement when required, is not honored by the adapter. Nothing was sent.
+    ///     An option, or native enforcement when required, is not honored by the adapter. No session
+    ///     was created and nothing was sent.
     /// </exception>
     /// <exception cref="StructuredOutputException">No attempt produced a valid reply.</exception>
     /// <example>
@@ -230,18 +244,22 @@ public static class ProviderCompletionExtensions
 
         var composed = ComposeInstructions(instructions, schema);
 
+        // The mode and the options are decided, and refused, from the factory's declaration alone:
+        // no session is created and nothing is sent for a call the adapter cannot honor.
+        var mode = ChooseMode(factory.Capabilities, structured.Preference);
+
+        var sendOptions = mode == StructuredOutputMode.Native
+            ? callOptions with { ResponseFormat = ProviderResponseFormat.JsonSchema(schema.Name, schema.Schema, schema.Description) }
+            : callOptions;
+
+        factory.Capabilities.ThrowIfUnsupported(sendOptions);
+
         var session = await CreateToolFreeSessionAsync(factory, composed, cancellationToken).ConfigureAwait(false);
 
         await using (session.ConfigureAwait(false))
         {
-            var mode = ChooseMode(session.Capabilities, structured.Preference);
-
-            var sendOptions = mode == StructuredOutputMode.Native
-                ? callOptions with { ResponseFormat = ProviderResponseFormat.JsonSchema(schema.Name, schema.Schema, schema.Description) }
-                : callOptions;
-
-            // Refused up front, so a session that does not police options itself still cannot be
-            // handed one it does not honor.
+            // Defense in depth: a session narrower than its factory, or a third-party session that
+            // does not police options itself, still cannot be handed an option it does not honor.
             session.Capabilities.ThrowIfUnsupported(sendOptions);
 
             var attempts = new List<StructuredAttempt>();

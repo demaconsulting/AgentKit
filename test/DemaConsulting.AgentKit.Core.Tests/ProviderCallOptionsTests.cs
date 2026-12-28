@@ -227,6 +227,116 @@ public class ProviderCallOptionsTests
     }
 
     /// <summary>
+    ///     Proves a factory written before factory capabilities existed inherits a default that fails
+    ///     safe, and that reading it creates no session.
+    /// </summary>
+    [Fact]
+    public void IProviderSessionFactory_Capabilities_DefaultDeclaresNothingWithoutCreatingASession()
+    {
+        // Arrange: a factory that only knows CreateAsync
+        var legacy = new LegacyProviderSessionFactory();
+        IProviderSessionFactory factory = legacy;
+
+        // Act
+        var capabilities = factory.Capabilities;
+
+        // Assert: nothing declared, the unknown provider, and no session was created to find out
+        Assert.Empty(capabilities.Supported);
+        Assert.Equal("unknown", capabilities.Provider);
+        Assert.Equal(0, legacy.CreateCount);
+        Assert.Throws<ProviderOptionNotSupportedException>(
+            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 1 }));
+    }
+
+    /// <summary>
+    ///     Proves a seed range limit accepts its bounds, refuses a value outside them without
+    ///     narrowing it, and names the option and the bounds.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Limits_SeedRange_AcceptsTheBoundsAndRefusesOutsideWithoutNarrowing()
+    {
+        // Arrange: a provider that carries a 32-bit seed
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.Seed],
+            new ProviderOptionLimits { MinSeed = int.MinValue, MaxSeed = int.MaxValue });
+
+        // Act and assert: both bounds are accepted
+        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = int.MinValue });
+        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = int.MaxValue });
+        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 0 });
+
+        // One outside either bound is refused, and the exception names the option, the provider and the bounds
+        foreach (var seed in new[] { int.MaxValue + 1L, int.MinValue - 1L, long.MaxValue, long.MinValue })
+        {
+            var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+                () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = seed }));
+            Assert.Contains("Seed", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains("fake", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains(int.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), thrown.Message, StringComparison.Ordinal);
+        }
+
+        // Without a limit the full 64-bit range stays valid
+        new ProviderCapabilities("fake", [ProviderCallOption.Seed])
+            .ThrowIfUnsupported(new ProviderCallOptions { Seed = long.MaxValue });
+    }
+
+    /// <summary>
+    ///     Proves a minimum AI-credit limit is enforced at its boundary.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Limits_MinAiCredits_RefusesBelowTheMinimum()
+    {
+        // Arrange
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.MaxAiCredits],
+            new ProviderOptionLimits { MinAiCredits = 30 });
+
+        // Act and assert: the minimum is accepted, anything below it is refused naming it
+        capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 30 });
+        capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 1000 });
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 29.9 }));
+        Assert.Contains("MaxAiCredits", thrown.Message, StringComparison.Ordinal);
+        Assert.Contains("30", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves an option the adapter does not declare is reported before any limit is applied.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Limits_UndeclaredOptionIsReportedBeforeLimits()
+    {
+        // Arrange: limits that the call also violates, on an adapter declaring neither option
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.Temperature],
+            new ProviderOptionLimits { MinSeed = 0, MaxSeed = 1, MinAiCredits = 30 });
+
+        // Act and assert: the unsupported options are the exception, not the range
+        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(
+            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 99, MaxAiCredits = 1 }));
+        Assert.Equal([ProviderCallOption.Seed, ProviderCallOption.MaxAiCredits], thrown.Options);
+    }
+
+    /// <summary>
+    ///     Proves invalid limits are rejected when the declaration is built.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Constructor_InvalidLimits_Throws()
+    {
+        // Act and assert
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinSeed = 2, MaxSeed = 1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinAiCredits = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinAiCredits = double.NaN }));
+        Assert.Same(ProviderOptionLimits.None, new ProviderCapabilities("p", []).Limits);
+    }
+
+    /// <summary>
     ///     Builds a small schema element.
     /// </summary>
     /// <returns>A JSON object.</returns>

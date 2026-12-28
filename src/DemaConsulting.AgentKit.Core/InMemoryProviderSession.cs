@@ -93,6 +93,11 @@ public sealed class InMemoryProviderSession : IProviderSession
     private const string ProviderName = "in-memory";
 
     /// <summary>
+    ///     The declaration shared by the session and its factory: no option is honored.
+    /// </summary>
+    internal static ProviderCapabilities NoCapabilities { get; } = ProviderCapabilities.None(ProviderName);
+
+    /// <summary>
     ///     Counts the tokens a run of text occupies, at four characters to the token.
     /// </summary>
     /// <remarks>
@@ -252,7 +257,7 @@ public sealed class InMemoryProviderSession : IProviderSession
     ///     Declares no option: this session contacts nothing, so it can honor none, and a call that
     ///     asks for one is refused rather than ignored.
     /// </remarks>
-    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None(ProviderName);
+    public ProviderCapabilities Capabilities { get; } = NoCapabilities;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -340,6 +345,13 @@ public sealed class InMemoryProviderSessionFactory : IProviderSessionFactory
     ///     Gets the context window the created sessions pretend to have.
     /// </summary>
     public int WindowTokens { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     Declares no option, exactly as the sessions it creates do, so a call that asks for one is
+    ///     refused before any session is created.
+    /// </remarks>
+    public ProviderCapabilities Capabilities => InMemoryProviderSession.NoCapabilities;
 
     /// <summary>
     ///     Gets every session created so far, oldest first.

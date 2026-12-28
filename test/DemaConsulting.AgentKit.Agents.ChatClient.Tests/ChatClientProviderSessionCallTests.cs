@@ -127,7 +127,7 @@ public class ChatClientProviderSessionCallTests
         Assert.Equal("shape", withSchema.SchemaName);
         Assert.Equal("the shape", withSchema.SchemaDescription);
         Assert.Equal("object", withSchema.Schema!.Value.GetProperty("type").GetString());
-        Assert.True(Assert.IsType<bool>(request.AdditionalProperties!["strictJsonSchema"]));
+        Assert.True(Assert.IsType<bool>(request.AdditionalProperties!["strict"]));
         Assert.Equal(StructuredOutputMode.Native, native.Metadata.StructuredOutput);
     }
 
@@ -232,16 +232,18 @@ public class ChatClientProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves a provider that reports no usage is recorded as not reported by default, the turn
-    ///     stands, and the occupancy stays at zero rather than being guessed.
+    ///     Proves a session with no window records a provider that reports no usage as not reported,
+    ///     by default: the turn stands, and the occupancy stays at zero rather than being guessed.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task ChatClientProviderSession_Send_NoUsageReported_IsRecordedAsNotReportedByDefault()
+    public async Task ChatClientProviderSession_Send_NoWindow_NoUsageReported_IsRecordedAsNotReportedByDefault()
     {
-        // Arrange: a client answering without any usage figure
+        // Arrange: a client answering without any usage figure, over a factory with no window
         var client = new RecordingChatClient().Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
-        await using var session = await CreateAsync(client, Seed());
+        await using var session = Assert.IsType<ChatClientProviderSession>(
+            await new ChatClientProviderSessionFactory(client)
+                .CreateAsync(Seed(), TestContext.Current.CancellationToken));
 
         // Act
         var turn = await session.SendAsync("hello", TestContext.Current.CancellationToken);
@@ -252,6 +254,82 @@ public class ChatClientProviderSessionCallTests
         Assert.Null(turn.Metadata.Usage.InputTokens);
         Assert.Null(turn.Metadata.Usage.OutputTokens);
         Assert.Equal(0, session.CurrentUsage.UsedTokens);
+    }
+
+    /// <summary>
+    ///     Proves a host that opts out of required usage on a windowed session gets the documented
+    ///     consequence: usage is recorded as not reported, the occupancy stays at zero, and a compacting
+    ///     session over it takes any number of turns without ever rotating, because compaction cannot
+    ///     happen without usage.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates()
+    {
+        // Arrange: a small window, a client that never reports usage, and the explicit opt-out
+        var client = new RecordingChatClient()
+            .Queue(RecordingChatClient.AnswerWithoutUsage("one"))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("two"))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("three"))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("four"));
+        var factory = new ChatClientProviderSessionFactory(client, windowTokens: 10, requireUsage: false);
+        var summarizer = new RecordingChatClient();
+        await using var compacting = await CompactingAgentSession.CreateAsync(
+            new AgentSessionOptions(new ChatClientSummarizer(summarizer), instructions: "be brief"),
+            factory,
+            TestContext.Current.CancellationToken);
+
+        // Act: several turns, each far larger than the 10-token window would allow
+        var responses = new List<AgentSessionResponse>();
+        for (var turn = 0; turn < 4; turn++)
+        {
+            responses.Add(await compacting.SendAsync(new string('x', 500), TestContext.Current.CancellationToken));
+        }
+
+        // Assert: nothing was refused, usage was never available, so the session never rotated
+        Assert.All(responses, step => Assert.False(step.RotationOccurred));
+        Assert.Equal(0, compacting.RotationCount);
+        Assert.Equal(0, compacting.Usage.UsedTokens);
+        Assert.Empty(summarizer.Requests);
+    }
+
+    /// <summary>
+    ///     Proves an Ollama seed outside the 32-bit range is refused before any request is made, on a
+    ///     session created straight from the factory, and the session is unchanged; the bounds themselves
+    ///     are accepted and reach the client unnarrowed.
+    /// </summary>
+    /// <param name="seed">The seed the call asks for.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(int.MaxValue + 1L)]
+    [InlineData(int.MinValue - 1L)]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MinValue)]
+    public async Task ChatClientProviderSession_Send_OllamaSeedOutsideThirtyTwoBits_ThrowsBeforeAnyRequestAndChangesNothing(long seed)
+    {
+        // Arrange: a client that reports itself as Ollama
+        var client = new RecordingChatClient { Metadata = new ChatClientMetadata("ollama", null, "m") }
+            .Queue("ok", 10)
+            .Queue("ok", 10)
+            .Queue("ok", 10);
+        var factory = new ChatClientProviderSessionFactory(client, Window);
+        await using var session = await factory.CreateAsync(Seed(), TestContext.Current.CancellationToken);
+
+        // Act: the out-of-range seed is refused, naming the option, and nothing is sent
+        var thrown = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => session.SendAsync(
+                "lost",
+                new ProviderCallOptions { Seed = seed },
+                TestContext.Current.CancellationToken));
+        Assert.Contains("Seed", thrown.Message, StringComparison.Ordinal);
+        Assert.Empty(client.Requests);
+
+        // The bounds themselves are accepted and sent unchanged, without the refused message
+        await session.SendAsync("a", new ProviderCallOptions { Seed = int.MaxValue }, TestContext.Current.CancellationToken);
+        await session.SendAsync("b", new ProviderCallOptions { Seed = int.MinValue }, TestContext.Current.CancellationToken);
+        Assert.Equal(int.MaxValue, client.Requests[0].Options!.Seed);
+        Assert.Equal(int.MinValue, client.Requests[1].Options!.Seed);
+        Assert.DoesNotContain(client.LastMessages, message => message.Text.Contains("lost", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -272,7 +350,11 @@ public class ChatClientProviderSessionCallTests
             Usage = new UsageDetails { OutputTokenCount = 9 },
         };
         var client = new RecordingChatClient().Queue(both).Queue(outputOnly);
-        await using var session = await CreateAsync(client, Seed());
+
+        // No window: usage is optional, so the output-only answer is recorded rather than refused
+        await using var session = Assert.IsType<ChatClientProviderSession>(
+            await new ChatClientProviderSessionFactory(client)
+                .CreateAsync(Seed(), TestContext.Current.CancellationToken));
 
         // Act
         var first = await session.SendAsync("one", TestContext.Current.CancellationToken);

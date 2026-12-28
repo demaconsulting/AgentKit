@@ -182,10 +182,11 @@ public class AgentKitAgentsCopilotTests
         Assert.Equal(60, result.Metadata.EffectiveOptions.MaxAiCredits);
         Assert.Equal([60.0], runtime.Channels[0].Limits);
 
-        // Assert: the unsupported option was refused before the runtime was asked anything
+        // Assert: the unsupported option was refused before any session was created, so the runtime
+        // opened no second session and was asked nothing
         Assert.Equal([ProviderCallOption.MaxOutputTokens], refused.Options);
-        Assert.Empty(runtime.Channels[1].Prompts);
-        Assert.Empty(runtime.Channels[1].Operations);
+        Assert.Single(runtime.Configs);
+        Assert.Single(runtime.Channels);
     }
 
     /// <summary>

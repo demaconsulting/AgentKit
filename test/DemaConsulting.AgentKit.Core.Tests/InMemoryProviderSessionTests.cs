@@ -262,4 +262,26 @@ public class InMemoryProviderSessionTests
             () => session.SendAsync("hi", new ProviderCallOptions { MaxOutputTokens = 5 }, TestContext.Current.CancellationToken));
         Assert.Equal(0, ((InMemoryProviderSession)session).TurnCount);
     }
+
+    /// <summary>
+    ///     Proves the in-memory factory declares no option, exactly as its sessions do, and that
+    ///     reading the declaration creates no session.
+    /// </summary>
+    [Fact]
+    public void InMemoryProviderSessionFactory_Capabilities_DeclaresNothing()
+    {
+        // Arrange
+        var factory = new InMemoryProviderSessionFactory();
+
+        // Act
+        var capabilities = ((IProviderSessionFactory)factory).Capabilities;
+
+        // Assert: nothing declared, no session created, and the same as a session's declaration
+        Assert.Equal("in-memory", capabilities.Provider);
+        Assert.Empty(capabilities.Supported);
+        Assert.Empty(factory.Sessions);
+        Assert.Same(
+            capabilities,
+            new InMemoryProviderSession(new ProviderSessionSeed(null, [], []), _ => new ProviderTurn("x"), 1000).Capabilities);
+    }
 }

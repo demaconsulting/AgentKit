@@ -134,8 +134,9 @@ public sealed class CopilotProviderSession : IProviderSession
     /// </summary>
     /// <remarks>
     ///     "When setting a limit, the value must be at least 30" — the SDK's own statement for
-    ///     <c>SessionLimitsConfig.MaxAiCredits</c>. Checked here so a smaller value fails before anything
-    ///     is sent, with a message that names the minimum, instead of as a remote error.
+    ///     <c>SessionLimitsConfig.MaxAiCredits</c>. Declared as a capability limit, so a smaller value
+    ///     is refused before a session is created and with nothing sent, with a message that names
+    ///     the minimum, instead of as a remote error.
     /// </remarks>
     internal const double MinimumAiCredits = 30;
 
@@ -202,12 +203,27 @@ public sealed class CopilotProviderSession : IProviderSession
         _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
         _requestedModel = string.IsNullOrWhiteSpace(requestedModel) ? null : requestedModel;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _capabilities = new ProviderCapabilities(
+        _capabilities = CapabilitiesFor(honorsMaxToolTurns);
+    }
+
+    /// <summary>
+    ///     Builds the per-call options a Copilot runtime is declared to honor, from the one fact that varies.
+    /// </summary>
+    /// <remarks>
+    ///     Shared by the session and by <see cref="CopilotProviderSessionFactory"/>, so a factory can
+    ///     declare, before any session exists, exactly what its sessions will honor, and the two
+    ///     cannot diverge. The AI-credit minimum is a limit (<see cref="ProviderOptionLimits.MinAiCredits"/>),
+    ///     so a smaller ceiling is refused with the other unsupported values, before a session is created.
+    /// </remarks>
+    /// <param name="honorsMaxToolTurns">Whether the runtime is verified to honor a per-request tool-turn limit.</param>
+    /// <returns>The declaration.</returns>
+    internal static ProviderCapabilities CapabilitiesFor(bool honorsMaxToolTurns) =>
+        new(
             CopilotModelCatalog.ProviderId,
             honorsMaxToolTurns
                 ? [ProviderCallOption.MaxAiCredits, ProviderCallOption.MaxToolTurns]
-                : [ProviderCallOption.MaxAiCredits]);
-    }
+                : [ProviderCallOption.MaxAiCredits],
+            new ProviderOptionLimits { MinAiCredits = MinimumAiCredits });
 
     /// <summary>
     ///     Gets a value indicating whether this session has been released.
@@ -351,13 +367,6 @@ public sealed class CopilotProviderSession : IProviderSession
         // Refused before anything is built or sent: an option is honored or refused, never ignored.
         options.Validate();
         _capabilities.ThrowIfUnsupported(options);
-        if (options.MaxAiCredits is { } credits && credits < MinimumAiCredits)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                credits,
-                $"The Copilot runtime accepts an AI-credit limit of at least {MinimumAiCredits:0}.");
-        }
 
         // A session is refused before it is used again, not only after the failure that spoiled it.
         // Once the runtime has seen a turn this session could not record, everything it holds is

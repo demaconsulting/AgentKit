@@ -1,6 +1,7 @@
 // Copyright (c) DEMA Consulting
 // SPDX-License-Identifier: MIT
 
+using System.Globalization;
 using DemaConsulting.AgentKit.Core;
 using Microsoft.Extensions.AI;
 
@@ -40,10 +41,10 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///     <em>last</em> request, because by then the tool calls and their results are part of the
 ///     conversation being sent; a <see cref="PromptSizeRecordingChatClient"/> installed beneath that
 ///     layer sees each request separately and holds that figure. Every provider reached this way
-///     reports usage; one that does not is <em>recorded as not reported</em> on the turn's metadata
-///     rather than estimated around, and a host that drives rotation from usage asks for
-///     <c>requireUsage</c> so such a provider is refused with a clear error instead of silently
-///     never rotating.
+///     reports usage; one that does not is refused for a session with a finite window (a host that
+///     does not need compaction opts out with <c>requireUsage: false</c>, and the session then never
+///     rotates) and is <em>recorded as not reported</em> on the turn's metadata otherwise, never
+///     estimated around.
 ///     </para>
 ///     <para>
 ///     <b>Per-call options are honored or refused, never ignored.</b> The session forwards options
@@ -70,6 +71,12 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     gave rather than as something the assistant asserted.
     /// </summary>
     private const string ToolResultPrefix = "Tool result: ";
+
+    /// <summary>
+    ///     The <see cref="ChatOptions.AdditionalProperties"/> key the OpenAI-compatible mapping
+    ///     (<c>Microsoft.Extensions.AI.OpenAI</c>) reads to send <c>strict</c> in a JSON-schema response format.
+    /// </summary>
+    private const string StrictKey = "strict";
 
     /// <summary>
     ///     The client carrying each turn.
@@ -186,10 +193,12 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     <b>A provider that answers without reporting usage is never guessed at.</b> Knowing when
     ///     the window is filling is the one thing this library needs a token count for, and
     ///     estimating it would mean quietly guessing forever at the single fact the whole
-    ///     arrangement turns on. By default the turn is recorded with usage <em>not reported</em>
-    ///     and occupancy stays at zero, so a session over such a client never rotates; a factory
-    ///     built with <c>requireUsage: true</c> refuses the turn with a clear error instead, which is
-    ///     what a host that drives rotation from usage should ask for.
+    ///     arrangement turns on. For a session with a finite window, usage is therefore required by
+    ///     default: a turn the provider answers without reporting it is refused with an error naming
+    ///     <c>requireUsage</c> and <c>windowTokens</c>, before anything is recorded. Only a session
+    ///     with no window, or a factory built with <c>requireUsage: false</c>, records the turn with
+    ///     usage <em>not reported</em> and occupancy at zero; such a session never rotates, because
+    ///     compaction cannot happen without usage.
     ///     </para>
     ///     <para>
     ///     <b>With no window there is no compaction.</b> The window reported is
@@ -226,7 +235,10 @@ public sealed class ChatClientProviderSession : IProviderSession
     /// <remarks>
     ///     <para>
     ///     The options are validated and checked against <see cref="Capabilities"/> before a request
-    ///     is made, so an option the client was not declared to honor fails with nothing sent.
+    ///     is made, so an option the client was not declared to honor fails with nothing sent
+    ///     (<see cref="ProviderOptionNotSupportedException"/>), and so does a value outside the range the
+    ///     declaration allows, such as an Ollama seed beyond 32 bits
+    ///     (<see cref="ArgumentOutOfRangeException"/>; the seed is refused, never narrowed).
     ///     Accepted options reach the provider through <see cref="ChatOptions"/>; a value the
     ///     session's model selection also carries (the output-token ceiling) is overridden by the
     ///     per-call one. The metadata on the returned turn records the options the call ran with.
@@ -277,10 +289,15 @@ public sealed class ChatClientProviderSession : IProviderSession
         // usage recorded as not reported, never as a guess.
         if (_settings.RequireUsage && _recorder.LastPromptTokens is null)
         {
+            var windowClause = WindowTokens is { } window
+                ? $"so this session cannot tell when its {window.ToString("N0", CultureInfo.InvariantCulture)}-token context window is filling and would never compact. "
+                : "so this session cannot tell when its context window is filling. ";
+
             throw new InvalidOperationException(
-                "The provider answered without reporting token usage, so this session cannot tell "
-                + "when its context window is filling. Use a chat client that reports usage, wrap this "
-                + "one in an implementation that does, or build the factory without requireUsage.");
+                "The provider answered without reporting token usage, " + windowClause
+                + "Use a chat client that reports usage or wrap this one in an implementation that does; "
+                + "or, if this conversation need not compact, build the factory with requireUsage: false "
+                + "(the session then never rotates). A single call needs no windowTokens at all.");
         }
 
         // The turn stands: the message and everything the provider produced join the conversation
@@ -337,11 +354,11 @@ public sealed class ChatClientProviderSession : IProviderSession
                     schema.Name,
                     schema.Description);
 
-                // The OpenAI-compatible mapping reads the strict flag from this well-known key;
-                // other providers ignore it.
+                // The OpenAI-compatible mapping (Microsoft.Extensions.AI.OpenAI) reads the strict flag
+                // from the key "strict"; other providers ignore it. Pinned by a wire test.
                 chatOptions.AdditionalProperties = new AdditionalPropertiesDictionary
                 {
-                    ["strictJsonSchema"] = schema.Strict,
+                    [StrictKey] = schema.Strict,
                 };
                 break;
 

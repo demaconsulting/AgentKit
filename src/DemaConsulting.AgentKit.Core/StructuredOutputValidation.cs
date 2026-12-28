@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -26,8 +27,12 @@ namespace DemaConsulting.AgentKit.Core;
 ///     wrote in the input and induced the model to repeat can travel round the loop.
 ///     </para>
 ///     <para>
-///     Reports are bounded: at most <see cref="MaxErrors"/> errors, and each caller-supplied rule
-///     message is capped at <see cref="MaxRuleMessageLength"/> characters.
+///     Reports and work are bounded: validation stops traversing arrays and objects once
+///     <see cref="MaxErrors"/> errors are recorded (so a reply of a million unexpected properties costs no
+///     more than twenty), a reply longer than <see cref="MaxReplyLength"/> characters is refused before
+///     it is parsed, each caller-supplied rule message is capped at <see cref="MaxRuleMessageLength"/>
+///     characters, and a correction message carries at most <see cref="MaxCorrectionDetailLength"/>
+///     characters of description.
 ///     </para>
 /// </remarks>
 internal static class StructuredOutputValidation
@@ -41,6 +46,35 @@ internal static class StructuredOutputValidation
     ///     The longest a caller-supplied rule message may be before it is cut.
     /// </summary>
     internal const int MaxRuleMessageLength = 200;
+
+    /// <summary>
+    ///     The most characters of error description a correction message carries.
+    /// </summary>
+    /// <remarks>
+    ///     The description is cut only between errors, and the cut is stated, so a correction sent back
+    ///     to the model stays small however many errors or however long a schema-derived list of
+    ///     allowed names an error carries.
+    /// </remarks>
+    internal const int MaxCorrectionDetailLength = 4_000;
+
+    /// <summary>
+    ///     The longest reply, in characters, that is parsed and walked.
+    /// </summary>
+    /// <remarks>
+    ///     Far above any realistic typed reply. A longer one is refused up front as a single error
+    ///     that states the limit, so validation work is bounded whatever the provider returns.
+    /// </remarks>
+    internal const int MaxReplyLength = 1_048_576;
+
+    /// <summary>
+    ///     What a correction message says when it describes fewer problems than were found.
+    /// </summary>
+    private const string OmittedNotice = "further problems omitted";
+
+    /// <summary>
+    ///     What separates one described error from the next.
+    /// </summary>
+    private const string ErrorSeparator = "; ";
 
     /// <summary>
     ///     The root path.
@@ -69,6 +103,22 @@ internal static class StructuredOutputValidation
         if (string.IsNullOrWhiteSpace(reply))
         {
             return [new StructuredOutputError(StructuredOutputErrorKind.InvalidJson, Root, null, null, "The reply is empty")];
+        }
+
+        // Refused before it is parsed, indexed or walked: each of those costs time and memory in
+        // proportion to the reply, and the provider's output is bounded only if the caller set a
+        // token ceiling. The message states the limit and quotes nothing.
+        if (reply.Length > MaxReplyLength)
+        {
+            return
+            [
+                new StructuredOutputError(
+                    StructuredOutputErrorKind.InvalidJson,
+                    Root,
+                    null,
+                    null,
+                    $"The reply is longer than {MaxReplyLength.ToString("N0", CultureInfo.InvariantCulture)} characters"),
+            ];
         }
 
         var bytes = Encoding.UTF8.GetBytes(reply);
@@ -139,7 +189,40 @@ internal static class StructuredOutputValidation
     /// <returns>The correction message.</returns>
     internal static string CorrectionMessage(IReadOnlyList<StructuredOutputError> errors)
     {
-        var described = string.Join("; ", errors.Select(error => error.ToDisplayString()));
+        // Bounded however many errors are handed in: at most MaxErrors of them, and never more than
+        // MaxCorrectionDetailLength characters of description, cut only between errors.
+        var described = new StringBuilder();
+        var omitted = errors.Count > MaxErrors;
+
+        foreach (var error in errors.Take(MaxErrors))
+        {
+            var text = error.ToDisplayString();
+            var separator = described.Length == 0 ? 0 : ErrorSeparator.Length;
+
+            if (described.Length + separator + text.Length > MaxCorrectionDetailLength)
+            {
+                if (described.Length == 0)
+                {
+                    // A single error longer than the whole budget is the only case cut mid-text.
+                    described.Append(text, 0, MaxCorrectionDetailLength);
+                }
+
+                omitted = true;
+                break;
+            }
+
+            if (separator > 0)
+            {
+                described.Append(ErrorSeparator);
+            }
+
+            described.Append(text);
+        }
+
+        if (omitted)
+        {
+            described.Append(described.Length == 0 ? string.Empty : ErrorSeparator).Append(OmittedNotice);
+        }
 
         return $"Your reply was not valid: {described}. Reply with only JSON matching the schema.";
     }
@@ -216,6 +299,12 @@ internal static class StructuredOutputValidation
                 var index = 0;
                 foreach (var item in element.EnumerateArray())
                 {
+                    // Stops at the cap before a path or key is built for an element no error will report.
+                    if (errors.Count >= MaxErrors)
+                    {
+                        break;
+                    }
+
                     Walk(item, items, $"{path}[{index}]", $"{key}/{index}", locator, errors);
                     index++;
                 }
@@ -249,6 +338,13 @@ internal static class StructuredOutputValidation
 
         foreach (var member in element.EnumerateObject())
         {
+            // Stops at the cap before a key is built, the locator consulted or an error allocated:
+            // an object of a million unexpected properties costs no more than twenty of them.
+            if (errors.Count >= MaxErrors)
+            {
+                break;
+            }
+
             var memberKey = $"{key}/{Locator.Escape(member.Name)}";
 
             if (properties[member.Name] is not JsonObject memberSchema)

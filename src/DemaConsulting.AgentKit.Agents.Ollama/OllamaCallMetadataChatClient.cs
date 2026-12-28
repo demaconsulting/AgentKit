@@ -33,7 +33,12 @@ namespace DemaConsulting.AgentKit.Agents.Ollama;
 ///     narrows the provider-neutral 64-bit seed to a 32-bit integer without a range check, which
 ///     would silently run the call with a different seed. A seed that does not fit is refused with
 ///     <see cref="NotSupportedException"/> before anything is sent, honoring the rule that an option
-///     is honored or refused, never changed.
+///     is honored or refused, never changed. This is <b>defense in depth</b>: the
+///     <c>ChatClientProviderSessionFactory</c> in <c>DemaConsulting.AgentKit.Agents.ChatClient</c> already
+///     declares the same 32-bit range for a client that reports the provider <c>ollama</c> and refuses
+///     such a seed before any session exists, with or without this decorator. The two ranges are
+///     intentionally duplicated because the packages do not reference each other; this guard protects a
+///     host that wraps a raw client and calls it without that factory.
 ///     </para>
 ///     <para>
 ///     Only non-streaming responses are stamped; streamed updates pass through unchanged.

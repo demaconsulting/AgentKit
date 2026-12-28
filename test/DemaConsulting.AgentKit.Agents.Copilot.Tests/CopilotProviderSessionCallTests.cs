@@ -121,11 +121,43 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves an unsupported option reaches the caller of the high-level API as the same typed
-    ///     refusal, with no runtime session ever asked to answer.
+    ///     Proves an unsupported option reaches the caller of the high-level API as the typed refusal
+    ///     from the factory's declaration alone: no runtime session is created (no create RPC, no
+    ///     channel), nothing is prompted, and nothing is asked of the runtime. Covers every option
+    ///     Copilot cannot honor, including the tool-turn limit on a runtime that is not verified.
+    /// </summary>
+    /// <param name="option">The option under test.</param>
+    [Theory]
+    [InlineData(ProviderCallOption.MaxOutputTokens)]
+    [InlineData(ProviderCallOption.Temperature)]
+    [InlineData(ProviderCallOption.Seed)]
+    [InlineData(ProviderCallOption.JsonResponse)]
+    [InlineData(ProviderCallOption.JsonSchemaResponse)]
+    [InlineData(ProviderCallOption.MaxToolTurns)]
+    public async Task ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing(ProviderCallOption option)
+    {
+        // Arrange: a factory on an unverified runtime
+        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
+        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null);
+
+        // Act
+        var failure = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(() => factory.CompleteAsync(
+            "instructions",
+            "input",
+            OptionsFor(option),
+            TestContext.Current.CancellationToken));
+
+        // Assert: the option is named, and no model session was ever created or asked anything
+        Assert.Equal([option], failure.Options);
+        Assert.Empty(runtime.Configs);
+        Assert.Empty(runtime.Channels);
+    }
+
+    /// <summary>
+    ///     Proves several unsupported options are all named, again with no session created.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_IsRefusedWithNothingSent()
+    public async Task ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession()
     {
         // Arrange
         var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
@@ -138,12 +170,70 @@ public class CopilotProviderSessionCallTests
             new ProviderCallOptions { Temperature = 0f, Seed = 7 },
             TestContext.Current.CancellationToken));
 
-        // Assert: both are named, and the one session that was opened was released unasked
+        // Assert
         Assert.Equal(
             [ProviderCallOption.Temperature, ProviderCallOption.Seed],
             failure.Options.Order());
-        Assert.Empty(runtime.Channels.SelectMany(channel => channel.Prompts));
-        Assert.All(runtime.Channels, channel => Assert.Equal(1, channel.DisposeCount));
+        Assert.Empty(runtime.Configs);
+        Assert.Empty(runtime.Channels);
+    }
+
+    /// <summary>
+    ///     Proves an AI-credit ceiling below the runtime's minimum is refused from the factory's
+    ///     declaration, naming the minimum, before any session is created.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsync_OnCopilot_MaxAiCreditsBelowTheMinimum_CreatesNoSession()
+    {
+        // Arrange
+        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
+        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null);
+
+        // Act
+        var failure = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => factory.CompleteAsync(
+            "instructions",
+            "input",
+            new ProviderCallOptions { MaxAiCredits = 29.9 },
+            TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Contains("30", failure.Message, StringComparison.Ordinal);
+        Assert.Empty(runtime.Configs);
+        Assert.Empty(runtime.Channels);
+    }
+
+    /// <summary>
+    ///     Proves the options Copilot does honor are not refused by the preflight: each call creates
+    ///     exactly one session and sends exactly once.
+    /// </summary>
+    /// <param name="verified">Whether the runtime is verified to honor the tool-turn limit.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession(bool verified)
+    {
+        // Arrange
+        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
+        var factory = new CopilotProviderSessionFactory(
+            runtime.Opener,
+            model: null,
+            runtimeVersion: RuntimeVersion,
+            honorsMaxToolTurns: verified);
+        var options = verified
+            ? new ProviderCallOptions { MaxAiCredits = 30, MaxToolTurns = 2 }
+            : new ProviderCallOptions { MaxAiCredits = 30 };
+
+        // Act
+        var result = await factory.CompleteAsync(
+            "instructions",
+            "input",
+            options,
+            TestContext.Current.CancellationToken);
+
+        // Assert: one session, one prompt, and the answer came back
+        Assert.Equal("ok", result.Text);
+        Assert.Single(runtime.Configs);
+        Assert.Single(Assert.Single(runtime.Channels).Prompts);
     }
 
     /// <summary>
@@ -491,11 +581,11 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves a typed call that insists on native schema enforcement is refused on Copilot before a
-    ///     session is asked anything, since Copilot declares no schema mode.
+    ///     Proves a typed call that insists on native schema enforcement is refused on Copilot before
+    ///     any session is created, since Copilot declares no schema mode.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_IsRefusedBeforeAnythingIsSent()
+    public async Task ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession()
     {
         // Arrange
         var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("""{"Label":"x"}""")));
@@ -510,7 +600,50 @@ public class CopilotProviderSessionCallTests
 
         // Assert
         Assert.Equal([ProviderCallOption.JsonSchemaResponse], failure.Options);
-        Assert.Empty(runtime.Channels.SelectMany(channel => channel.Prompts));
+        Assert.Empty(runtime.Configs);
+        Assert.Empty(runtime.Channels);
+    }
+
+    /// <summary>
+    ///     Proves the factory declares its capabilities without a session, from the runtime version's
+    ///     gate: the tool-turn limit only for a verified runtime, never for an empty or unparseable
+    ///     version, the credit limit with its minimum always, and the same as each session it creates.
+    /// </summary>
+    /// <param name="version">The runtime version the host's started runtime reported.</param>
+    /// <param name="expectMaxToolTurns">Whether the gate verifies it.</param>
+    [Theory]
+    [InlineData("1.0.129", true)]
+    [InlineData("1.0.130", true)]
+    [InlineData("1.0.128", false)]
+    [InlineData("", false)]
+    [InlineData("garbage", false)]
+    public async Task CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate(string version, bool expectMaxToolTurns)
+    {
+        // Arrange: built from the same flag the public constructor derives from the runtime's version
+        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
+        var factory = new CopilotProviderSessionFactory(
+            runtime.Opener,
+            model: null,
+            runtimeVersion: version,
+            honorsMaxToolTurns: CopilotCli.HonorsMaxToolTurns(version));
+
+        // Act: read without creating anything
+        var capabilities = ((IProviderSessionFactory)factory).Capabilities;
+
+        // Assert
+        Assert.Equal(CopilotModelCatalog.ProviderId, capabilities.Provider);
+        Assert.True(capabilities.Supports(ProviderCallOption.MaxAiCredits));
+        Assert.Equal(expectMaxToolTurns, capabilities.Supports(ProviderCallOption.MaxToolTurns));
+        Assert.False(capabilities.Supports(ProviderCallOption.Seed));
+        Assert.Equal(CopilotProviderSession.MinimumAiCredits, capabilities.Limits.MinAiCredits);
+        Assert.Empty(runtime.Configs);
+        Assert.Empty(runtime.Channels);
+
+        // And a session it creates declares exactly the same options
+        await using var session = await factory.CreateAsync(
+            new ProviderSessionSeed(null, [], []),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(capabilities.Supported.Order(), session.Capabilities.Supported.Order());
     }
 
     /// <summary>
@@ -552,6 +685,7 @@ public class CopilotProviderSessionCallTests
         {
             ResponseFormat = ProviderResponseFormat.JsonSchema("verdict", JsonDocument.Parse("{\"type\":\"object\"}").RootElement),
         },
+        ProviderCallOption.MaxToolTurns => new ProviderCallOptions { MaxToolTurns = 2 },
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, "No options are built for this one."),
     };
 

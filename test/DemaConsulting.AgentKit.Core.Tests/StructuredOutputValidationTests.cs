@@ -28,6 +28,16 @@ public class StructuredOutputValidationTests
     private static readonly StructuredOutputSchema OrderSchema = StructuredOutputSchema.Create(typeof(Order), Strict, null);
 
     /// <summary>
+    ///     The longest a correction message may be: the template around a description of at most
+    ///     the budget, plus the separator and the words saying the description is incomplete.
+    /// </summary>
+    private static readonly int MaxCorrectionLength =
+        "Your reply was not valid: ".Length
+        + StructuredOutputValidation.MaxCorrectionDetailLength
+        + "; further problems omitted".Length
+        + ". Reply with only JSON matching the schema.".Length;
+
+    /// <summary>
     ///     Proves a reply that matches the schema is accepted and read as the type.
     /// </summary>
     [Fact]
@@ -404,6 +414,171 @@ public class StructuredOutputValidationTests
     }
 
     /// <summary>
+    ///     Proves a reply with a huge number of unexpected properties is reported with exactly the
+    ///     capped number of errors, none of which echoes a name, and that the correction made from them
+    ///     is bounded.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_HugeObjectOfUnexpectedProperties_IsCappedAndStopsTraversal()
+    {
+        // Arrange: a valid order plus 50,000 unexpected properties, one named with the canary
+        var extra = string.Join(",", Enumerable.Range(0, 50_000).Select(i => $"\"k{i}\":{i}"));
+        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"{{Canary}}":1,{{extra}}}""";
+
+        // Act
+        var errors = Run(reply, out var value);
+        var correction = StructuredOutputValidation.CorrectionMessage(errors);
+
+        // Assert: exactly the cap, all unexpected-property errors, and no name echoed
+        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.UnexpectedProperty, error.Kind));
+        Assert.Null(value);
+        Assert.DoesNotContain(Canary, correction, StringComparison.Ordinal);
+        Assert.True(correction.Length <= MaxCorrectionLength);
+    }
+
+    /// <summary>
+    ///     Proves an array of a huge number of wrong items is reported with exactly the capped number
+    ///     of errors, and that traversal stops at the cap: walking the array costs no more than
+    ///     leaving the same array unwalked.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_HugeArrayOfWrongItems_IsCapped()
+    {
+        // Arrange: 30,000 wrong items (numbers where objects are expected) in the walked array, and
+        // the identical array under an unexpected property, which the walk never enters
+        var items = string.Join(",", Enumerable.Repeat("1", 30_000));
+        var walked = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{items}}]}""";
+        var unwalked = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"Zed":[{{items}}]}""";
+
+        // Act: the count of errors
+        var errors = Run(walked, out _);
+
+        // Assert: the cap, and the first items are the ones reported
+        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.Equal("$.Items[0]", errors[0].Path);
+        Assert.True(StructuredOutputValidation.CorrectionMessage(errors).Length <= MaxCorrectionLength);
+
+        // Assert: traversal stopped at the cap. Both replies cost the same to parse and index, so any
+        // allocation beyond the unwalked one is the walk's, and a walk that stopped at the cap adds
+        // next to nothing, where one that visited every item would roughly double it.
+        _ = Run(walked, out _);
+        _ = Run(unwalked, out _);
+        var walkedBytes = AllocatedBy(() => Run(walked, out _));
+        var unwalkedBytes = AllocatedBy(() => Run(unwalked, out _));
+        Assert.True(
+            walkedBytes < unwalkedBytes * 1.2,
+            $"Walking the capped array allocated {walkedBytes:N0} bytes against {unwalkedBytes:N0} for not walking it.");
+    }
+
+    /// <summary>
+    ///     Proves containers nested inside a container, each holding a huge number of unexpected
+    ///     properties, are still capped as a whole.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_NestedHugeContainers_AreCapped()
+    {
+        // Arrange: three items, each carrying 20,000 unexpected properties
+        var extra = string.Join(",", Enumerable.Range(0, 20_000).Select(i => $"\"k{i}\":{i}"));
+        var item = $$"""{"Name":"n","Qty":1,{{extra}}}""";
+        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{item}},{{item}},{{item}}]}""";
+
+        // Act
+        var errors = Run(reply, out _);
+
+        // Assert
+        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.UnexpectedProperty, error.Kind));
+        Assert.True(StructuredOutputValidation.CorrectionMessage(errors).Length <= MaxCorrectionLength);
+    }
+
+    /// <summary>
+    ///     Proves a reply longer than the limit is refused before it is parsed, as one error that
+    ///     states the limit and quotes nothing, while a reply exactly at the limit is still read.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutParsing()
+    {
+        // Arrange: valid JSON exactly at the limit, and the same reply one character over
+        var calls = 0;
+        IEnumerable<string> Rules(Order order)
+        {
+            calls++;
+            return [];
+        }
+
+        const string Head = "{\"Id\":\"";
+        const string Tail = "\",\"Level\":\"Low\",\"Note\":null,\"Items\":[]}";
+        var atLimit = Head + new string('a', StructuredOutputValidation.MaxReplyLength - Head.Length - Tail.Length) + Tail;
+        var overLimit = atLimit + " ";
+
+        // Act
+        var refused = Run(overLimit, out var refusedValue, Rules);
+        var accepted = Run(atLimit, out var acceptedValue, Rules);
+
+        // Assert: refused up front with the limit stated, the rule never consulted for it
+        var error = Assert.Single(refused);
+        Assert.Equal(StructuredOutputErrorKind.InvalidJson, error.Kind);
+        Assert.Equal("$", error.Path);
+        Assert.Contains("1,048,576", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("aaaa", error.Message, StringComparison.Ordinal);
+        Assert.Null(refusedValue);
+
+        // At the limit the reply is read normally, and the rule ran only for it
+        Assert.Equal(StructuredOutputValidation.MaxReplyLength, atLimit.Length);
+        Assert.Empty(accepted);
+        Assert.NotNull(acceptedValue);
+        Assert.Equal(1, calls);
+    }
+
+    /// <summary>
+    ///     Proves a correction built from far more errors than the cap, each very long, is bounded,
+    ///     says it is incomplete, and still starts and ends exactly as the template specifies.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_CorrectionMessage_ManyLongErrors_IsBoundedAndKeepsTheTemplate()
+    {
+        // Arrange: 1,000 errors of 300 characters, and one single error longer than the whole budget
+        var many = Enumerable.Range(0, 1_000)
+            .Select(i => new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, new string('x', 300)))
+            .ToArray();
+        var single = new[]
+        {
+            new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, new string('y', 50_000)),
+        };
+
+        // Act
+        var manyMessage = StructuredOutputValidation.CorrectionMessage(many);
+        var singleMessage = StructuredOutputValidation.CorrectionMessage(single);
+
+        // Assert
+        foreach (var message in new[] { manyMessage, singleMessage })
+        {
+            Assert.StartsWith("Your reply was not valid: ", message, StringComparison.Ordinal);
+            Assert.EndsWith(". Reply with only JSON matching the schema.", message, StringComparison.Ordinal);
+            Assert.Contains("further problems omitted", message, StringComparison.Ordinal);
+            Assert.True(message.Length <= MaxCorrectionLength);
+        }
+
+        // Cut between errors: whole errors only, never a partial one
+        Assert.Equal(0, (manyMessage.Count(c => c == 'x')) % 300);
+
+        // A short list is not marked as incomplete
+        Assert.DoesNotContain(
+            "omitted",
+            StructuredOutputValidation.CorrectionMessage(many.Take(3).ToArray()),
+            StringComparison.Ordinal);
+
+        // More than the cap of short errors fits the size budget, yet only the capped number is described
+        var shortErrors = Enumerable.Range(0, 100)
+            .Select(i => new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, $"e{i:D3}"))
+            .ToArray();
+        var capped = StructuredOutputValidation.CorrectionMessage(shortErrors);
+        Assert.Equal(StructuredOutputValidation.MaxErrors, capped.Split("$: e").Length - 1);
+        Assert.Contains("further problems omitted", capped, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves the display form includes the location only when there is one.
     /// </summary>
     [Fact]
@@ -416,6 +591,18 @@ public class StructuredOutputValidationTests
         Assert.Equal(
             "$: rule",
             new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, "rule").ToDisplayString());
+    }
+
+    /// <summary>
+    ///     Measures the bytes the current thread allocates while an action runs.
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>The bytes allocated.</returns>
+    private static long AllocatedBy(Action action)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        action();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     /// <summary>

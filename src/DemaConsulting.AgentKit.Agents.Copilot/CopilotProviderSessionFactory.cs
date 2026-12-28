@@ -48,8 +48,12 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 ///     <para>
 ///     <b>Per-call options.</b> Copilot honors <see cref="ProviderCallOptions.MaxAiCredits"/> and, on a
 ///     runtime version verified to, <see cref="ProviderCallOptions.MaxToolTurns"/>. It has no maximum
-///     output tokens, temperature, seed or JSON response setting, and asking for one is refused before
-///     anything is sent. See <see cref="CopilotProviderSession.Capabilities"/>.
+///     output tokens, temperature, seed or JSON response setting, and asking for one is refused
+///     <em>before any session is created</em>, so nothing is created or sent: <see cref="Capabilities"/>
+///     is read from the runtime's version, known when the host started the runtime, and
+///     <see cref="ProviderCompletionExtensions.CompleteAsync(IProviderSessionFactory, string, string, ProviderCallOptions?, CancellationToken)"/>
+///     starts nothing. Each session also refuses what it does not honor. See
+///     <see cref="CopilotProviderSession.Capabilities"/>.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -252,6 +256,7 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
         _signIn = runtime.SignIn;
         _runtimeVersion = string.IsNullOrWhiteSpace(runtime.RuntimeVersion) ? null : runtime.RuntimeVersion;
         _honorsMaxToolTurns = CopilotCli.HonorsMaxToolTurns(runtime.RuntimeVersion);
+        Capabilities = CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns);
     }
 
     /// <summary>
@@ -307,7 +312,30 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
         _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
         _honorsMaxToolTurns = honorsMaxToolTurns;
         _timeProvider = timeProvider;
+        Capabilities = CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     <para>
+    ///     Declared from what the factory already holds, with no session, no I/O and no model
+    ///     contact: <see cref="ProviderCallOption.MaxAiCredits"/> (at least 30) always, and
+    ///     <see cref="ProviderCallOption.MaxToolTurns"/> only when the runtime's version is verified to
+    ///     honor it. It is exactly what each session this factory creates declares (both are built by
+    ///     one function), so
+    ///     <see cref="ProviderCompletionExtensions.CompleteAsync(IProviderSessionFactory, string, string, ProviderCallOptions?, CancellationToken)"/>
+    ///     can refuse an unsupported option before it creates a session.
+    ///     </para>
+    ///     <para>
+    ///     <b>Where the version comes from.</b> The runtime's version is read from the runtime's own
+    ///     status when the <em>host</em> calls <see cref="CopilotRuntime.StartAsync"/>, which launches the
+    ///     CLI and starts the client; that is before this factory exists. This factory reads that value
+    ///     at construction and starts nothing. A runtime that reported no version, or one that does not
+    ///     parse, is "not verified", so <see cref="ProviderCallOption.MaxToolTurns"/> is not declared
+    ///     (fail closed).
+    ///     </para>
+    /// </remarks>
+    public ProviderCapabilities Capabilities { get; }
 
     /// <inheritdoc/>
     /// <remarks>

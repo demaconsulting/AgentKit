@@ -358,15 +358,41 @@ public sealed class ProviderCapabilities
     /// </summary>
     /// <param name="provider">The provider's name, for messages and audit records. Must not be blank.</param>
     /// <param name="supported">The options the adapter honors. Must not be <see langword="null"/>.</param>
+    /// <param name="limits">
+    ///     The value limits of the options it honors, or <see langword="null"/> for none beyond each
+    ///     option's own range.
+    /// </param>
     /// <exception cref="ArgumentException"><paramref name="provider"/> is blank.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="supported"/> is <see langword="null"/>.</exception>
-    public ProviderCapabilities(string provider, IEnumerable<ProviderCallOption> supported)
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="limits"/> has a minimum seed above its maximum, or a minimum of AI credits
+    ///     that is negative or not finite.
+    /// </exception>
+    public ProviderCapabilities(
+        string provider,
+        IEnumerable<ProviderCallOption> supported,
+        ProviderOptionLimits? limits = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentNullException.ThrowIfNull(supported);
 
+        limits ??= ProviderOptionLimits.None;
+        if (limits.MinSeed > limits.MaxSeed)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limits), limits.MinSeed, "MinSeed must not exceed MaxSeed.");
+        }
+
+        if (!double.IsFinite(limits.MinAiCredits) || limits.MinAiCredits < 0d)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(limits),
+                limits.MinAiCredits,
+                "MinAiCredits must be finite and not negative.");
+        }
+
         Provider = provider;
         Supported = supported.ToFrozenSet();
+        Limits = limits;
     }
 
     /// <summary>
@@ -378,6 +404,11 @@ public sealed class ProviderCapabilities
     ///     Gets the options the adapter honors.
     /// </summary>
     public IReadOnlySet<ProviderCallOption> Supported { get; }
+
+    /// <summary>
+    ///     Gets the value limits of the options the adapter honors.
+    /// </summary>
+    public ProviderOptionLimits Limits { get; }
 
     /// <summary>
     ///     Creates the declaration of an adapter that honors no option.
@@ -408,15 +439,29 @@ public sealed class ProviderCapabilities
     }
 
     /// <summary>
-    ///     Refuses a call asking for an option this adapter does not honor.
+    ///     Refuses a call asking for an option this adapter does not honor, or for a value outside
+    ///     the range it honors.
     /// </summary>
     /// <remarks>
-    ///     The message names the provider and the options, never any option's value.
+    ///     <para>
+    ///     Undeclared options are refused first. The declared ones are then checked against
+    ///     <see cref="Limits"/>; a value is refused, never narrowed to fit.
+    ///     </para>
+    ///     <para>
+    ///     The message names the provider, the options and, for a limit, the bounds. The
+    ///     <see cref="ArgumentOutOfRangeException"/> for a limit carries the offending value as its
+    ///     actual value, as <see cref="ProviderCallOptions.Validate"/> does.
+    ///     </para>
     /// </remarks>
     /// <param name="options">The call's options. Must not be <see langword="null"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ProviderOptionNotSupportedException">
     ///     At least one requested option is not honored.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A requested value is outside the range the adapter honors: a seed beyond
+    ///     <see cref="ProviderOptionLimits.MinSeed"/> and <see cref="ProviderOptionLimits.MaxSeed"/>,
+    ///     or an AI-credit ceiling below <see cref="ProviderOptionLimits.MinAiCredits"/>.
     /// </exception>
     public void ThrowIfUnsupported(ProviderCallOptions options)
     {
@@ -425,7 +470,61 @@ public sealed class ProviderCapabilities
         {
             throw new ProviderOptionNotSupportedException(Provider, unsupported);
         }
+
+        if (options.Seed is { } seed && (seed < Limits.MinSeed || seed > Limits.MaxSeed))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                seed,
+                $"The provider '{Provider}' accepts a Seed from {Limits.MinSeed} to {Limits.MaxSeed}. "
+                + "Nothing was sent; the seed is refused, never narrowed.");
+        }
+
+        if (options.MaxAiCredits is { } credits && credits < Limits.MinAiCredits)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                credits,
+                $"The provider '{Provider}' accepts a MaxAiCredits of at least {Limits.MinAiCredits:0.##}. "
+                + "Nothing was sent.");
+        }
     }
+}
+
+/// <summary>
+///     The value limits an adapter honors for the options it supports.
+/// </summary>
+/// <remarks>
+///     <para>
+///     A limit is a statically known fact about a provider (a seed that is a 32-bit integer, a
+///     minimum AI-credit ceiling), so it is checked together with the supported set, before any
+///     session is created. A value outside a limit is refused, never narrowed.
+///     </para>
+///     <para>
+///     Instances are immutable and safe for concurrent use.
+///     </para>
+/// </remarks>
+public sealed record ProviderOptionLimits
+{
+    /// <summary>
+    ///     Gets the instance that limits nothing beyond each option's own range.
+    /// </summary>
+    public static ProviderOptionLimits None { get; } = new();
+
+    /// <summary>
+    ///     Gets the lowest seed the provider accepts. The default is the lowest 64-bit value.
+    /// </summary>
+    public long MinSeed { get; init; } = long.MinValue;
+
+    /// <summary>
+    ///     Gets the highest seed the provider accepts. The default is the highest 64-bit value.
+    /// </summary>
+    public long MaxSeed { get; init; } = long.MaxValue;
+
+    /// <summary>
+    ///     Gets the lowest AI-credit ceiling the provider accepts. The default is zero.
+    /// </summary>
+    public double MinAiCredits { get; init; }
 }
 
 /// <summary>

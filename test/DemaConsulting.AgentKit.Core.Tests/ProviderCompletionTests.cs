@@ -108,13 +108,13 @@ public class ProviderCompletionTests
     }
 
     /// <summary>
-    ///     Proves an option the adapter does not declare is refused before anything is sent, even
-    ///     when the session itself would have ignored it, and the session is still disposed.
+    ///     Proves an option the adapter does not declare is refused from the factory's declaration,
+    ///     before any session is created, so nothing exists to send to or to dispose.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeSendingAndDisposes()
+    public async Task ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession()
     {
-        // Arrange: a session that declares only a seed and does not police options itself
+        // Arrange: a factory that declares only a seed
         var factory = new RecordingProviderSessionFactory(
             new ProviderCapabilities("fake", [ProviderCallOption.Seed]),
             (_, _) => new ProviderTurn("ok"),
@@ -128,7 +128,93 @@ public class ProviderCompletionTests
                 new ProviderCallOptions { Temperature = 0.2f },
                 TestContext.Current.CancellationToken));
 
-        // Assert: nothing was sent, the option is named, the session was released
+        // Assert: the option is named, and no session was created
+        Assert.Equal([ProviderCallOption.Temperature], thrown.Options);
+        Assert.Empty(factory.Sessions);
+    }
+
+    /// <summary>
+    ///     Proves a value outside a limit the factory declares is refused before any session is
+    ///     created, and is never narrowed.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsync_SeedOutsideTheDeclaredRange_ThrowsBeforeCreatingASession()
+    {
+        // Arrange: a factory whose provider carries a 32-bit seed
+        var factory = new RecordingProviderSessionFactory(
+            new ProviderCapabilities(
+                "fake",
+                [ProviderCallOption.Seed],
+                new ProviderOptionLimits { MinSeed = int.MinValue, MaxSeed = int.MaxValue }),
+            (_, _) => new ProviderTurn("ok"));
+
+        // Act and assert: one past the range is refused with nothing created
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => factory.CompleteAsync(
+                "i",
+                "input",
+                new ProviderCallOptions { Seed = int.MaxValue + 1L },
+                TestContext.Current.CancellationToken));
+        Assert.Empty(factory.Sessions);
+
+        // The bound itself is honored and reaches the session unchanged
+        await factory.CompleteAsync(
+            "i",
+            "input",
+            new ProviderCallOptions { Seed = int.MaxValue },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(int.MaxValue, Assert.Single(Assert.Single(factory.Sessions).Options).Seed);
+    }
+
+    /// <summary>
+    ///     Proves a factory written before factory capabilities existed declares nothing: it refuses
+    ///     any option before creating a session, and still serves a plain call.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall()
+    {
+        // Arrange: a factory that implements only CreateAsync
+        var factory = new LegacyProviderSessionFactory();
+
+        // Act and assert: an option is refused with no session created
+        await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
+            () => factory.CompleteAsync(
+                "i",
+                "input",
+                new ProviderCallOptions { Seed = 1 },
+                TestContext.Current.CancellationToken));
+        Assert.Equal(0, factory.CreateCount);
+
+        // A plain call works: one session, one send
+        var result = await factory.CompleteAsync("i", "input", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("legacy answer", result.Text);
+        Assert.Equal(1, factory.CreateCount);
+        Assert.Equal(1, Assert.Single(factory.Sessions).SendCount);
+    }
+
+    /// <summary>
+    ///     Proves the in-session check remains as defense in depth: a session narrower than the
+    ///     factory that created it still refuses the option, before sending, and is disposed.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsync_SessionNarrowerThanFactory_StillRefusesBeforeSendingAndDisposes()
+    {
+        // Arrange: the factory declares a temperature, its session does not and does not police options
+        var factory = new RecordingProviderSessionFactory(
+            new ProviderCapabilities("fake", [ProviderCallOption.Seed]),
+            (_, _) => new ProviderTurn("ok"),
+            sessionsCheckOptions: false,
+            factoryCapabilities: new ProviderCapabilities("fake", [ProviderCallOption.Seed, ProviderCallOption.Temperature]));
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
+            () => factory.CompleteAsync(
+                "i",
+                "input",
+                new ProviderCallOptions { Temperature = 0.2f },
+                TestContext.Current.CancellationToken));
+
+        // Assert: the session refused it before sending, and was released
         Assert.Equal([ProviderCallOption.Temperature], thrown.Options);
         var session = Assert.Single(factory.Sessions);
         Assert.Empty(session.Messages);
@@ -169,14 +255,16 @@ public class ProviderCompletionTests
         Assert.Equal("Acknowledged: hello", plain.Text);
         Assert.Equal("in-memory", plain.Metadata.Provider);
         Assert.False(plain.Metadata.Usage.IsReported);
+        Assert.Single(factory.Sessions);
 
-        // An option is refused
+        // An option is refused, and before any further session is created
         await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
             () => factory.CompleteAsync(
                 "i",
                 "hello",
                 new ProviderCallOptions { Seed = 1 },
                 TestContext.Current.CancellationToken));
+        Assert.Single(factory.Sessions);
     }
 
     /// <summary>

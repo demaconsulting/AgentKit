@@ -45,6 +45,12 @@
          example code block against the real API. Test-only; no runtime dependency is added to
          any shipped package. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+    <!-- Microsoft.Extensions.AI.OpenAI: test-only, the same version as the Microsoft.Extensions.AI
+         abstractions the product pins. The wire tests run the real OpenAI chat client (the
+         OpenAI-compatible mapping every OpenAI-compatible provider is reached through) over a
+         capturing HTTP handler, to prove the per-call options and the strict JSON-schema format
+         reach the request body, and that no tool definition does. Nothing here ships. -->
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.2" />
     <!-- OllamaSharp: test-only, the version the Ollama adapter pins. The system test that proves a

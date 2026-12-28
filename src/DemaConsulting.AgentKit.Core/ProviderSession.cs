@@ -300,6 +300,9 @@ public interface IProviderSession : IAsyncDisposable
     /// <exception cref="ProviderOptionNotSupportedException">
     ///     An option is set that <see cref="Capabilities"/> does not declare. Nothing was sent.
     /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A value is outside the range <see cref="Capabilities"/> declares. Nothing was sent.
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default)
@@ -364,12 +367,42 @@ public interface IProviderSession : IAsyncDisposable
 ///     otherwise.
 ///     </para>
 ///     <para>
+///     <b>The factory declares what its sessions honor, before it creates one.</b>
+///     <see cref="Capabilities"/> is what lets a caller refuse an unsupported per-call option
+///     <em>before any session is created</em> and so before anything is sent, which for some providers
+///     is the difference between "refused" and "a model session was already opened".
+///     </para>
+///     <para>
 ///     Implementations must be safe for concurrent use, because an application may run more than
 ///     one session against the same factory.
 ///     </para>
 /// </remarks>
 public interface IProviderSessionFactory
 {
+    /// <summary>
+    ///     Gets the per-call options the sessions this factory creates honor, readable without
+    ///     creating a session or contacting the provider.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>No session, no I/O.</b> Reading this must not create a session, send anything, block or
+    ///     do I/O; it reports what the factory already knows. A fact only learned at run time (for
+    ///     instance a runtime version) must be known to the factory when it is constructed, or be
+    ///     left undeclared.
+    ///     </para>
+    ///     <para>
+    ///     <b>Never wider than the sessions.</b> The declaration must not name an option, or a value
+    ///     range, that the sessions it creates would refuse. A session may be narrower and still
+    ///     refuses what it does not honor, but a wider factory defeats the preflight.
+    ///     </para>
+    ///     <para>
+    ///     <b>Undeclared means none (fail closed).</b> The default declares nothing, under the
+    ///     provider name <c>unknown</c>, so a factory written before options existed refuses every
+    ///     option, and still serves a plain call.
+    ///     </para>
+    /// </remarks>
+    ProviderCapabilities Capabilities => ProviderCapabilities.None("unknown");
+
     /// <summary>
     ///     Creates a provider session carrying the seeded instructions, tools and history.
     /// </summary>
