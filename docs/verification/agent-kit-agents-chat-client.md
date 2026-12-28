@@ -198,7 +198,8 @@ structured-output mode.
 
 ### Single Call: A Seed Outside Thirty-Two Bits Is Refused Over a Raw Ollama Client and Nothing Reaches the Wire
 
-**Test**: `AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
+**Test**:
+`AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
 
 Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` for a value the provider
 cannot represent, in the documented default composition: a `ChatClientProviderSessionFactory` built directly
@@ -240,6 +241,7 @@ These pin the key under which strictness is sent: a different key was once silen
 non-strict.
 
 ### Model Selection: Every Request of a Turn Carries the Selection
+
 **Test**: `AgentKitAgentsChatClient_ModelSelection_EveryRequestOfATurnCarriesTheSelection`
 
 Verifies `AgentKitAgentsChatClient-ModelSelection-AppliedToEveryRequest`. A vision model is bound with

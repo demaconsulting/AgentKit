@@ -210,13 +210,12 @@ per-call options, so the guarantee cannot pass by dropping tools from every sess
 - `ChatClientProviderSession_Send_ResponseFormats_MapToChatResponseFormats`
 - `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
 
-The first asks for an output ceiling, a temperature and a seed larger than 32 bits and asserts each
-reached the provider's chat options unchanged and that no response format was set. The second asks for
-a plain JSON response and a JSON-schema response and asserts the first carried no schema, the second
-carried the schema, its name and description and the strict flag under the `strict` key, and the turn's
-metadata reported the native structured-output mode. The third uses a selection carrying an output ceiling of 256: a call
-with none inherits 256 on the wire and on the metadata, and a call asking for 40 sends 40, so the
-per-call value wins over the selection's.
+The first asks for an output ceiling, a temperature and a seed larger than 32 bits and asserts each reached the
+provider's chat options unchanged and that no response format was set. The second asks for a plain JSON response and a
+JSON-schema response and asserts the first carried no schema, the second carried the schema, its name and description
+and the strict flag under the `strict` key, and the turn's metadata reported the native structured-output mode. The
+third uses a selection carrying an output ceiling of 256: a call with none inherits 256 on the wire and on the metadata,
+and a call asking for 40 sends 40, so the per-call value wins over the selection's.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending: Refused Before Anything Is Sent
 
