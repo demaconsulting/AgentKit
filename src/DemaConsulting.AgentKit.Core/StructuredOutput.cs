@@ -31,34 +31,11 @@ public enum StructuredOutputPreference
 public enum StructuredOutputErrorKind
 {
     /// <summary>
-    ///     The reply is empty or is not valid JSON.
+    ///     The reply could not be deserialized as the required output type: it is empty, not valid
+    ///     JSON, has trailing content, or does not match the type (an unknown or duplicate member, a
+    ///     missing required member, a wrong type or null where none is allowed).
     /// </summary>
-    InvalidJson,
-
-    /// <summary>
-    ///     A property the schema requires is absent.
-    /// </summary>
-    MissingProperty,
-
-    /// <summary>
-    ///     The reply carries a property the schema does not declare.
-    /// </summary>
-    UnexpectedProperty,
-
-    /// <summary>
-    ///     A value has the wrong JSON type, or cannot be read as the expected type.
-    /// </summary>
-    WrongType,
-
-    /// <summary>
-    ///     A value is not one of the allowed (enumerated) values.
-    /// </summary>
-    NotAllowedValue,
-
-    /// <summary>
-    ///     A value is null where the schema does not allow null.
-    /// </summary>
-    NullNotAllowed,
+    InvalidReply,
 
     /// <summary>
     ///     The caller's own validator rejected the value.
@@ -70,26 +47,30 @@ public enum StructuredOutputErrorKind
 ///     One problem found in a structured reply, located and described without quoting the reply.
 /// </summary>
 /// <remarks>
-///     <para>
-///     <b>The message never contains text from the reply or the input.</b> It is a fixed template
-///     filled with names taken from the schema (property names, allowed enumerated values, type
-///     names) so it can be shown back to the model without relaying anything an attacker wrote.
-///     The one exception is <see cref="StructuredOutputErrorKind.BusinessRule"/>, whose message
-///     comes from the caller's own validator and is the caller's responsibility.
-///     </para>
+///     <b>The message never contains text from the reply or the input.</b> For an
+///     <see cref="StructuredOutputErrorKind.InvalidReply"/> it is fixed library text and the path is shown
+///     only when every segment is a name the contract declares or an array index (otherwise <c>$</c>); the
+///     framework's finer reason is not reported, because it cannot be classified without parsing exception
+///     text that can quote the reply. The exception is <see cref="StructuredOutputErrorKind.BusinessRule"/>,
+///     whose bounded message comes from the caller's validator: return fixed or templated descriptions,
+///     never interpolated input or reply values.
 /// </remarks>
 /// <param name="Kind">The kind of problem.</param>
 /// <param name="Path">
-///     Where the problem is, as a JSON path such as <c>$.items[2].name</c>. <c>$</c> is the root.
+///     Where the problem is, as a sanitized JSON path such as <c>$.items[2].name</c>. <c>$</c> is the
+///     root and the fallback.
 /// </param>
 /// <param name="Line">The one-based line of the problem in the reply, or <see langword="null"/> when it has none.</param>
-/// <param name="Position">The one-based position within the line, or <see langword="null"/> when it has none.</param>
-/// <param name="Message">What is wrong and what was expected.</param>
+/// <param name="ByteColumn">
+///     The one-based position within the line counted in UTF-8 bytes, not characters, or
+///     <see langword="null"/> when it has none.
+/// </param>
+/// <param name="Message">What is wrong.</param>
 public sealed record StructuredOutputError(
     StructuredOutputErrorKind Kind,
     string Path,
     int? Line,
-    int? Position,
+    int? ByteColumn,
     string Message)
 {
     /// <summary>
@@ -97,8 +78,8 @@ public sealed record StructuredOutputError(
     /// </summary>
     /// <returns>The path, the location when there is one, and the message.</returns>
     public string ToDisplayString() =>
-        Line is { } line && Position is { } position
-            ? $"{Path} (line {line}, position {position}): {Message}"
+        Line is { } line && ByteColumn is { } column
+            ? $"{Path} (line {line}, byte column {column}): {Message}"
             : $"{Path}: {Message}";
 }
 
@@ -196,15 +177,18 @@ public sealed class StructuredOutputOptions<T>
     /// <summary>
     ///     Gets the serializer options used to read the reply and to derive the schema, or
     ///     <see langword="null"/> for the defaults. They are copied: strict settings (unmapped
-    ///     members are errors, required properties and nullable annotations are enforced, names are
-    ///     case-sensitive, enumerations are strings) are applied to the copy and the original is
-    ///     never changed.
+    ///     members, comments, trailing commas and duplicate properties are errors, every member is
+    ///     required, nullable annotations are enforced, names are case-sensitive, enumerations are
+    ///     strings) are applied to the copy and the original is never changed. Framework limits
+    ///     apply: nullability of a null root, collection elements and generic members is not
+    ///     enforced by deserialization, so use <see cref="Validate"/> where those matter.
     /// </summary>
     public JsonSerializerOptions? SerializerOptions { get; init; }
 
     /// <summary>
-    ///     Gets the schema name sent to the provider, or <see langword="null"/> to use the type's
-    ///     name. Letters, digits, underscores and hyphens only; anything else is replaced.
+    ///     Gets the schema name sent to the provider, or <see langword="null"/> to derive one from the
+    ///     type's name. An explicit name must be 1 to 64 characters from letters, digits, underscores
+    ///     and hyphens; an invalid one is rejected before any session is created.
     /// </summary>
     public string? SchemaName { get; init; }
 }

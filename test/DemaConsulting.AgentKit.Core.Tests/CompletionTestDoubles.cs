@@ -68,10 +68,6 @@ internal sealed class RecordingProviderSession : IProviderSession
     public ContextUsage CurrentUsage => ContextUsage.FromProvider(1, 1_000_000, 1);
 
     /// <inheritdoc/>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
-        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
-
-    /// <inheritdoc/>
     public Task<ProviderTurn> SendAsync(
         string message,
         ProviderCallOptions options,
@@ -81,7 +77,7 @@ internal sealed class RecordingProviderSession : IProviderSession
 
         if (_checksOptions)
         {
-            Capabilities.ThrowIfUnsupported(options);
+            Capabilities.Prepare(options);
         }
 
         var index = Messages.Count;
@@ -158,57 +154,4 @@ internal sealed class RecordingProviderSessionFactory : IProviderSessionFactory
         Sessions.Add(session);
         return Task.FromResult<IProviderSession>(session);
     }
-}
-
-/// <summary>
-///     A provider session factory written the way one was before factory capabilities existed: it
-///     implements only <c>CreateAsync</c>, so it inherits the default <c>Capabilities</c> (none).
-/// </summary>
-internal sealed class LegacyProviderSessionFactory : IProviderSessionFactory
-{
-    /// <summary>
-    ///     Gets the number of sessions created.
-    /// </summary>
-    public int CreateCount { get; private set; }
-
-    /// <summary>
-    ///     Gets the sessions created, oldest first.
-    /// </summary>
-    public List<LegacyProviderSession> Sessions { get; } = [];
-
-    /// <inheritdoc/>
-    public Task<IProviderSession> CreateAsync(
-        ProviderSessionSeed seed,
-        CancellationToken cancellationToken = default)
-    {
-        CreateCount++;
-        var session = new LegacyProviderSession();
-        Sessions.Add(session);
-        return Task.FromResult<IProviderSession>(session);
-    }
-}
-
-/// <summary>
-///     A provider session written the way an adapter was before per-call options existed: it
-///     implements only the original members, so it inherits the default interface members.
-/// </summary>
-internal sealed class LegacyProviderSession : IProviderSession
-{
-    /// <summary>
-    ///     Gets the number of messages sent.
-    /// </summary>
-    public int SendCount { get; private set; }
-
-    /// <inheritdoc/>
-    public ContextUsage CurrentUsage => ContextUsage.FromProvider(1, 1_000, 1);
-
-    /// <inheritdoc/>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default)
-    {
-        SendCount++;
-        return Task.FromResult(new ProviderTurn("legacy answer"));
-    }
-
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync() => default;
 }

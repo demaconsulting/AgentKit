@@ -376,46 +376,51 @@ public class ChatClientProviderSessionFactoryTests
     }
 
     /// <summary>
-    ///     Proves the Ollama seed range is part of the factory's declaration, readable without a
-    ///     session, for a client reporting the provider <c>ollama</c> in any letter case, and only for it.
+    ///     Proves a factory given no profile declares nothing, whatever provider name its client reports -
+    ///     Ollama in any letter case included - so no name selects a capability or a limit, and a call
+    ///     asking for any option is refused as unsupported.
     /// </summary>
     /// <param name="provider">The provider name the client reports.</param>
-    /// <param name="expectRange">Whether the 32-bit range is expected.</param>
     [Theory]
-    [InlineData("ollama", true)]
-    [InlineData("Ollama", true)]
-    [InlineData("OLLAMA", true)]
-    [InlineData("openai", false)]
-    [InlineData("acme", false)]
-    public void ChatClientProviderSessionFactory_Capabilities_OllamaClient_DeclaresTheThirtyTwoBitSeedRange(
-        string provider,
-        bool expectRange)
+    [InlineData("ollama")]
+    [InlineData("Ollama")]
+    [InlineData("openai")]
+    [InlineData("acme")]
+    public void ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama(string provider)
     {
         // Arrange and act: no session is created to read the declaration
         var client = new RecordingChatClient { Metadata = new ChatClientMetadata(provider, null, "m") };
         var capabilities = new ChatClientProviderSessionFactory(client).Capabilities;
 
-        // Assert: the range for Ollama, the full 64-bit range otherwise
-        Assert.Equal(expectRange ? int.MinValue : long.MinValue, capabilities.Limits.MinSeed);
-        Assert.Equal(expectRange ? int.MaxValue : long.MaxValue, capabilities.Limits.MaxSeed);
-
-        // The range is enforced by the declaration itself, and a wider seed is refused, never narrowed
-        var tooBig = new ProviderCallOptions { Seed = int.MaxValue + 1L };
-        if (expectRange)
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(() => capabilities.ThrowIfUnsupported(tooBig));
-        }
-        else
-        {
-            capabilities.ThrowIfUnsupported(tooBig);
-        }
-
-        // A host that removes Seed from the declaration still has it refused, as unsupported
-        var withoutSeed = new ChatClientProviderSessionFactory(
-            client,
-            supportedOptions: [ProviderCallOption.Temperature]).Capabilities;
+        // Assert: nothing is declared and no limit is inferred from the name
+        Assert.Empty(capabilities.Supported);
+        Assert.Equal(long.MinValue, capabilities.Limits.MinSeed);
+        Assert.Equal(long.MaxValue, capabilities.Limits.MaxSeed);
         Assert.Throws<ProviderOptionNotSupportedException>(
-            () => withoutSeed.ThrowIfUnsupported(new ProviderCallOptions { Seed = 1 }));
+            () => capabilities.Prepare(new ProviderCallOptions { Seed = 1 }));
+        Assert.Same(ChatResponseFormat.Text, capabilities.Prepare(ProviderCallOptions.Default).ResponseFormat);
+    }
+
+    /// <summary>
+    ///     Proves the factory passes the one immutable profile it was given to every session it creates, so
+    ///     factory and sessions cannot disagree.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession()
+    {
+        // Arrange
+        var profile = new ProviderCapabilities("acme", [ProviderCallOption.Seed]);
+        var factory = new ChatClientProviderSessionFactory(new RecordingChatClient(), Window, capabilities: profile);
+
+        // Act
+        await using var first = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+        await using var second = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Same(profile, factory.Capabilities);
+        Assert.Same(profile, first.Capabilities);
+        Assert.Same(profile, second.Capabilities);
     }
 
     /// <summary>

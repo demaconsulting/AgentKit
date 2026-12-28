@@ -267,14 +267,11 @@ public sealed class ProviderTurn
 public interface IProviderSession : IAsyncDisposable
 {
     /// <summary>
-    ///     Sends one message and returns what the provider produced.
+    ///     Sends one message with no per-call options and returns what the provider produced.
     /// </summary>
     /// <remarks>
-    ///     An implementation may call tools before answering; the entries it returns should record
-    ///     those calls and their results so the engine's transcript matches what the provider
-    ///     actually holds. The answer itself need not be among them — <see cref="ProviderTurn"/>
-    ///     records it as the final entry either way. A session that has been disposed rejects the
-    ///     call rather than reconnecting.
+    ///     A convenience that forwards to the option-aware overload with
+    ///     <see cref="ProviderCallOptions.Default"/>; an implementation does not override it.
     /// </remarks>
     /// <param name="message">The message to send. Must not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the turn.</param>
@@ -282,24 +279,25 @@ public interface IProviderSession : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default);
+    Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
 
     /// <summary>
     ///     Sends one message with per-call options and returns what the provider produced.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     <b>An option is honored or refused, never ignored.</b> An implementation that honors
-    ///     options declares them through <see cref="Capabilities"/>, and refuses a call asking for
-    ///     any other with <see cref="ProviderOptionNotSupportedException"/> <em>before sending
-    ///     anything</em>. The default implementation, which an adapter written before options existed
-    ///     inherits, honors none: it refuses any option that is set and otherwise forwards to
-    ///     <see cref="SendAsync(string, CancellationToken)"/>, so existing implementations keep
-    ///     compiling and fail safe.
+    ///     <b>An option is honored or refused, never ignored.</b> An implementation declares the
+    ///     options it honors through <see cref="Capabilities"/> and prepares every call with
+    ///     <see cref="ProviderCapabilities.Prepare"/>, which refuses an undeclared option or an
+    ///     out-of-range value <em>before sending anything</em>.
     ///     </para>
     ///     <para>
-    ///     Everything <see cref="SendAsync(string, CancellationToken)"/> says about history, disposal
-    ///     and cancellation applies unchanged.
+    ///     An implementation may call tools before answering; the entries it returns should record
+    ///     those calls and their results so the engine's transcript matches what the provider
+    ///     actually holds. The answer itself need not be among them — <see cref="ProviderTurn"/>
+    ///     records it as the final entry either way. A session that has been disposed rejects the
+    ///     call rather than reconnecting.
     ///     </para>
     /// </remarks>
     /// <param name="message">The message to send. Must not be <see langword="null"/>.</param>
@@ -313,29 +311,16 @@ public interface IProviderSession : IAsyncDisposable
     ///     An option is set that <see cref="Capabilities"/> does not declare. Nothing was sent.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     A value is outside the range <see cref="Capabilities"/> declares. Nothing was sent.
+    ///     A value is invalid or outside the range <see cref="Capabilities"/> declares. Nothing was sent.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        ArgumentNullException.ThrowIfNull(options);
-
-        // The default honors nothing: an option is refused rather than dropped.
-        Capabilities.ThrowIfUnsupported(options);
-
-        return SendAsync(message, cancellationToken);
-    }
+    Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default);
 
     /// <summary>
-    ///     Gets the per-call options this session honors.
+    ///     Gets the per-call options this session honors: the same profile its factory declares.
     /// </summary>
-    /// <remarks>
-    ///     The default declares none, under the provider name <c>unknown</c>, so an implementation
-    ///     written before options existed refuses every option instead of ignoring it.
-    /// </remarks>
-    ProviderCapabilities Capabilities => ProviderCapabilities.None("unknown");
+    ProviderCapabilities Capabilities { get; }
 
     /// <summary>
     ///     Gets this session's account of how much of the provider's context window it occupies.
@@ -403,17 +388,14 @@ public interface IProviderSessionFactory
     ///     left undeclared.
     ///     </para>
     ///     <para>
-    ///     <b>Never wider than the sessions.</b> The declaration must not name an option, or a value
-    ///     range, that the sessions it creates would refuse. A session may be narrower and still
-    ///     refuses what it does not honor, but a wider factory defeats the preflight.
-    ///     </para>
-    ///     <para>
-    ///     <b>Undeclared means none (fail closed).</b> The default declares nothing, under the
-    ///     provider name <c>unknown</c>, so a factory written before options existed refuses every
-    ///     option, and still serves a plain call.
+    ///     <b>The same profile as the sessions.</b> A factory passes the one immutable profile to every
+    ///     session it creates and must not advertise more than they honor: a session narrower than its
+    ///     factory defeats the pre-session refusal. Session-level preparation is defense in depth, and a
+    ///     mismatch is a contract violation, not a way to select capabilities. A composition that honors
+    ///     nothing declares <see cref="ProviderCapabilities.None"/> explicitly.
     ///     </para>
     /// </remarks>
-    ProviderCapabilities Capabilities => ProviderCapabilities.None("unknown");
+    ProviderCapabilities Capabilities { get; }
 
     /// <summary>
     ///     Creates a provider session carrying the seeded instructions, tools and history.

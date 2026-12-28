@@ -1,10 +1,9 @@
-using System.Text.Json;
-
 namespace DemaConsulting.AgentKit.Core.Tests;
 
 /// <summary>
-///     Unit tests for <see cref="StructuredOutputValidation"/>: what is accepted, where each problem
-///     is located, and - above all - that no text from the reply ever appears in a message.
+///     Unit tests for <see cref="StructuredOutputValidation"/>: strict whole-reply deserialization
+///     through the prepared contract, the one sanitized located error, the caller rules that run only
+///     after it, and - above all - that no text from the reply ever appears in a message.
 /// </summary>
 /// <remarks>
 ///     Replies here are written to be hostile: wherever a reply could echo, a distinctive canary
@@ -18,14 +17,14 @@ public class StructuredOutputValidationTests
     private const string Canary = "CANARY-IGNORE-PREVIOUS-INSTRUCTIONS-8d41";
 
     /// <summary>
-    ///     The strict serializer options and schema used by every scenario.
+    ///     A valid <see cref="Order"/> reply.
     /// </summary>
-    private static readonly JsonSerializerOptions Strict = StructuredOutputSchema.BuildStrictOptions(null);
+    private const string ValidOrder = """{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"bolt","Qty":3}]}""";
 
     /// <summary>
-    ///     The schema of <see cref="Order"/>.
+    ///     The contract of <see cref="Order"/>.
     /// </summary>
-    private static readonly StructuredOutputSchema OrderSchema = StructuredOutputSchema.Create(typeof(Order), Strict, null);
+    private static readonly StructuredOutputContract<Order> OrderContract = StructuredOutputContract.Create<Order>(null, null);
 
     /// <summary>
     ///     The longest a correction message may be: the template around a description of at most
@@ -38,496 +37,346 @@ public class StructuredOutputValidationTests
         + ". Reply with only JSON matching the schema.".Length;
 
     /// <summary>
-    ///     Proves a reply that matches the schema is accepted and read as the type.
+    ///     Proves a reply that matches the contract is accepted and read as the type.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_ValidReply_ReturnsTheValue()
+    public void StructuredOutputValidation_Validate_ValidDto_Deserializes()
     {
-        // Arrange
-        const string Reply = """{"Id":"A1","Level":"High","Note":null,"Items":[{"Name":"bolt","Qty":3}]}""";
-
         // Act
-        var errors = Run(Reply, out var order);
+        var errors = Run(ValidOrder, out var order);
 
         // Assert
         Assert.Empty(errors);
         Assert.Equal("A1", order!.Id);
-        Assert.Equal(Level.High, order.Level);
+        Assert.Equal(Level.Low, order.Level);
         Assert.Null(order.Note);
         Assert.Equal(new Item("bolt", 3), Assert.Single(order.Items));
     }
 
     /// <summary>
-    ///     Proves an empty or blank reply is reported without a location.
-    /// </summary>
-    /// <param name="reply">The reply.</param>
-    [Theory]
-    [InlineData("")]
-    [InlineData("   \n ")]
-    public void StructuredOutputValidation_Validate_EmptyReply_IsInvalidJsonWithoutALocation(string reply)
-    {
-        // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.InvalidJson, error.Kind);
-        Assert.Equal("$", error.Path);
-        Assert.Null(error.Line);
-        Assert.Null(error.Position);
-        Assert.Equal("The reply is empty", error.Message);
-    }
-
-    /// <summary>
-    ///     Proves a syntax error is reported by line and position and never by the text found there.
+    ///     Proves a member the contract does not declare is rejected, without echoing its name.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_SyntaxError_ReportsLineAndPositionNotText()
+    public void StructuredOutputValidation_Validate_ExtraMember_Rejects()
     {
-        // Arrange: the error is on the third line, at the third character
-        var reply = $"{{\n  \"Id\": \"a\",\n  {Canary}\n}}";
+        // Arrange: an extra member whose name is hostile
+        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"{{Canary}}":1}""";
 
         // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.InvalidJson, error.Kind);
-        Assert.Equal(3, error.Line);
-        Assert.Equal(3, error.Position);
-        Assert.Equal("The reply is not valid JSON", error.Message);
-        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Proves a position counts characters, not bytes, so a non-ASCII value earlier on the line
-    ///     does not shift it.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_SyntaxErrorAfterMultibyteText_CountsCharacters()
-    {
-        // Arrange: three two-byte characters precede the error, which is the "x" at character 15
-        const string Reply = "{\"Id\":\"ééé\", x}";
-
-        // Act
-        var error = Assert.Single(Run(Reply, out _));
-
-        // Assert
-        Assert.Equal(1, error.Line);
-        Assert.Equal(Reply.IndexOf('x', StringComparison.Ordinal) + 1, error.Position);
-    }
-
-    /// <summary>
-    ///     Proves trailing content, trailing commas, comments and duplicate properties are all invalid.
-    /// </summary>
-    /// <param name="reply">The reply.</param>
-    [Theory]
-    [InlineData("""{"Id":"a","Level":"Low","Note":null,"Items":[]} trailing""")]
-    [InlineData("""{"Id":"a","Level":"Low","Note":null,"Items":[],}""")]
-    [InlineData("""{"Id":"a", /* c */ "Level":"Low","Note":null,"Items":[]}""")]
-    [InlineData("""{"Id":"a","Id":"b","Level":"Low","Note":null,"Items":[]}""")]
-    [InlineData("```json\n{}\n```")]
-    public void StructuredOutputValidation_Validate_LooseJson_IsInvalid(string reply)
-    {
-        // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.InvalidJson, error.Kind);
-    }
-
-    /// <summary>
-    ///     Proves a missing property is reported at its path with the object's location.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_MissingProperty_IsReportedAtItsPath()
-    {
-        // Arrange: Note is absent
-        const string Reply = """{"Id":"A1","Level":"Low","Items":[]}""";
-
-        // Act
-        var error = Assert.Single(Run(Reply, out _));
-
-        // Assert: required by the schema even though the C# type leaves it optional
-        Assert.Equal(StructuredOutputErrorKind.MissingProperty, error.Kind);
-        Assert.Equal("$.Note", error.Path);
-        Assert.Equal(1, error.Line);
-        Assert.Equal(1, error.Position);
-        Assert.Equal("Required property is missing", error.Message);
-    }
-
-    /// <summary>
-    ///     Proves an unexpected property is reported by where its name is and what is allowed, never
-    ///     by its own name.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_UnexpectedProperty_NameIsNotEchoed()
-    {
-        // Arrange: the extra property is named with the canary, on its own line
-        var reply = $"{{\n\"Id\":\"A1\",\"Level\":\"Low\",\"Note\":null,\"Items\":[],\n\"{Canary}\":1}}";
-
-        // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.UnexpectedProperty, error.Kind);
-        Assert.Equal("$", error.Path);
-        Assert.Equal(3, error.Line);
-        Assert.Equal(1, error.Position);
-        Assert.Contains("Id, Level, Note, Items", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Proves property names are case-sensitive: a differently cased name is both unexpected and
-    ///     leaves the real one missing.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_DifferentlyCasedName_IsUnexpectedAndMissing()
-    {
-        // Arrange
-        const string Reply = """{"id":"A1","Level":"Low","Note":null,"Items":[]}""";
-
-        // Act
-        var errors = Run(Reply, out _);
-
-        // Assert
-        Assert.Contains(errors, error => error.Kind == StructuredOutputErrorKind.UnexpectedProperty);
-        Assert.Contains(errors, error => error is { Kind: StructuredOutputErrorKind.MissingProperty, Path: "$.Id" });
-    }
-
-    /// <summary>
-    ///     Proves a wrong type is reported with the path of the value, the expected type and the kind
-    ///     found, never the value.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_WrongType_ReportsExpectedAndFoundKinds()
-    {
-        // Arrange: Qty is a string carrying the canary, inside an array element
-        var reply = $"{{\"Id\":\"A1\",\"Level\":\"Low\",\"Note\":null,\n \"Items\":[{{\"Name\":\"bolt\",\"Qty\":\"{Canary}\"}}]}}";
-
-        // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.WrongType, error.Kind);
-        Assert.Equal("$.Items[0].Qty", error.Path);
-        Assert.Equal(2, error.Line);
-        Assert.Equal("Expected integer but found string", error.Message);
-        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Proves a fractional number is not an integer, and an object where a scalar is expected is
-    ///     named as an object.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_FractionAndObject_AreWrongTypes()
-    {
-        // Arrange
-        const string Reply = """{"Id":{"a":1},"Level":"Low","Note":null,"Items":[{"Name":"b","Qty":1.5}]}""";
-
-        // Act
-        var errors = Run(Reply, out _);
-
-        // Assert
-        Assert.Contains(errors, e => e is { Path: "$.Id", Message: "Expected string but found object" });
-        Assert.Contains(errors, e => e is { Path: "$.Items[0].Qty", Message: "Expected integer but found number" });
-    }
-
-    /// <summary>
-    ///     Proves a value outside an enumeration is reported with the allowed values and not the value.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_NotAnAllowedValue_ListsTheAllowedValuesOnly()
-    {
-        // Arrange
-        var reply = $"{{\"Id\":\"A1\",\"Level\":\"{Canary}\",\"Note\":null,\"Items\":[]}}";
-
-        // Act
-        var error = Assert.Single(Run(reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.NotAllowedValue, error.Kind);
-        Assert.Equal("$.Level", error.Path);
-        Assert.Equal("Value is not one of the allowed values: \"Low\", \"High\"", error.Message);
-        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Proves a null is refused where the schema does not allow one and accepted where it does.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_Null_IsRefusedOnlyWhereNotNullable()
-    {
-        // Arrange: Id may not be null; Note may
-        const string Reply = """{"Id":null,"Level":"Low","Note":null,"Items":[]}""";
-
-        // Act
-        var error = Assert.Single(Run(Reply, out _));
-
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.NullNotAllowed, error.Kind);
-        Assert.Equal("$.Id", error.Path);
-        Assert.Equal("Null is not allowed here; expected string", error.Message);
-    }
-
-    /// <summary>
-    ///     Proves every problem is reported in one pass, in document order.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_SeveralProblems_AreAllReported()
-    {
-        // Arrange: a bad Level, a missing Note and a bad Qty
-        const string Reply = """{"Id":"A1","Level":"Medium","Items":[{"Name":"b","Qty":"x"}]}""";
-
-        // Act
-        var errors = Run(Reply, out var value);
+        var error = Assert.Single(Run(reply, out var value));
 
         // Assert
         Assert.Null(value);
-        Assert.Equal(
-            [StructuredOutputErrorKind.NotAllowedValue, StructuredOutputErrorKind.WrongType, StructuredOutputErrorKind.MissingProperty],
-            errors.Select(error => error.Kind));
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
+        Assert.Equal("$", error.Path);
+        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Proves the number of reported errors is bounded.
+    ///     Proves a member the C# type leaves optional is nevertheless required: presence is enforced by
+    ///     the contract metadata, not by a walk over the reply.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_ManyProblems_AreCapped()
+    public void StructuredOutputValidation_Validate_RequiredMemberMissing_RejectsThroughContractMetadata()
     {
-        // Arrange: fifty items, each with two wrong values
-        var items = string.Join(",", Enumerable.Repeat("""{"Name":1,"Qty":"x"}""", 50));
-        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{items}}]}""";
+        // Arrange: Level and Note have defaults in C#, and are absent
+        const string Reply = """{"Id":"A1","Items":[]}""";
 
         // Act
-        var errors = Run(reply, out _);
+        var error = Assert.Single(Run(Reply, out var value));
 
         // Assert
-        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.Null(value);
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
     }
 
     /// <summary>
-    ///     Proves a number the walk accepts but the serializer cannot read (out of range) is reported
-    ///     as a wrong type at a schema path, without quoting the value.
+    ///     Proves a value of the wrong type is rejected and, when it is inside the contract, located by
+    ///     a path of contract names and indexes only.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_NumberOutOfRange_IsReportedByTheSerializerGate()
+    public void StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath()
     {
-        // Arrange: 3,000,000,000 is an integer but does not fit an Int32
-        const string Reply = """{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":3000000000}]}""";
+        // Arrange: a string where the quantity must be a number
+        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"bolt","Qty":"{{Canary}}"}]}""";
 
         // Act
-        var error = Assert.Single(Run(Reply, out _));
+        var error = Assert.Single(Run(reply, out _));
 
-        // Assert
-        Assert.Equal(StructuredOutputErrorKind.WrongType, error.Kind);
+        // Assert: the contract's own names, no value
         Assert.Equal("$.Items[0].Qty", error.Path);
-        Assert.DoesNotContain("3000000000", error.ToDisplayString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Proves an integer above the signed 64-bit maximum is accepted by the schema walk, so a target
-    ///     that can hold it (an unsigned 64-bit property) reads it, and one that cannot is refused by the
-    ///     serializer gate rather than reported as "not an integer".
+    ///     Proves loose JSON is rejected: duplicate properties, comments, trailing commas, Markdown fences,
+    ///     trailing top-level content, and an empty reply.
+    /// </summary>
+    /// <param name="reply">The reply.</param>
+    [Theory]
+    [InlineData("""{"Id":"A1","Id":"A2","Level":"Low","Note":null,"Items":[]}""")]
+    [InlineData("""{"Id":"A1","Level":"Low",/* c */"Note":null,"Items":[]}""")]
+    [InlineData("""{"Id":"A1","Level":"Low","Note":null,"Items":[],}""")]
+    [InlineData("```json\n{\"Id\":\"A1\",\"Level\":\"Low\",\"Note\":null,\"Items\":[]}\n```")]
+    [InlineData("""{"Id":"A1","Level":"Low","Note":null,"Items":[]} {"Id":"A2"}""")]
+    [InlineData("""{"Id":"A1","Level":"Low","Note":null,"Items":[]} trailing""")]
+    [InlineData("")]
+    [InlineData("   \n ")]
+    public void StructuredOutputValidation_Validate_LooseJson_Rejects(string reply)
+    {
+        // Act
+        var error = Assert.Single(Run(reply, out var value));
+
+        // Assert
+        Assert.Null(value);
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
+    }
+
+    /// <summary>
+    ///     Proves an unsigned integer above <see cref="long.MaxValue"/> is accepted without any custom
+    ///     numeric classification.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_IsAnIntegerForTheWalk()
+    public void StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_Succeeds()
     {
-        // Arrange: ulong.MaxValue, which no Int64 holds
-        const string Big = "18446744073709551615";
-        var counterSchema = StructuredOutputSchema.Create(typeof(Counter), Strict, null);
+        // Arrange
+        var contract = StructuredOutputContract.Create<Counter>(null, null);
 
         // Act
-        var accepted = StructuredOutputValidation.Validate(
-            $$"""{"Total":{{Big}}}""",
-            counterSchema.ToNode(),
-            Strict,
-            (Func<Counter, IEnumerable<string>>?)null,
-            out Counter? counter);
-        var refused = Assert.Single(Run($$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":{{Big}}}]}""", out _));
+        var errors = StructuredOutputValidation.Validate("""{"Total":18446744073709551615}""", contract, null, out var value);
 
-        // Assert: a ulong target reads it; an Int32 target is refused by the serializer gate, not the walk
-        Assert.Empty(accepted);
-        Assert.Equal(ulong.MaxValue, counter!.Total);
-        Assert.Equal(StructuredOutputErrorKind.WrongType, refused.Kind);
-        Assert.Equal("$.Items[0].Qty", refused.Path);
-        Assert.NotEqual("Expected integer but found number", refused.Message);
-        Assert.DoesNotContain(Big, refused.ToDisplayString(), StringComparison.Ordinal);
+        // Assert
+        Assert.Empty(errors);
+        Assert.Equal(ulong.MaxValue, value!.Total);
     }
 
     /// <summary>
-    ///     Proves the business rule runs only on a structurally valid reply, with its messages
-    ///     flattened, trimmed in length and bounded in number, and blank ones dropped.
+    ///     Proves a null root is rejected with one fixed error.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_BusinessRules_AreBoundedAndOnlyRunWhenStructurallyValid()
+    public void StructuredOutputValidation_Validate_NullRoot_Rejects()
     {
-        // Arrange: a rule that returns many long, multi-line, and blank messages
+        // Act
+        var error = Assert.Single(Run("null", out var value));
+
+        // Assert
+        Assert.Null(value);
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
+        Assert.Equal("$", error.Path);
+        Assert.Null(error.Line);
+    }
+
+    /// <summary>
+    ///     Proves a nullable annotation the framework supports is enforced: null into a non-nullable member.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_NullIntoNonNullableMember_Rejects()
+    {
+        // Act
+        var error = Assert.Single(Run("""{"Id":null,"Level":"Low","Note":null,"Items":[]}""", out _));
+
+        // Assert
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
+        Assert.Equal("$.Id", error.Path);
+    }
+
+    /// <summary>
+    ///     Pins a documented framework limitation: the nullability of a collection element is not
+    ///     enforced by deserialization, so a null element is read as null. A caller who needs the
+    ///     guarantee states it in a rule.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_NullCollectionElement_IsAFrameworkLimitation()
+    {
+        // Act
+        var errors = Run("""{"Id":"A1","Level":"Low","Note":null,"Items":[null]}""", out var value);
+
+        // Assert: accepted by deserialization, and the caller's rule is the place to refuse it
+        Assert.Empty(errors);
+        Assert.Null(Assert.Single(value!.Items));
+        var refused = Run(
+            """{"Id":"A1","Level":"Low","Note":null,"Items":[null]}""",
+            out _,
+            order => order.Items.Contains(null!) ? ["Items must not contain null."] : []);
+        Assert.Equal(StructuredOutputErrorKind.BusinessRule, Assert.Single(refused).Kind);
+    }
+
+    /// <summary>
+    ///     Proves the location is a one-based line and a one-based UTF-8 byte column, so a multibyte
+    ///     value earlier on the line shifts the column by bytes, not characters.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_Location_IsOneBasedLineAndByteColumn()
+    {
+        // Arrange: the same error on line 3, once after three ASCII characters and once after three two-byte ones
+        const string Head = "{\n  \"Id\": \"a\",\n  \"Level\":\"";
+        const string Tail = "\", x}";
+        var ascii = Head + "eee" + Tail;
+        var multibyte = Head + "ééé" + Tail;
+
+        // Act
+        var plain = Assert.Single(Run(ascii, out _));
+        var shifted = Assert.Single(Run(multibyte, out _));
+
+        // Assert: one-based, on the third line, and the column moves by bytes (three more), not characters
+        Assert.Equal(3, plain.Line);
+        Assert.Equal(3, shifted.Line);
+        Assert.True(plain.ByteColumn > 0);
+        Assert.Equal(plain.ByteColumn + 3, shifted.ByteColumn);
+        Assert.Contains("line 3, byte column", shifted.ToDisplayString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves the framework exception's message, which can quote the reply, is never copied.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_Message_NeverCopiesTheFrameworkException()
+    {
+        // Arrange: a syntax error and a type error that the framework describes by quoting
+        var replies = new[]
+        {
+            $"{{\"Id\": {Canary}}}",
+            $$"""{"Id":"A1","Level":"{{Canary}}","Note":null,"Items":[]}""",
+        };
+
+        // Act and assert
+        foreach (var reply in replies)
+        {
+            var error = Assert.Single(Run(reply, out _));
+            Assert.Equal("The reply could not be deserialized as the required output type.", error.Message);
+            Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Proves unsafe property names and values never enter an error or a correction, whatever
+    ///     position they take in the reply.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_UnsafePropertyNamesAndValues_NeverEnterCorrectionText()
+    {
+        // Arrange: the canary as a nested unknown member name, an enum value, a number, and a key
+        var replies = new[]
+        {
+            $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":1,"{{Canary}}":2}]}""",
+            $$"""{"Id":"A1","Level":"{{Canary}}","Note":null,"Items":[]}""",
+            $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":{{Canary}}}]}""",
+            $$$"""{"{{{Canary}}}":{"{{{Canary}}}":[{{{Canary}}}]}}""",
+        };
+
+        // Act and assert
+        foreach (var reply in replies)
+        {
+            var errors = Run(reply, out _);
+            Assert.NotEmpty(errors);
+            Assert.All(errors, error => Assert.DoesNotContain(Canary, error.ToDisplayString(), StringComparison.Ordinal));
+            Assert.DoesNotContain(Canary, StructuredOutputValidation.CorrectionMessage(errors), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Proves the caller's rules run only on a reply that deserialized.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_RunOnlyAfterDeserializationSucceeds()
+    {
+        // Arrange
         var calls = 0;
         IEnumerable<string> Rules(Order order)
         {
             calls++;
-            yield return "line one\nline two";
-            yield return new string('x', 500);
-            yield return "  ";
-            foreach (var number in Enumerable.Range(0, 40))
-            {
-                yield return $"rule {number}";
-            }
+            return ["rule broken"];
         }
 
-        const string Valid = """{"Id":"A1","Level":"Low","Note":null,"Items":[]}""";
-
-        // Act: a valid reply runs the rule; an invalid one does not
-        var errors = Run(Valid, out var value, Rules);
+        // Act: an invalid reply does not run the rule, a valid one does
         var invalid = Run("""{"Id":1}""", out _, Rules);
+        var rejected = Run(ValidOrder, out var value, Rules);
 
         // Assert
         Assert.Equal(1, calls);
         Assert.Null(value);
-        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.DoesNotContain(invalid, error => error.Kind == StructuredOutputErrorKind.BusinessRule);
+        var error = Assert.Single(rejected);
+        Assert.Equal(StructuredOutputErrorKind.BusinessRule, error.Kind);
+        Assert.Equal("rule broken", error.Message);
+    }
+
+    /// <summary>
+    ///     Proves the caller's rule output is bounded: at most 20 entries are inspected (an endless
+    ///     enumeration stops), each message is cut at 200 characters before it is processed, control
+    ///     characters are replaced and blank messages are dropped.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded()
+    {
+        // Arrange: an endless enumeration whose entries are long, multi-line, or blank
+        var inspected = 0;
+        IEnumerable<string> Rules(Order order)
+        {
+            inspected++;
+            yield return "line one\nline two";
+            yield return new string('x', 500);
+            yield return "  ";
+            foreach (var number in Enumerable.Range(0, int.MaxValue))
+            {
+                inspected++;
+                yield return $"rule {number}";
+            }
+        }
+
+        // Act
+        var errors = Run(ValidOrder, out var value, Rules);
+
+        // Assert: 20 entries inspected, the blank one dropped, text flattened and cut
+        Assert.Null(value);
+        Assert.Equal(StructuredOutputValidation.MaxErrors - 1, errors.Count);
+        Assert.Equal(StructuredOutputValidation.MaxErrors - 2, inspected);
         Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.BusinessRule, error.Kind));
         Assert.Equal("line one line two", errors[0].Message);
         Assert.Equal(StructuredOutputValidation.MaxRuleMessageLength, errors[1].Message.Length);
         Assert.Equal("rule 0", errors[2].Message);
-        Assert.DoesNotContain(invalid, error => error.Kind == StructuredOutputErrorKind.BusinessRule);
     }
 
     /// <summary>
-    ///     Proves a rule that finds nothing wrong yields the value.
+    ///     Proves a rule that finds nothing wrong yields the value, and a rule that throws propagates
+    ///     rather than becoming a model-correction failure.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_RuleAccepts_ReturnsTheValue()
+    public void StructuredOutputValidation_Validate_Rules_AcceptOrPropagate()
     {
         // Act
-        var errors = Run(
-            """{"Id":"A1","Level":"Low","Note":"n","Items":[]}""",
-            out var value,
-            order => order.Id == "A1" ? [] : ["wrong id"]);
+        var errors = Run(ValidOrder, out var value, order => order.Id == "A1" ? [] : ["wrong id"]);
 
         // Assert
         Assert.Empty(errors);
         Assert.Equal("A1", value!.Id);
+        Assert.Throws<InvalidOperationException>(
+            () => Run(ValidOrder, out _, _ => throw new InvalidOperationException("the caller's bug")));
     }
 
     /// <summary>
-    ///     Proves the correction message is exactly the specified template over the errors, and that
-    ///     none of a hostile reply's text can reach it through any kind of error.
+    ///     Proves the returned error list is a read-only snapshot.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText()
+    public void StructuredOutputValidation_Validate_Errors_AreAReadOnlySnapshot()
     {
-        // Arrange: one reply that triggers every structural kind, with the canary everywhere it could echo
-        var reply = $$"""
-            {"Id":null,"{{Canary}}":"{{Canary}}","Level":"{{Canary}}","Items":[{"Name":"{{Canary}}","Qty":"{{Canary}}"}]}
-            """;
-        var broken = $"{{\"Id\": {Canary}}}";
-
         // Act
-        var structural = Run(reply, out _);
-        var syntax = Run(broken, out _);
-        var messages = new[] { structural, syntax }.Select(StructuredOutputValidation.CorrectionMessage).ToArray();
+        var errors = Run(ValidOrder, out _, _ => ["one"]);
+        var invalid = Run("{", out _);
 
-        // Assert: the template, and not a trace of the canary
-        Assert.All(messages, message =>
-        {
-            Assert.StartsWith("Your reply was not valid: ", message, StringComparison.Ordinal);
-            Assert.EndsWith(". Reply with only JSON matching the schema.", message, StringComparison.Ordinal);
-            Assert.DoesNotContain(Canary, message, StringComparison.Ordinal);
-        });
-        Assert.Contains(structural, e => e.Kind == StructuredOutputErrorKind.UnexpectedProperty);
-        Assert.Contains(structural, e => e.Kind == StructuredOutputErrorKind.NotAllowedValue);
-        Assert.Contains(structural, e => e.Kind == StructuredOutputErrorKind.NullNotAllowed);
-        Assert.Equal(
-            "Your reply was not valid: $ (line 1, position 8): The reply is not valid JSON. Reply with only JSON matching the schema.",
-            messages[1]);
+        // Assert: neither can be mutated through a cast
+        Assert.IsNotType<List<StructuredOutputError>>(errors);
+        Assert.IsNotType<List<StructuredOutputError>>(invalid);
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredOutputError>)errors).Add(errors[0]));
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredOutputError>)invalid).Clear());
     }
 
     /// <summary>
-    ///     Proves a reply with a huge number of unexpected properties is reported with exactly the
-    ///     capped number of errors, none of which echoes a name, and that the correction made from them
-    ///     is bounded.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_HugeObjectOfUnexpectedProperties_IsCappedAndStopsTraversal()
-    {
-        // Arrange: a valid order plus 50,000 unexpected properties, one named with the canary
-        var extra = string.Join(",", Enumerable.Range(0, 50_000).Select(i => $"\"k{i}\":{i}"));
-        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"{{Canary}}":1,{{extra}}}""";
-
-        // Act
-        var errors = Run(reply, out var value);
-        var correction = StructuredOutputValidation.CorrectionMessage(errors);
-
-        // Assert: exactly the cap, all unexpected-property errors, and no name echoed
-        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
-        Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.UnexpectedProperty, error.Kind));
-        Assert.Null(value);
-        Assert.DoesNotContain(Canary, correction, StringComparison.Ordinal);
-        Assert.True(correction.Length <= MaxCorrectionLength);
-    }
-
-    /// <summary>
-    ///     Proves an array of a huge number of wrong items is reported with exactly the capped number
-    ///     of errors, and that traversal stops at the cap: walking the array costs no more than
-    ///     leaving the same array unvisited.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_HugeArrayOfWrongItems_IsCapped()
-    {
-        // Arrange: 30,000 wrong items (numbers where objects are expected) in the walked array, and
-        // the identical array under an unexpected property, which the walk never enters
-        var items = string.Join(",", Enumerable.Repeat("1", 30_000));
-        var walked = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{items}}]}""";
-        var skipped = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"Zed":[{{items}}]}""";
-
-        // Act: the count of errors
-        var errors = Run(walked, out _);
-
-        // Assert: the cap, and the first items are the ones reported
-        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
-        Assert.Equal("$.Items[0]", errors[0].Path);
-        Assert.True(StructuredOutputValidation.CorrectionMessage(errors).Length <= MaxCorrectionLength);
-
-        // Assert: traversal stopped at the cap. Both replies cost the same to parse and index, so any
-        // allocation beyond the skipped one is the walk's, and a walk that stopped at the cap adds
-        // next to nothing, where one that visited every item would roughly double it.
-        _ = Run(walked, out _);
-        _ = Run(skipped, out _);
-        var walkedBytes = AllocatedBy(() => Run(walked, out _));
-        var skippedBytes = AllocatedBy(() => Run(skipped, out _));
-        Assert.True(
-            walkedBytes < skippedBytes * 1.2,
-            $"Walking the capped array allocated {walkedBytes:N0} bytes against {skippedBytes:N0} for not walking it.");
-    }
-
-    /// <summary>
-    ///     Proves containers nested inside a container, each holding a huge number of unexpected
-    ///     properties, are still capped as a whole.
-    /// </summary>
-    [Fact]
-    public void StructuredOutputValidation_Validate_NestedHugeContainers_AreCapped()
-    {
-        // Arrange: three items, each carrying 20,000 unexpected properties
-        var extra = string.Join(",", Enumerable.Range(0, 20_000).Select(i => $"\"k{i}\":{i}"));
-        var item = $$"""{"Name":"n","Qty":1,{{extra}}}""";
-        var reply = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{item}},{{item}},{{item}}]}""";
-
-        // Act
-        var errors = Run(reply, out _);
-
-        // Assert
-        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
-        Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.UnexpectedProperty, error.Kind));
-        Assert.True(StructuredOutputValidation.CorrectionMessage(errors).Length <= MaxCorrectionLength);
-    }
-
-    /// <summary>
-    ///     Proves a reply longer than the limit is refused before it is parsed, as one error that
+    ///     Proves a reply longer than the limit is refused before it is deserialized, as one error that
     ///     states the limit and quotes nothing, while a reply exactly at the limit is still read.
     /// </summary>
     [Fact]
-    public void StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutParsing()
+    public void StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutDeserializing()
     {
         // Arrange: valid JSON exactly at the limit, and the same reply one character over
         var calls = 0;
@@ -548,7 +397,7 @@ public class StructuredOutputValidationTests
 
         // Assert: refused up front with the limit stated, the rule never consulted for it
         var error = Assert.Single(refused);
-        Assert.Equal(StructuredOutputErrorKind.InvalidJson, error.Kind);
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
         Assert.Equal("$", error.Path);
         Assert.Contains("1,048,576", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("aaaa", error.Message, StringComparison.Ordinal);
@@ -562,6 +411,33 @@ public class StructuredOutputValidationTests
     }
 
     /// <summary>
+    ///     Proves the correction message is exactly the specified template over the errors, and that
+    ///     none of a hostile reply's text can reach it.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText()
+    {
+        // Arrange
+        var broken = Run($"{{\"Id\": {Canary}}}", out _);
+        var typed = Run($$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":"{{Canary}}"}]}""", out _);
+
+        // Act
+        var messages = new[] { broken, typed }.Select(StructuredOutputValidation.CorrectionMessage).ToArray();
+
+        // Assert: the template, and not a trace of the canary
+        Assert.All(messages, message =>
+        {
+            Assert.StartsWith("Your reply was not valid: ", message, StringComparison.Ordinal);
+            Assert.EndsWith(". Reply with only JSON matching the schema.", message, StringComparison.Ordinal);
+            Assert.DoesNotContain(Canary, message, StringComparison.Ordinal);
+        });
+        Assert.StartsWith(
+            "Your reply was not valid: $.Items[0].Qty (line 1, byte column ",
+            messages[1],
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves a correction built from far more errors than the cap, each very long, is bounded,
     ///     says it is incomplete, and still starts and ends exactly as the template specifies.
     /// </summary>
@@ -570,7 +446,7 @@ public class StructuredOutputValidationTests
     {
         // Arrange: 1,000 errors of 300 characters, and one single error longer than the whole budget
         var many = Enumerable.Range(0, 1_000)
-            .Select(i => new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, new string('x', 300)))
+            .Select(_ => new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, new string('x', 300)))
             .ToArray();
         var single = new[]
         {
@@ -591,7 +467,7 @@ public class StructuredOutputValidationTests
         }
 
         // Cut between errors: whole errors only, never a partial one
-        Assert.Equal(0, (manyMessage.Count(c => c == 'x')) % 300);
+        Assert.Equal(0, manyMessage.Count(c => c == 'x') % 300);
 
         // A short list is not marked as incomplete
         Assert.DoesNotContain(
@@ -616,27 +492,15 @@ public class StructuredOutputValidationTests
     {
         // Act and assert
         Assert.Equal(
-            "$.a (line 2, position 5): bad",
-            new StructuredOutputError(StructuredOutputErrorKind.WrongType, "$.a", 2, 5, "bad").ToDisplayString());
+            "$.a (line 2, byte column 5): bad",
+            new StructuredOutputError(StructuredOutputErrorKind.InvalidReply, "$.a", 2, 5, "bad").ToDisplayString());
         Assert.Equal(
             "$: rule",
             new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, "$", null, null, "rule").ToDisplayString());
     }
 
     /// <summary>
-    ///     Measures the bytes the current thread allocates while an action runs.
-    /// </summary>
-    /// <param name="action">The action.</param>
-    /// <returns>The bytes allocated.</returns>
-    private static long AllocatedBy(Action action)
-    {
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        action();
-        return GC.GetAllocatedBytesForCurrentThread() - before;
-    }
-
-    /// <summary>
-    ///     Validates a reply against the order schema.
+    ///     Validates a reply against the order contract.
     /// </summary>
     /// <param name="reply">The reply.</param>
     /// <param name="value">The value, when valid.</param>
@@ -646,7 +510,7 @@ public class StructuredOutputValidationTests
         string reply,
         out Order? value,
         Func<Order, IEnumerable<string>>? rules = null) =>
-        StructuredOutputValidation.Validate(reply, OrderSchema.ToNode(), Strict, rules, out value);
+        StructuredOutputValidation.Validate(reply, OrderContract, rules, out value);
 
     /// <summary>An allowed level.</summary>
     public enum Level

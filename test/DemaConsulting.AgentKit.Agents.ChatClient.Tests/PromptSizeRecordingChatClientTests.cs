@@ -221,10 +221,11 @@ public class PromptSizeRecordingChatClientTests
     }
 
     /// <summary>
-    ///     Proves the streaming path records the model and finish reason from the updates.
+    ///     Proves the streaming path records occupancy only: model and finish-reason facts are a
+    ///     non-streaming concern and are left unrecorded.
     /// </summary>
     [Fact]
-    public async Task PromptSizeRecordingChatClient_GetStreamingResponse_RecordsModelAndFinishReason()
+    public async Task PromptSizeRecordingChatClient_GetStreamingResponse_RecordsOccupancyOnly()
     {
         // Arrange: a streamed answer whose update names the model and the finish reason
         var inner = new StreamingChatClient(
@@ -240,8 +241,57 @@ public class PromptSizeRecordingChatClientTests
         }
 
         // Assert
-        Assert.Equal("streamed-model", recorder.LastModelId);
-        Assert.Equal(ChatFinishReason.Stop, recorder.LastFinishReason);
+        Assert.Null(recorder.LastModelId);
+        Assert.Null(recorder.LastFinishReason);
+    }
+
+    /// <summary>
+    ///     Proves a catalog observation a decorator stamped is captured from the last response, and a
+    ///     later response without one clears it.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetResponse_CapturesTheCatalogObservationOfTheLastResponse()
+    {
+        // Arrange: the first response carries an observation, the second none
+        var observation = new DemaConsulting.AgentKit.Core.ProviderCatalogObservation("m:latest", "sha256:feed", DateTimeOffset.UnixEpoch, false);
+        var first = RecordingChatClient.Answer("a", inputTokens: 5);
+        first.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [DemaConsulting.AgentKit.Core.ProviderCallMetadata.CatalogObservationKey] = observation,
+        };
+        using var recorder = new PromptSizeRecordingChatClient(
+            new RecordingChatClient().Queue(first).Queue(RecordingChatClient.Answer("b", inputTokens: 6)));
+
+        // Act and assert
+        await recorder.GetResponseAsync([new ChatMessage(ChatRole.User, "one")], cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(observation, recorder.LastCatalogObservation);
+        await recorder.GetResponseAsync([new ChatMessage(ChatRole.User, "two")], cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Null(recorder.LastCatalogObservation);
+    }
+
+    /// <summary>
+    ///     Proves the turn's usage is summed only over counters every request reported: a request that
+    ///     omitted one makes that figure unknown rather than a partial subtotal, and a reset forgets the sums.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_TurnUsage_IsNullWhenAnyRequestOmittedTheCounter()
+    {
+        // Arrange: both requests report input tokens, only the first reports output tokens
+        var first = RecordingChatClient.Answer("a", inputTokens: 5);
+        first.Usage!.OutputTokenCount = 2;
+        using var recorder = new PromptSizeRecordingChatClient(
+            new RecordingChatClient().Queue(first).Queue(RecordingChatClient.Answer("b", inputTokens: 6)));
+
+        // Act and assert: nothing yet
+        Assert.False(recorder.TurnUsage.IsReported);
+        await recorder.GetResponseAsync([new ChatMessage(ChatRole.User, "one")], cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new DemaConsulting.AgentKit.Core.ProviderTokenUsage(5, 2), recorder.TurnUsage);
+        await recorder.GetResponseAsync([new ChatMessage(ChatRole.User, "two")], cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(new DemaConsulting.AgentKit.Core.ProviderTokenUsage(11, null), recorder.TurnUsage);
+
+        // Forgotten with the rest
+        recorder.Forget();
+        Assert.False(recorder.TurnUsage.IsReported);
     }
 
     /// <summary>

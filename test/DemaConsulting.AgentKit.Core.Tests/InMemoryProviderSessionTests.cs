@@ -222,7 +222,7 @@ public class InMemoryProviderSessionTests
         Assert.True(turn.Metadata.Duration >= TimeSpan.Zero);
         Assert.Null(turn.Metadata.ModelId);
         Assert.False(turn.Metadata.Usage.IsReported);
-        Assert.Equal(ProviderFinishReason.NotReported, turn.Metadata.FinishReason);
+        Assert.Null(turn.Metadata.FinishReason);
     }
 
     /// <summary>

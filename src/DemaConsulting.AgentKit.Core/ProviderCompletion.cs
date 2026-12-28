@@ -1,3 +1,5 @@
+using Microsoft.Extensions.AI;
+
 namespace DemaConsulting.AgentKit.Core;
 
 /// <summary>
@@ -12,21 +14,16 @@ public sealed record CompletionResult(string Text, ProviderCallMetadata Metadata
 /// </summary>
 /// <remarks>
 ///     <para>
-///     <b>Built for untrusted input.</b> A completion creates a session with <em>no tools at all</em>
-///     (an empty tool list in the seed), sends the input once as the user message, and disposes the
-///     session. The model therefore has nothing to call: text it was handed, however hostile, can
-///     steer only the words it writes back. The instructions are the application's own and are sent
-///     as the system message; the input is never concatenated into them.
+///     <b>Built for untrusted input.</b> A completion creates a session with <em>no tools at all</em>, sends
+///     the input once as the user message, and disposes the session, so text it was handed can steer only
+///     the words the model writes back. The instructions are the application's own and are sent as the
+///     system message; the input is never concatenated into them.
 ///     </para>
 ///     <para>
-///     <b>Honest about what an adapter can do.</b> Options (<see cref="ProviderCallOptions"/>) are
-///     honored or refused from the factory's declaration
-///     (<see cref="IProviderSessionFactory.Capabilities"/>) <em>before any session is created</em>,
-///     so nothing is created or sent for an option the adapter cannot honor, and the result carries the metadata an auditor
-///     needs: provider, model, version where revealed, tokens (or an explicit not-reported), finish
-///     reason, timing and the options the call actually ran with.
-///     </para>
-///     <para>
+///     <b>Honest about what an adapter can do.</b> Options (<see cref="ProviderCallOptions"/>) are prepared
+///     against the factory's profile (<see cref="IProviderSessionFactory.Capabilities"/>) <em>before any
+///     session is created</em>, so nothing is created or sent for an option the composition cannot honor.
+///     The result carries the audit metadata: provider, model, tokens, finish reason, timing and options.
 ///     The API is 0.x and may change in a later 0.x release.
 ///     </para>
 /// </remarks>
@@ -36,15 +33,10 @@ public static class ProviderCompletionExtensions
     ///     Sends <paramref name="input"/> once to a session that has no tools and returns the reply.
     /// </summary>
     /// <remarks>
-    ///     <para>
-    ///     The session is created from a seed whose tool list is empty, used for this one call and
-    ///     disposed, whether or not the call succeeded. No conversation is kept.
-    ///     </para>
-    ///     <para>
-    ///     Whether an adapter truly exposes no tools to the provider in that case is the adapter's
-    ///     documented guarantee; see each adapter's documentation, and the user guide's section on
-    ///     tool-free calls and untrusted input, for what is and is not guaranteed.
-    ///     </para>
+    ///     The session is created from a seed with an empty tool list, used for this one call and disposed
+    ///     whether or not it succeeded. No conversation is kept. Whether an adapter truly exposes no tools
+    ///     to the provider is its documented guarantee; see the user guide's section on tool-free calls
+    ///     and untrusted input.
     /// </remarks>
     /// <param name="factory">The provider session factory. Must not be <see langword="null"/>.</param>
     /// <param name="instructions">
@@ -102,22 +94,16 @@ public static class ProviderCompletionExtensions
         ArgumentNullException.ThrowIfNull(instructions);
         ArgumentNullException.ThrowIfNull(input);
 
-        var effective = options ?? ProviderCallOptions.Default;
-        effective.Validate();
+        var effective = factory.Capabilities.Prepare(options ?? ProviderCallOptions.Default);
 
-        // Refused from the factory's declaration before any session exists: no session is created
-        // and nothing is sent for an option the adapter does not honor or a value outside its limits.
-        factory.Capabilities.ThrowIfUnsupported(effective);
-
+        // Refused from the factory's profile before any session exists: no session is created and
+        // nothing is sent for an option the composition does not honor or a value outside its limits.
         var session = await CreateToolFreeSessionAsync(factory, instructions, cancellationToken)
             .ConfigureAwait(false);
 
         await using (session.ConfigureAwait(false))
         {
-            // Defense in depth: a session narrower than its factory, or a third-party session that
-            // did not check, would otherwise drop the option silently, and the contract is that none is.
-            session.Capabilities.ThrowIfUnsupported(effective);
-
+            // The session prepares the call again itself, as defense in depth.
             var turn = await session.SendAsync(input, effective, cancellationToken).ConfigureAwait(false);
             return new CompletionResult(turn.ResponseText, turn.Metadata);
         }
@@ -130,28 +116,30 @@ public static class ProviderCompletionExtensions
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     <b>The schema is derived from <typeparamref name="T"/></b> with <c>System.Text.Json</c>
-    ///     (see <see cref="StructuredOutputSchema"/> for the supported subset) and is stated in the
-    ///     instructions, which are the application's. The input is only ever the user message. When
-    ///     the adapter can enforce a JSON schema itself the provider is asked to
+    ///     <b>The schema is derived from <typeparamref name="T"/></b> with <c>System.Text.Json</c> and
+    ///     the same strict settings the reply is read with, so the two cannot disagree. It is stated in
+    ///     the instructions, which are the application's. The input is only ever the user message. When
+    ///     the profile declares native JSON-schema support the provider is asked to enforce it
     ///     (<see cref="StructuredOutputMode.Native"/>); otherwise the schema is stated in the
-    ///     instructions alone (<see cref="StructuredOutputMode.Prompt"/>). Either way the reply is
-    ///     validated here and the mode is recorded on the metadata.
+    ///     instructions alone (<see cref="StructuredOutputMode.Prompt"/>, with no JSON response format
+    ///     requested). Either way the whole reply is deserialized here and the mode is recorded on the
+    ///     metadata.
     ///     </para>
     ///     <para>
     ///     <b>A bounded correction loop.</b> An invalid reply is answered, in the same session, with
     ///     the fixed message <c>Your reply was not valid: &lt;errors&gt;. Reply with only JSON
     ///     matching the schema.</c> At most <see cref="StructuredOutputOptions{T}.MaxCorrections"/>
     ///     times (2 by default; 0 means the first reply must be valid). <b>The correction never
-    ///     contains text from the input or the reply</b>: the errors are fixed templates filled with
-    ///     schema names (see <see cref="StructuredOutputError"/>), so nothing an attacker planted in
-    ///     the input can travel round the loop. The one exception is a message from your own
-    ///     <see cref="StructuredOutputOptions{T}.Validate"/>, which is your responsibility. When
-    ///     the attempts are exhausted a <see cref="StructuredOutputException"/> carries every attempt.
+    ///     contains text from the input or the reply</b>: a deserialization failure is a fixed message
+    ///     with a sanitized path and location (see <see cref="StructuredOutputError"/>), so nothing an
+    ///     attacker planted in the input can travel round the loop. The one exception is a message from
+    ///     your own <see cref="StructuredOutputOptions{T}.Validate"/>, which is your responsibility.
+    ///     When the attempts are exhausted a <see cref="StructuredOutputException"/> carries every
+    ///     attempt.
     ///     </para>
     ///     <para>
-    ///     A type outside the supported subset, or a preference of
-    ///     <see cref="StructuredOutputPreference.Native"/> the adapter cannot honor, fails before
+    ///     A type that is not a JSON object, an invalid schema name, or a preference of
+    ///     <see cref="StructuredOutputPreference.Native"/> the profile cannot honor, fails before
     ///     any session is created and so before anything is sent.
     ///     </para>
     /// </remarks>
@@ -174,11 +162,16 @@ public static class ProviderCompletionExtensions
     ///     <see langword="null"/>.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     An option is outside its range, or outside the range the adapter honors. No session was
+    ///     An option is outside its range, or outside the range the profile declares. No session was
     ///     created and nothing was sent.
     /// </exception>
-    /// <exception cref="ArgumentException"><paramref name="options"/> already sets a response format.</exception>
-    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is outside the supported schema subset.</exception>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="options"/> already sets a response format, or the schema name is invalid.
+    /// </exception>
+    /// <exception cref="NotSupportedException">
+    ///     <typeparamref name="T"/> is not a JSON object, has an extension-data member, or has a member
+    ///     that cannot be read back.
+    /// </exception>
     /// <exception cref="ProviderOptionNotSupportedException">
     ///     An option, or native enforcement when required, is not honored by the adapter. No session
     ///     was created and nothing was sent.
@@ -228,40 +221,38 @@ public static class ProviderCompletionExtensions
 
         structured ??= new StructuredOutputOptions<T>();
         var callOptions = options ?? ProviderCallOptions.Default;
-        callOptions.Validate();
 
-        if (callOptions.ResponseFormat.Kind != ProviderResponseFormatKind.Text)
+        if (callOptions.ResponseFormat is not ChatResponseFormatText)
         {
             throw new ArgumentException(
                 "A structured completion sets the response format itself; leave it as free text.",
                 nameof(options));
         }
 
-        // Derived and refused before a session exists, so an unsupported type costs nothing.
-        var strictOptions = StructuredOutputSchema.BuildStrictOptions(structured.SerializerOptions);
-        var schema = StructuredOutputSchema.Create(typeof(T), strictOptions, structured.SchemaName);
-        var schemaNode = schema.ToNode();
+        // The contract is built, and the whole call prepared, before a session exists, so an
+        // unsupported type, an invalid schema name, an option the profile does not declare or
+        // native enforcement it cannot give cost nothing.
+        var contract = StructuredOutputContract.Create<T>(structured.SerializerOptions, structured.SchemaName);
+        var capabilities = factory.Capabilities;
 
-        var composed = ComposeInstructions(instructions, schema);
+        var mode = structured.Preference switch
+        {
+            StructuredOutputPreference.Native => StructuredOutputMode.Native,
+            StructuredOutputPreference.Prompt => StructuredOutputMode.Prompt,
+            _ => capabilities.Supports(ProviderCallOption.JsonSchemaResponse)
+                ? StructuredOutputMode.Native
+                : StructuredOutputMode.Prompt,
+        };
 
-        // The mode and the options are decided, and refused, from the factory's declaration alone:
-        // no session is created and nothing is sent for a call the adapter cannot honor.
-        var mode = ChooseMode(factory.Capabilities, structured.Preference);
+        // Prompt mode sends no JSON response format: the schema is stated in the instructions alone.
+        var sendOptions = capabilities.Prepare(
+            mode == StructuredOutputMode.Native ? callOptions with { ResponseFormat = contract.SchemaFormat } : callOptions);
 
-        var sendOptions = mode == StructuredOutputMode.Native
-            ? callOptions with { ResponseFormat = ProviderResponseFormat.JsonSchema(schema.Name, schema.Schema, schema.Description) }
-            : callOptions;
-
-        factory.Capabilities.ThrowIfUnsupported(sendOptions);
-
+        var composed = ComposeInstructions(instructions, contract.SchemaFormat);
         var session = await CreateToolFreeSessionAsync(factory, composed, cancellationToken).ConfigureAwait(false);
 
         await using (session.ConfigureAwait(false))
         {
-            // Defense in depth: a session narrower than its factory, or a third-party session that
-            // does not police options itself, still cannot be handed an option it does not honor.
-            session.Capabilities.ThrowIfUnsupported(sendOptions);
-
             var attempts = new List<StructuredAttempt>();
             var message = input;
             var index = 0;
@@ -273,12 +264,7 @@ public static class ProviderCompletionExtensions
                 var turn = await session.SendAsync(message, sendOptions, cancellationToken).ConfigureAwait(false);
                 var metadata = turn.Metadata with { StructuredOutput = mode };
 
-                var errors = StructuredOutputValidation.Validate(
-                    turn.ResponseText,
-                    schemaNode,
-                    strictOptions,
-                    structured.Validate,
-                    out T? value);
+                var errors = StructuredOutputValidation.Validate(turn.ResponseText, contract, structured.Validate, out T? value);
 
                 attempts.Add(new StructuredAttempt(index, turn.ResponseText, metadata, errors));
 
@@ -292,34 +278,11 @@ public static class ProviderCompletionExtensions
                     throw new StructuredOutputException(attempts);
                 }
 
-                // Fixed text and schema names only: nothing from the input or the reply.
+                // Fixed text and declared names only: nothing from the input or the reply.
                 message = StructuredOutputValidation.CorrectionMessage(errors);
                 index++;
             }
         }
-    }
-
-    /// <summary>
-    ///     Decides how the schema is enforced for a call.
-    /// </summary>
-    /// <param name="capabilities">What the session honors.</param>
-    /// <param name="preference">What the caller asked for.</param>
-    /// <returns>Native when the provider will be asked to enforce the schema; otherwise prompt.</returns>
-    /// <exception cref="ProviderOptionNotSupportedException">Native was required and is not supported.</exception>
-    private static StructuredOutputMode ChooseMode(ProviderCapabilities capabilities, StructuredOutputPreference preference)
-    {
-        var native = capabilities.Supports(ProviderCallOption.JsonSchemaResponse);
-
-        if (preference == StructuredOutputPreference.Native && !native)
-        {
-            throw new ProviderOptionNotSupportedException(
-                capabilities.Provider,
-                [ProviderCallOption.JsonSchemaResponse]);
-        }
-
-        return native && preference != StructuredOutputPreference.Prompt
-            ? StructuredOutputMode.Native
-            : StructuredOutputMode.Prompt;
     }
 
     /// <summary>
@@ -330,16 +293,17 @@ public static class ProviderCompletionExtensions
     ///     part of this text.
     /// </remarks>
     /// <param name="instructions">The application's instructions.</param>
-    /// <param name="schema">The schema to state.</param>
+    /// <param name="format">The format carrying the schema to state.</param>
     /// <returns>The composed instructions.</returns>
-    private static string ComposeInstructions(string instructions, StructuredOutputSchema schema)
+    private static string ComposeInstructions(string instructions, ChatResponseFormatJson format)
     {
         var block = "Reply with only one JSON value that conforms to this JSON schema, with no Markdown fences "
             + "and no other text. Include every property of the schema.\n"
-            + schema.Schema.GetRawText();
+            + format.Schema!.Value.GetRawText();
 
         return string.IsNullOrWhiteSpace(instructions) ? block : $"{instructions.TrimEnd()}\n\n{block}";
     }
+
     /// <summary>
     ///     Creates a session carrying the instructions, no tools and no history.
     /// </summary>

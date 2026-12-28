@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Core.Tests;
 
@@ -173,7 +174,7 @@ public class ProviderCompletionStructuredTests
         var result = await factory.CompleteAsync<Verdict>(
             "Classify.",
             "input",
-            new StructuredOutputOptions<Verdict> { SchemaName = "verdict shape" },
+            new StructuredOutputOptions<Verdict> { SchemaName = "verdict-shape" },
             new ProviderCallOptions { MaxOutputTokens = 99 },
             TestContext.Current.CancellationToken);
 
@@ -181,10 +182,9 @@ public class ProviderCompletionStructuredTests
         var session = Assert.Single(factory.Sessions);
         Assert.All(session.Options, options =>
         {
-            var format = Assert.IsType<ProviderResponseFormat.JsonSchemaFormat>(options.ResponseFormat);
-            Assert.Equal("verdict_shape", format.Name);
-            Assert.True(format.Strict);
-            Assert.Equal("object", format.Schema.GetProperty("type").GetString());
+            var format = Assert.IsType<ChatResponseFormatJson>(options.ResponseFormat);
+            Assert.Equal("verdict-shape", format.SchemaName);
+            Assert.Equal("object", format.Schema!.Value.GetProperty("type").GetString());
             Assert.Equal(99, options.MaxOutputTokens);
         });
         Assert.All(result.Attempts, attempt => Assert.Equal(StructuredOutputMode.Native, attempt.Metadata.StructuredOutput));
@@ -207,9 +207,10 @@ public class ProviderCompletionStructuredTests
             "input",
             cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: no JSON response format is requested; the schema is in the instructions alone
         var session = Assert.Single(factory.Sessions);
-        Assert.Equal(ProviderResponseFormatKind.Text, Assert.Single(session.Options).ResponseFormat.Kind);
+        Assert.Same(ChatResponseFormat.Text, Assert.Single(session.Options).ResponseFormat);
+        Assert.Contains("\"Label\"", session.Seed.Instructions, StringComparison.Ordinal);
         Assert.Equal(StructuredOutputMode.Prompt, result.Metadata.StructuredOutput);
     }
 
@@ -239,7 +240,7 @@ public class ProviderCompletionStructuredTests
 
         // Assert: the refusal created nothing
         Assert.Equal(StructuredOutputMode.Prompt, forced.Metadata.StructuredOutput);
-        Assert.Equal(ProviderResponseFormatKind.Text, Assert.Single(Assert.Single(capable.Sessions).Options).ResponseFormat.Kind);
+        Assert.Same(ChatResponseFormat.Text, Assert.Single(Assert.Single(capable.Sessions).Options).ResponseFormat);
         Assert.Equal([ProviderCallOption.JsonSchemaResponse], thrown.Options);
         Assert.Empty(incapable.Sessions);
     }
@@ -273,25 +274,45 @@ public class ProviderCompletionStructuredTests
         // Assert: the decision followed the factory, not what the session could have done
         Assert.Equal(StructuredOutputMode.Native, nativeResult.Metadata.StructuredOutput);
         Assert.Equal(StructuredOutputMode.Prompt, promptResult.Metadata.StructuredOutput);
-        Assert.Equal(
-            ProviderResponseFormatKind.Text,
-            Assert.Single(Assert.Single(prompt.Sessions).Options).ResponseFormat.Kind);
+        Assert.Same(
+            ChatResponseFormat.Text,
+            Assert.Single(Assert.Single(prompt.Sessions).Options).ResponseFormat);
     }
 
     /// <summary>
-    ///     Proves a type outside the supported subset is refused before any session is created.
+    ///     Proves a type that is not a JSON object is refused before any session is created.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsyncOfT_UnsupportedType_ThrowsBeforeCreatingASession()
+    public async Task ProviderCompletion_CompleteAsyncOfT_NonObjectType_ThrowsBeforeCreatingASession()
     {
         // Arrange
         var factory = Factory(PromptOnly, "{}");
 
         // Act and assert
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => factory.CompleteAsync<Dictionary<string, string>>(
+            () => factory.CompleteAsync<List<string>>(
                 "i",
                 "x",
+                cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Empty(factory.Sessions);
+    }
+
+    /// <summary>
+    ///     Proves an explicit schema name outside the provider alphabet is refused before any session is
+    ///     created, rather than being replaced.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_ExplicitInvalidSchemaName_ThrowsBeforeCreatingASession()
+    {
+        // Arrange
+        var factory = Factory(NativeCapable, Good);
+
+        // Act and assert
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => factory.CompleteAsync<Verdict>(
+                "i",
+                "x",
+                new StructuredOutputOptions<Verdict> { SchemaName = "verdict shape" },
                 cancellationToken: TestContext.Current.CancellationToken));
         Assert.Empty(factory.Sessions);
     }
@@ -310,7 +331,7 @@ public class ProviderCompletionStructuredTests
             () => factory.CompleteAsync<Verdict>(
                 "i",
                 "x",
-                options: new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.Json },
+                options: new ProviderCallOptions { ResponseFormat = ChatResponseFormat.Json },
                 cancellationToken: TestContext.Current.CancellationToken));
         Assert.Empty(factory.Sessions);
     }
@@ -337,23 +358,27 @@ public class ProviderCompletionStructuredTests
     }
 
     /// <summary>
-    ///     Proves a huge reply full of unexpected properties yields a correction that is bounded: it
-    ///     stays within the size cap, keeps the fixed template, and carries none of the reply's text.
+    ///     Proves a caller rule that returns a huge list of long messages yields a correction that is
+    ///     bounded: it stays within the size cap, keeps the fixed template, and carries none of the
+    ///     input's text.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsyncOfT_HugeUnexpectedObject_CorrectionSentToTheModelIsBounded()
+    public async Task ProviderCompletion_CompleteAsyncOfT_HugeCallerRuleList_CorrectionSentToTheModelIsBounded()
     {
-        // Arrange: the first reply has 30,000 unexpected properties, one named with the canary
-        var members = string.Join(",", Enumerable.Range(0, 30_000).Select(i => $"\"k{i}\":{i}"));
-        var factory = Factory(
-            PromptOnly,
-            [$$"""{"Label":"spam","Score":3,"{{Canary}}":1,{{members}}}""", Good],
-            sessionsCheckOptions: true);
+        // Arrange: the first valid reply breaks a rule that reports 30,000 long messages; the input holds the canary
+        var calls = 0;
+        var factory = Factory(PromptOnly, Good);
 
         // Act
         var result = await factory.CompleteAsync<Verdict>(
             "Classify.",
-            "input",
+            Canary,
+            new StructuredOutputOptions<Verdict>
+            {
+                Validate = _ => calls++ == 0
+                    ? Enumerable.Range(0, 30_000).Select(i => $"rule {i} " + new string('z', 300))
+                    : [],
+            },
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the call recovered, and the correction was bounded and fixed-template
@@ -367,6 +392,39 @@ public class ProviderCompletionStructuredTests
             correction.Length <= Prefix.Length + StructuredOutputValidation.MaxCorrectionDetailLength + 100 + Suffix.Length);
         Assert.DoesNotContain(Canary, correction, StringComparison.Ordinal);
         Assert.Equal(StructuredOutputValidation.MaxErrors, result.Attempts[0].Errors.Count);
+    }
+
+    /// <summary>
+    ///     Proves the attempts and error collections handed back are read-only snapshots, and the
+    ///     exhaustion exception's message and chain carry no reply text.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_AttemptsAndErrors_AreReadOnlySnapshots()
+    {
+        // Arrange: a first invalid reply, then a valid one
+        var factory = Factory(PromptOnly, "not json", Good);
+        var result = await factory.CompleteAsync<Verdict>(
+            "i",
+            "x",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: neither list can be mutated through a cast
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredAttempt>)result.Attempts).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredOutputError>)result.Attempts[0].Errors).Clear());
+
+        // The exhaustion exception is no different, and chains nothing that could quote the reply
+        var exhausted = Factory(PromptOnly, Canary);
+        var thrown = await Assert.ThrowsAsync<StructuredOutputException>(
+            () => exhausted.CompleteAsync<Verdict>(
+                "i",
+                "x",
+                new StructuredOutputOptions<Verdict> { MaxCorrections = 0 },
+                cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Null(thrown.InnerException);
+        Assert.DoesNotContain(Canary, thrown.Message, StringComparison.Ordinal);
+        Assert.Single(thrown.Attempts);
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredAttempt>)thrown.Attempts).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<StructuredOutputError>)thrown.FinalErrors).Clear());
     }
 
     /// <summary>

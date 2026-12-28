@@ -9,32 +9,26 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 /// </summary>
 /// <remarks>
 ///     <para>
-///     Holds the runtime and, optionally, the model and the working directory, so an application
-///     states them once — where it configures its provider — and a rotating session asks for none
-///     of them again. The runtime is shared by every session this factory creates and is disposed by
-///     none of them: the host starts and disposes the <see cref="CopilotRuntime"/>, exactly as
-///     <see cref="CopilotAgentFactory"/> records, and every session runs under the confinement that
-///     runtime guarantees. Each session is
-///     AgentKit's and is released when the engine finishes with it.
+///     Holds the runtime and, optionally, the model and working directory, so an application states them
+///     once and a rotating session asks for none of them again. The runtime is shared by every session this
+///     factory creates and disposed by none of them: the host starts and disposes the
+///     <see cref="CopilotRuntime"/>, as <see cref="CopilotAgentFactory"/> records, and every session runs
+///     under the confinement that runtime guarantees.
 ///     </para>
 ///     <para>
-///     <b>No window is required, unlike the ChatClient factory.</b> Copilot reports its own
-///     occupancy and its own limit, so the application is not asked for a figure the provider
-///     already knows. A ceiling may be supplied, which only ever lowers what a session accounts
-///     against; one above the runtime's own limit is ignored. See
+///     <b>No window is required, unlike the ChatClient factory:</b> Copilot reports its own occupancy and
+///     limit. A ceiling may be supplied, which only ever lowers what a session accounts against; see
 ///     <see cref="CopilotProviderSession.CurrentUsage"/>.
 ///     </para>
 ///     <para>
 ///     <b>There is no permission-handler parameter either.</b> A session created here is driven by
-///     AgentKit's session engine rather than by the host turn by turn, so it always takes
-///     <see cref="CopilotAgentFactory"/>'s default-safe handler: approve exactly the seeded tools by
-///     name, reject everything else including every built-in. A host that wants a policy of its own
-///     composes an agent, where that choice is offered.
+///     AgentKit's session engine, so it always takes <see cref="CopilotAgentFactory"/>'s default-safe
+///     handler: approve exactly the seeded tools by name, reject everything else including every built-in.
+///     A host that wants a policy of its own composes an agent, where that choice is offered.
 ///     </para>
 ///     <para>
-///     Safe for concurrent use: creating a session reads the runtime, the model name and
-///     the working directory and touches nothing else this factory owns, and each session gets an observer and a runtime
-///     session of its own.
+///     Safe for concurrent use: creating a session reads the runtime, model name and working directory and
+///     touches nothing else this factory owns; each session gets an observer and a runtime session of its own.
 ///     </para>
 ///     <para>
 ///     <b>A session seeded with no tools is the no-tools posture, and it is proven rather than assumed.</b>
@@ -47,23 +41,18 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 ///     </para>
 ///     <para>
 ///     <b>Per-call options.</b> Copilot honors <see cref="ProviderCallOptions.MaxToolTurns"/> on a
-///     runtime version verified to, and nothing else per call. It has no maximum
-///     output tokens, temperature, seed or JSON response setting, and its AI-credit ceiling belongs to
-///     the session rather than the request (see below). Asking for any of these on a call is refused
-///     <em>before any session is created</em>, so nothing is created or sent: <see cref="Capabilities"/>
-///     is read from the runtime's version, known when the host started the runtime, and
-///     <see cref="ProviderCompletionExtensions.CompleteAsync(IProviderSessionFactory, string, string, ProviderCallOptions?, CancellationToken)"/>
-///     starts nothing. Each session also refuses what it does not honor. See
-///     <see cref="CopilotProviderSession.Capabilities"/>.
+///     runtime version verified to, and nothing else per call: it has no maximum output tokens,
+///     temperature, seed or JSON response setting. Asking for any of these is refused <em>before any
+///     session is created</em>: <see cref="Capabilities"/> is read from the runtime's version, known when
+///     the host started the runtime, and starts nothing. See <see cref="CopilotProviderSession.Capabilities"/>.
 ///     </para>
 ///     <para>
 ///     <b>The AI-credit ceiling is a session-creation option.</b> The SDK's limit applies to a session's
-///     accounting window and cannot be cleared or restored per request, so a per-call ceiling could only
-///     be carried into later calls silently. It is therefore given once, as the <c>maxAiCredits</c>
-///     constructor argument, and applied through the session's creation options before the session
-///     exists. Every call the session makes reports it as its effective
-///     <see cref="ProviderCallOptions.MaxAiCredits"/>. Each session this factory creates, including each
-///     rotation's replacement, starts a fresh accounting window under the same ceiling.
+///     accounting window and cannot be cleared or restored per request, so it is given once, as the
+///     <c>maxAiCredits</c> constructor argument, through the session's creation options. Every call reports
+///     it as <see cref="ProviderCallMetadata.ConfiguredSessionMaxAiCredits"/>, separate from the call's sent
+///     options; it is cumulative over the session, including correction attempts. Each session, including
+///     each rotation's replacement, starts a fresh accounting window under the same ceiling.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -187,10 +176,10 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
     private readonly string? _runtimeVersion;
 
     /// <summary>
-    ///     Whether the runtime is verified to honor a per-request tool-turn limit.
+    ///     The model the host explicitly selected, reported as the requested model on every call, or
+    ///     <see langword="null"/> when it selected none.
     /// </summary>
-    private readonly bool _honorsMaxToolTurns;
-
+    private readonly string? _requestedModelId;
     /// <summary>
     ///     The clock timing each call, or <see langword="null"/> for the system clock.
     /// </summary>
@@ -247,10 +236,10 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
     /// </param>
     /// <param name="maxAiCredits">
     ///     A ceiling on the AI credits each session may consume across its accounting window, applied
-    ///     once through the session's creation options, or <see langword="null"/> for none. It is the
-    ///     effective <see cref="ProviderCallOptions.MaxAiCredits"/> reported on every call's metadata. At
-    ///     least 30, the SDK's documented minimum. It is a session setting, not a call's: a call that sets
-    ///     <see cref="ProviderCallOptions.MaxAiCredits"/> is refused before any session is created.
+    ///     once through the session's creation options, or <see langword="null"/> for none (which does
+    ///     not mean unlimited). It is reported as
+    ///     <see cref="ProviderCallMetadata.ConfiguredSessionMaxAiCredits"/> on every call's metadata. At
+    ///     least 30, the SDK's documented minimum. It is a session setting, not a call option.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="maxWindowTokens"/> is less than 1, or <paramref name="maxAiCredits"/> is not
@@ -282,9 +271,9 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
         _selection = selection;
         _signIn = runtime.SignIn;
         _runtimeVersion = string.IsNullOrWhiteSpace(runtime.RuntimeVersion) ? null : runtime.RuntimeVersion;
-        _honorsMaxToolTurns = CopilotCli.HonorsMaxToolTurns(runtime.RuntimeVersion);
+        _requestedModelId = string.IsNullOrWhiteSpace(model) ? selection?.Model.Id : model;
         _maxAiCredits = maxAiCredits;
-        Capabilities = CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns);
+        Capabilities = ProfileFor(CopilotCli.HonorsMaxToolTurns(runtime.RuntimeVersion));
     }
 
     /// <summary>
@@ -342,11 +331,19 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
         _selection = selection;
         _signIn = signIn;
         _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
-        _honorsMaxToolTurns = honorsMaxToolTurns;
+        _requestedModelId = string.IsNullOrWhiteSpace(model) ? selection?.Model.Id : model;
         _timeProvider = timeProvider;
         _maxAiCredits = maxAiCredits;
-        Capabilities = CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns);
+        Capabilities = ProfileFor(honorsMaxToolTurns);
     }
+
+    /// <summary>
+    ///     Builds the one capability profile every session of this factory shares.
+    /// </summary>
+    /// <param name="honorsMaxToolTurns">Whether the runtime is verified to honor a per-request tool-turn limit.</param>
+    /// <returns>A profile declaring <see cref="ProviderCallOption.MaxToolTurns"/> only when verified.</returns>
+    private static ProviderCapabilities ProfileFor(bool honorsMaxToolTurns) =>
+        new(CopilotModelCatalog.ProviderId, honorsMaxToolTurns ? [ProviderCallOption.MaxToolTurns] : []);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -354,11 +351,10 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
     ///     Declared from what the factory already holds, with no session, no I/O and no model
     ///     contact: <see cref="ProviderCallOption.MaxToolTurns"/> only when the runtime's version is
     ///     verified to honor it, and nothing else. The AI-credit ceiling is not declared, because it is a
-    ///     session-creation option of this factory rather than a call's. This is exactly what each
-    ///     session this factory creates declares (both are built by one function), so
+    ///     session-creation option of this factory rather than a call's. This one immutable instance is
+    ///     passed to every session this factory creates, so factory and sessions cannot disagree, and
     ///     <see cref="ProviderCompletionExtensions.CompleteAsync(IProviderSessionFactory, string, string, ProviderCallOptions?, CancellationToken)"/>
-    ///     refuses an unsupported option, a per-call AI-credit ceiling among them, before it creates a
-    ///     session.
+    ///     refuses an unsupported option before it creates a session.
     ///     </para>
     ///     <para>
     ///     <b>Where the version comes from.</b> The runtime's version is read from the runtime's own
@@ -411,11 +407,12 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
             return new CopilotProviderSession(
                 channel,
                 observer,
+                Capabilities,
                 _maxWindowTokens,
                 ComposeHistoryPreamble(seed),
                 _signIn,
                 _runtimeVersion,
-                _honorsMaxToolTurns,
+                _requestedModelId,
                 _timeProvider,
                 _maxAiCredits);
         }

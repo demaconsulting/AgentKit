@@ -13,36 +13,26 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 /// </summary>
 /// <remarks>
 ///     <para>
-///     Holds the client and the window, so the application states both once - where it configures
-///     its provider - and a rotating session asks for neither again. The client is shared by every
-///     session this factory creates and is never disposed by them: it outlives the conversation.
+///     Holds the client and the window, so the application states both once and a rotating session asks
+///     for neither again. The client is shared by every session this factory creates and never disposed by
+///     them. A factory built with <em>no</em> window creates sessions that perform no compaction, which is
+///     what a single, tool-free call (<see cref="ProviderCompletionExtensions"/>) wants; otherwise read the
+///     window from the provider where it will say (Ollama publishes the loaded model's context length) or
+///     state the window of the model the application selected.
 ///     </para>
 ///     <para>
-///     <b>Where the window comes from - and when there is none.</b> Read it from the provider
-///     wherever the provider will say. Ollama publishes the loaded model's context length, and an
-///     application that sets the context size itself already knows the number it chose. For a hosted
-///     model the window is a published property of the model the application selected. Passing it
-///     here is what lets the session engine ask one question - how full, out of how much - and
-///     believe the answer. A factory built with <em>no</em> window creates sessions that perform no
-///     compaction, which is what a single, tool-free call (<see cref="ProviderCompletionExtensions"/>)
-///     wants.
+///     <b>Options and usage are the host's declaration.</b> An <see cref="IChatClient"/> cannot say which
+///     per-call options it honors, so the host does, through an explicit
+///     <see cref="ProviderCapabilities"/> profile; without one the factory declares none
+///     (<see cref="ProviderCapabilities.None"/>) and serves plain text calls only. The profile is readable
+///     through <see cref="Capabilities"/> without a session, so a call asking for anything outside it is
+///     refused before any session is created. <b>Usage is required by default for a finite window</b>
+///     (<c>requireUsage</c> defaults from <c>windowTokens</c>): without it a session cannot tell when it is
+///     filling and would never compact, and no estimate is made. <c>requireUsage: false</c> is the explicit
+///     opt-out; a session with no window needs no usage.
 ///     </para>
 ///     <para>
-///     <b>Options and usage are the host's declaration.</b> An <see cref="IChatClient"/> cannot say
-///     which per-call options it honors, so the host does, through <c>supportedOptions</c>: an option
-///     outside it is refused before a request is made. The default declares the options the common
-///     chat clients map (output-token ceiling, temperature, seed, JSON and JSON-schema responses);
-///     a host whose client ignores one of them removes it. The factory declares them through
-///     <see cref="Capabilities"/>, which is readable without a session, so a call asking for
-///     anything else is refused before any session is created. <b>Usage is required by default
-///     for a finite window</b> (<c>requireUsage</c> defaults from <c>windowTokens</c>): without it a
-///     session cannot tell when it is filling and would never compact, and no estimate is made.
-///     A session with no window needs no usage, and <c>requireUsage: false</c> is the explicit
-///     opt-out for a windowed session that need not compact.
-///     </para>
-///     <para>
-///     Safe for concurrent use: creating a session touches nothing this factory owns beyond reading
-///     the client reference and the window, and each session gets a pipeline of its own.
+///     Safe for concurrent use: each session gets a pipeline of its own.
 ///     </para>
 /// </remarks>
 public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
@@ -57,11 +47,6 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     application's client, which outlives the conversation, and it holds nothing of its own.
     /// </remarks>
     private readonly IChatClient _client;
-
-    /// <summary>
-    ///     The options the sessions' client is declared to honor.
-    /// </summary>
-    private readonly ProviderCapabilities _capabilities;
 
     /// <summary>
     ///     Whether a turn that reports no usage is refused.
@@ -79,35 +64,14 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     private readonly int? _selectionMaxOutputTokens;
 
     /// <summary>
+    ///     The model the selection names, reported as the requested model on every call.
+    /// </summary>
+    private readonly string? _requestedModelId;
+
+    /// <summary>
     ///     The clock timing each call.
     /// </summary>
     private readonly TimeProvider _timeProvider;
-
-    /// <summary>
-    ///     The provider name an Ollama client reports through <see cref="ChatClientMetadata"/>.
-    /// </summary>
-    private const string OllamaProviderName = "ollama";
-
-    /// <summary>
-    ///     The seed range the Ollama request carries: a 32-bit integer.
-    /// </summary>
-    private static readonly ProviderOptionLimits OllamaLimits = new()
-    {
-        MinSeed = int.MinValue,
-        MaxSeed = int.MaxValue,
-    };
-
-    /// <summary>
-    ///     The options a chat client is assumed to honor unless the host says otherwise.
-    /// </summary>
-    private static readonly ProviderCallOption[] DefaultSupportedOptions =
-    [
-        ProviderCallOption.MaxOutputTokens,
-        ProviderCallOption.Temperature,
-        ProviderCallOption.Seed,
-        ProviderCallOption.JsonResponse,
-        ProviderCallOption.JsonSchemaResponse,
-    ];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ChatClientProviderSessionFactory"/> class.
@@ -153,13 +117,15 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     <paramref name="client"/> must apply it, so the window accounted against is the window the
     ///     provider runs at.
     /// </param>
-    /// <param name="supportedOptions">
-    ///     The per-call options the client honors, or <see langword="null"/> for the default set
-    ///     (<see cref="ProviderCallOption.MaxOutputTokens"/>, <see cref="ProviderCallOption.Temperature"/>,
-    ///     <see cref="ProviderCallOption.Seed"/>, <see cref="ProviderCallOption.JsonResponse"/> and
-    ///     <see cref="ProviderCallOption.JsonSchemaResponse"/>). An option outside the set is refused
-    ///     before a request is made. Pass the options your client really honors: the adapter forwards
-    ///     them but cannot verify an arbitrary client applied them.
+    /// <param name="capabilities">
+    ///     The immutable capability profile of this client and model composition, or
+    ///     <see langword="null"/> (the default) for <see cref="ProviderCapabilities.None"/>: an
+    ///     unknown client declares no option, so any option is refused before a request is made, and
+    ///     plain text calls still work. An <see cref="IChatClient"/> cannot say which options it
+    ///     honors and AgentKit infers nothing from its name or type, so the host declares them,
+    ///     including the limits its backend has (the Ollama package's <c>OllamaCallCapabilities</c> builds
+    ///     the profile with the 32-bit seed range). Declare what your configured client really honors:
+    ///     the adapter forwards options but cannot verify an arbitrary client applied them.
     /// </param>
     /// <param name="requireUsage">
     ///     Whether to refuse a turn whose provider reported no token usage. <see langword="null"/>
@@ -185,11 +151,20 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         IChatClient client,
         int? windowTokens = null,
         ModelSelection? selection = null,
-        IReadOnlyCollection<ProviderCallOption>? supportedOptions = null,
+        ProviderCapabilities? capabilities = null,
         bool? requireUsage = null,
         TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(client);
+
+        // This adapter has no per-call tool-turn ceiling to apply, so a profile claiming one would be
+        // a declaration the sessions silently ignore.
+        if (capabilities?.Supports(ProviderCallOption.MaxToolTurns) == true)
+        {
+            throw new ArgumentException(
+                "A chat-client session cannot honor MaxToolTurns, so the profile must not declare it.",
+                nameof(capabilities));
+        }
 
         if (windowTokens is { } configured)
         {
@@ -211,7 +186,7 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         }
 
         // Resolved once, from the client as the host gave it, so every session reports the same
-        // provider.
+        // provider. The name is a label for audit records; it never selects a capability or a limit.
         var metadata = client.GetService<ChatClientMetadata>();
 
         // Wrapped once here rather than per session: the decorator holds no per-conversation state,
@@ -220,21 +195,11 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         WindowTokens = windowTokens;
         _providerName = string.IsNullOrWhiteSpace(metadata?.ProviderName) ? "unknown" : metadata.ProviderName;
         _selectionMaxOutputTokens = selection?.Settings.MaxOutputTokens;
-        _capabilities = new ProviderCapabilities(
-            _providerName,
-            supportedOptions ?? DefaultSupportedOptions,
-            IsOllama(_providerName) ? OllamaLimits : null);
+        _requestedModelId = selection?.Model.Id;
+        Capabilities = capabilities ?? ProviderCapabilities.None(_providerName);
         _requireUsage = requireUsage ?? windowTokens is not null;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
-
-    /// <summary>
-    ///     Determines whether a client reports itself as Ollama.
-    /// </summary>
-    /// <param name="providerName">The provider name from the client's metadata.</param>
-    /// <returns><see langword="true"/> for an Ollama client.</returns>
-    private static bool IsOllama(string providerName) =>
-        string.Equals(providerName, OllamaProviderName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Gets the provider's context window in tokens as supplied at construction, or
@@ -244,24 +209,13 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
 
     /// <inheritdoc/>
     /// <remarks>
-    ///     <para>
-    ///     What the host declared through <c>supportedOptions</c> (the default set when none), read
-    ///     without creating a session or contacting the provider, so a call asking for anything else
-    ///     is refused before a session exists. Every session this factory creates declares exactly
-    ///     the same.
-    ///     </para>
-    ///     <para>
-    ///     <b>The Ollama seed range is part of the declaration.</b> An Ollama request carries its seed
-    ///     as a 32-bit integer, so a client that reports the provider name <c>ollama</c> (OllamaSharp
-    ///     does) declares the seed range <c>int.MinValue</c> to <c>int.MaxValue</c>, and a seed outside it
-    ///     is refused with <see cref="ArgumentOutOfRangeException"/> before anything is sent, never
-    ///     narrowed. This holds on every path to the factory (a call through
-    ///     <see cref="ProviderCompletionExtensions"/>, or a session used directly), with or without
-    ///     the optional Ollama decorator. A host whose other provider narrows seeds removes
-    ///     <see cref="ProviderCallOption.Seed"/> from <c>supportedOptions</c>.
-    ///     </para>
+    ///     The profile supplied at construction (<see cref="ProviderCapabilities.None"/> when none),
+    ///     read without creating a session or contacting the provider. This one instance is passed to
+    ///     every session the factory creates, so factory and sessions cannot disagree, and a call
+    ///     asking for an option outside it, or a value outside its limits, is refused before a session
+    ///     exists and before anything is sent.
     /// </remarks>
-    public ProviderCapabilities Capabilities => _capabilities;
+    public ProviderCapabilities Capabilities { get; }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -298,9 +252,10 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
                 seed,
                 WindowTokens,
                 new ChatClientSessionSettings(
-                    _capabilities,
+                    Capabilities,
                     _requireUsage,
                     _providerName,
+                    _requestedModelId,
                     _selectionMaxOutputTokens,
                     _timeProvider)));
     }

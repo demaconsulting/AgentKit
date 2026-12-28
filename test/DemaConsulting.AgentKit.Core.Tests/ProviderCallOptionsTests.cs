@@ -1,65 +1,88 @@
 using System.Text.Json;
+using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Core.Tests;
 
 /// <summary>
 ///     Unit tests for the per-call option contract: <see cref="ProviderCallOptions"/>,
-///     <see cref="ProviderResponseFormat"/>, <see cref="ProviderCapabilities"/>,
-///     <see cref="ProviderOptionNotSupportedException"/> and the default members of
-///     <see cref="IProviderSession"/>.
+///     <see cref="ProviderCapabilities"/> and its single preparation boundary,
+///     <see cref="ProviderOptionLimits"/> and <see cref="ProviderOptionNotSupportedException"/>.
 /// </summary>
 public class ProviderCallOptionsTests
 {
     /// <summary>
-    ///     Proves the default options ask for nothing, so they need no capability from any adapter.
+    ///     Proves the default options ask for nothing, so even a profile that honors nothing prepares them.
     /// </summary>
     [Fact]
-    public void ProviderCallOptions_Default_RequestsNothing()
+    public void ProviderCapabilities_Prepare_DefaultOptions_NeedNoCapability()
     {
-        // Act and assert: no option set, free text, valid
-        Assert.Empty(ProviderCallOptions.Default.Requested);
-        Assert.Equal(ProviderResponseFormatKind.Text, ProviderCallOptions.Default.ResponseFormat.Kind);
-        ProviderCallOptions.Default.Validate();
+        // Act
+        var prepared = ProviderCapabilities.None("unknown").Prepare(ProviderCallOptions.Default);
+
+        // Assert: a free-text call with nothing set
+        Assert.Same(ChatResponseFormat.Text, prepared.ResponseFormat);
+        Assert.Null(prepared.MaxOutputTokens);
+        Assert.Null(prepared.Temperature);
+        Assert.Null(prepared.Seed);
+        Assert.Null(prepared.MaxToolTurns);
     }
 
     /// <summary>
-    ///     Proves every set option is listed, in declaration order, and free text is not an option.
+    ///     Proves a profile that declares nothing rejects every non-default option before anything is sent.
     /// </summary>
-    [Fact]
-    public void ProviderCallOptions_Requested_ListsEverySetOptionInOrder()
+    /// <param name="option">The option the call asks for.</param>
+    [Theory]
+    [InlineData(ProviderCallOption.MaxOutputTokens)]
+    [InlineData(ProviderCallOption.Temperature)]
+    [InlineData(ProviderCallOption.Seed)]
+    [InlineData(ProviderCallOption.JsonResponse)]
+    [InlineData(ProviderCallOption.JsonSchemaResponse)]
+    [InlineData(ProviderCallOption.MaxToolTurns)]
+    public void ProviderCapabilities_Prepare_UnknownProfile_RejectsEveryNonDefaultOption(ProviderCallOption option)
     {
-        // Arrange: every option set, with a schema response
-        var options = new ProviderCallOptions
-        {
-            MaxOutputTokens = 10,
-            Temperature = 0.5f,
-            Seed = 7,
-            ResponseFormat = ProviderResponseFormat.JsonSchema("shape", Schema()),
-            MaxToolTurns = 2,
-            MaxAiCredits = 40,
-        };
+        // Arrange
+        var capabilities = ProviderCapabilities.None("unknown");
 
         // Act and assert
-        Assert.Equal(
-            [
-                ProviderCallOption.MaxOutputTokens,
-                ProviderCallOption.Temperature,
-                ProviderCallOption.Seed,
-                ProviderCallOption.JsonSchemaResponse,
-                ProviderCallOption.MaxToolTurns,
-                ProviderCallOption.MaxAiCredits,
-            ],
-            options.Requested);
-        Assert.Equal(
-            [ProviderCallOption.JsonResponse],
-            new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.Json }.Requested);
-        Assert.Empty(new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.Text }.Requested);
+        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(() => capabilities.Prepare(Asking(option)));
+        Assert.Equal([option], thrown.Options);
+        Assert.Equal("unknown", thrown.Provider);
     }
 
     /// <summary>
-    ///     Proves each numeric option is range-checked and names the offending option.
+    ///     Proves an explicit profile accepts exactly the options it declares and nothing else.
     /// </summary>
-    /// <param name="option">Which scenario breaks an option.</param>
+    [Fact]
+    public void ProviderCapabilities_Prepare_ExplicitProfile_AcceptsExactlyTheDeclaredOptions()
+    {
+        // Arrange: a profile declaring two options
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.Seed, ProviderCallOption.JsonResponse]);
+
+        // Act and assert: each declared option is accepted, every other is refused
+        foreach (var option in Enum.GetValues<ProviderCallOption>())
+        {
+            var declared = capabilities.Supports(option);
+            if (declared)
+            {
+                Assert.NotNull(capabilities.Prepare(Asking(option)));
+            }
+            else
+            {
+                Assert.Throws<ProviderOptionNotSupportedException>(() => capabilities.Prepare(Asking(option)));
+            }
+        }
+
+        Assert.Equal(2, capabilities.Supported.Count);
+        Assert.Equal("fake", capabilities.Provider);
+    }
+
+    /// <summary>
+    ///     Proves every invalid value is rejected by the one preparation boundary, naming the option,
+    ///     even where a profile would honor it.
+    /// </summary>
+    /// <param name="scenario">Which value is invalid.</param>
     /// <param name="parameter">The option the exception must name.</param>
     [Theory]
     [InlineData("MaxOutputTokens", "MaxOutputTokens")]
@@ -67,24 +90,23 @@ public class ProviderCallOptionsTests
     [InlineData("TemperatureNaN", "Temperature")]
     [InlineData("TemperatureInfinity", "Temperature")]
     [InlineData("MaxToolTurns", "MaxToolTurns")]
-    [InlineData("MaxAiCreditsZero", "MaxAiCredits")]
-    [InlineData("MaxAiCreditsInfinity", "MaxAiCredits")]
-    public void ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption(string option, string parameter)
+    [InlineData("NullFormat", "ResponseFormat")]
+    public void ProviderCapabilities_Prepare_InvalidValues_RejectNamingTheOption(string scenario, string parameter)
     {
-        // Arrange: one option out of range
-        var options = option switch
+        // Arrange: a profile that honors everything, so only validity can refuse
+        var capabilities = new ProviderCapabilities("fake", Enum.GetValues<ProviderCallOption>());
+        var options = scenario switch
         {
             "MaxOutputTokens" => new ProviderCallOptions { MaxOutputTokens = 0 },
             "TemperatureNegative" => new ProviderCallOptions { Temperature = -0.1f },
             "TemperatureNaN" => new ProviderCallOptions { Temperature = float.NaN },
             "TemperatureInfinity" => new ProviderCallOptions { Temperature = float.PositiveInfinity },
             "MaxToolTurns" => new ProviderCallOptions { MaxToolTurns = 0 },
-            "MaxAiCreditsZero" => new ProviderCallOptions { MaxAiCredits = 0 },
-            _ => new ProviderCallOptions { MaxAiCredits = double.PositiveInfinity },
+            _ => ProviderCallOptions.Default with { ResponseFormat = null! },
         };
 
         // Act and assert
-        var thrown = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => capabilities.Prepare(options));
         Assert.Equal(parameter, thrown.ParamName);
     }
 
@@ -92,144 +114,262 @@ public class ProviderCallOptionsTests
     ///     Proves a temperature of zero and a seed of zero are valid values, not "unset".
     /// </summary>
     [Fact]
-    public void ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid()
+    public void ProviderCapabilities_Prepare_ZeroTemperatureAndSeed_AreValid()
     {
-        // Arrange: explicit zeros
-        var options = new ProviderCallOptions { Temperature = 0f, Seed = 0 };
+        // Arrange
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.Temperature, ProviderCallOption.Seed]);
 
-        // Act and assert: valid, and both reported as requested
-        options.Validate();
-        Assert.Equal([ProviderCallOption.Temperature, ProviderCallOption.Seed], options.Requested);
+        // Act
+        var prepared = capabilities.Prepare(new ProviderCallOptions { Temperature = 0f, Seed = 0 });
+
+        // Assert
+        Assert.Equal(0f, prepared.Temperature);
+        Assert.Equal(0L, prepared.Seed);
     }
 
     /// <summary>
-    ///     Proves a null response format is refused by validation, since <c>with</c> expressions
-    ///     bypass any setter check.
+    ///     Proves seed bounds are inclusive and a seed outside them is refused without narrowing.
     /// </summary>
     [Fact]
-    public void ProviderCallOptions_Validate_NullResponseFormat_Throws()
+    public void ProviderCapabilities_Prepare_Seed_BoundsAreInclusive()
     {
-        // Arrange: a with-expression that forces the format to null
-        var options = ProviderCallOptions.Default with { ResponseFormat = null! };
+        // Arrange: a provider that carries a 32-bit seed
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.Seed],
+            new ProviderOptionLimits { MinSeed = int.MinValue, MaxSeed = int.MaxValue });
 
-        // Act and assert
-        Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
+        // Act and assert: both bounds are accepted
+        Assert.Equal(int.MinValue, capabilities.Prepare(new ProviderCallOptions { Seed = int.MinValue }).Seed);
+        Assert.Equal(int.MaxValue, capabilities.Prepare(new ProviderCallOptions { Seed = int.MaxValue }).Seed);
+
+        // One outside either bound is refused, naming the option, the provider and the bounds
+        foreach (var seed in new[] { int.MaxValue + 1L, int.MinValue - 1L, long.MaxValue, long.MinValue })
+        {
+            var thrown = Assert.Throws<ArgumentOutOfRangeException>(
+                () => capabilities.Prepare(new ProviderCallOptions { Seed = seed }));
+            Assert.Equal("Seed", thrown.ParamName);
+            Assert.Contains("fake", thrown.Message, StringComparison.Ordinal);
+            Assert.Contains(int.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), thrown.Message, StringComparison.Ordinal);
+        }
+
+        // Without a limit the full 64-bit range stays valid
+        Assert.Equal(
+            long.MaxValue,
+            new ProviderCapabilities("fake", [ProviderCallOption.Seed]).Prepare(new ProviderCallOptions { Seed = long.MaxValue }).Seed);
     }
 
     /// <summary>
-    ///     Proves a JSON-schema format built without the factory method — through the public record
-    ///     constructor, or a <c>with</c> expression — is refused by validation when its name is blank, has
-    ///     a character outside <c>[A-Za-z0-9_-]</c> or is longer than 64 characters, or its schema is not a
-    ///     JSON object, so it fails before any session is created.
+    ///     Proves the output-token and temperature limits are inclusive.
     /// </summary>
-    /// <param name="scenario">Which invariant the format breaks.</param>
-    [Theory]
-    [InlineData("BlankName")]
-    [InlineData("NullName")]
-    [InlineData("ArraySchema")]
-    [InlineData("DefaultSchema")]
-    [InlineData("WithBlankName")]
-    [InlineData("BadCharacters")]
-    [InlineData("TooLong")]
-    [InlineData("WithBadCharacters")]
-    [InlineData("WithTooLong")]
-    public void ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws(string scenario)
+    [Fact]
+    public void ProviderCapabilities_Prepare_OutputTokenAndTemperatureLimits_AreInclusive()
     {
-        // Arrange: formats that bypass ProviderResponseFormat.JsonSchema
-        var valid = new ProviderResponseFormat.JsonSchemaFormat("shape", Schema(), null, true);
-        ProviderResponseFormat format = scenario switch
+        // Arrange
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.MaxOutputTokens, ProviderCallOption.Temperature],
+            new ProviderOptionLimits { MaxOutputTokens = 100, MaxTemperature = 1.5f });
+
+        // Act and assert: at the limit is accepted
+        capabilities.Prepare(new ProviderCallOptions { MaxOutputTokens = 100, Temperature = 1.5f });
+
+        // Beyond it is refused, naming the option
+        Assert.Equal(
+            "MaxOutputTokens",
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => capabilities.Prepare(new ProviderCallOptions { MaxOutputTokens = 101 })).ParamName);
+        Assert.Equal(
+            "Temperature",
+            Assert.Throws<ArgumentOutOfRangeException>(
+                () => capabilities.Prepare(new ProviderCallOptions { Temperature = 1.6f })).ParamName);
+    }
+
+    /// <summary>
+    ///     Proves an option the profile does not declare is reported before any limit is applied.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Prepare_UnsupportedIsReportedBeforeLimits()
+    {
+        // Arrange: a limit the call also violates, on a profile that does not declare the option
+        var capabilities = new ProviderCapabilities(
+            "fake",
+            [ProviderCallOption.Temperature],
+            new ProviderOptionLimits { MinSeed = 0, MaxSeed = 1 });
+
+        // Act and assert: the unsupported option is the exception, not the range
+        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(
+            () => capabilities.Prepare(new ProviderCallOptions { Seed = 99 }));
+        Assert.Equal([ProviderCallOption.Seed], thrown.Options);
+    }
+
+    /// <summary>
+    ///     Proves the prepared snapshot owns its schema, so the document the caller built it from can be
+    ///     disposed afterwards and the snapshot is still readable.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Prepare_SchemaFormat_IsClonedAndSurvivesDisposingTheSourceDocument()
+    {
+        // Arrange: a schema backed by a document, then the document disposed after preparation
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]);
+        var document = JsonDocument.Parse("""{"type":"object","properties":{"a":{"type":"string"}}}""");
+        var options = new ProviderCallOptions
         {
-            "BlankName" => new ProviderResponseFormat.JsonSchemaFormat(" ", Schema(), null, true),
-            "NullName" => new ProviderResponseFormat.JsonSchemaFormat(null!, Schema(), null, true),
-            "ArraySchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", JsonDocument.Parse("[]").RootElement, null, true),
-            "DefaultSchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", default, null, true),
-            "BadCharacters" => new ProviderResponseFormat.JsonSchemaFormat("bad name!", Schema(), null, true),
-            "TooLong" => new ProviderResponseFormat.JsonSchemaFormat(new string('a', 65), Schema(), null, true),
-            "WithBadCharacters" => valid with { Name = "bad.name" },
-            "WithTooLong" => valid with { Name = new string('a', 65) },
-            _ => valid with { Name = string.Empty },
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(document.RootElement, "shape", "a shape"),
         };
-        var options = new ProviderCallOptions { ResponseFormat = format };
 
-        // Act and assert
-        var thrown = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
-        Assert.Equal(nameof(ProviderCallOptions.ResponseFormat), thrown.ParamName);
+        // Act
+        var prepared = capabilities.Prepare(options);
+        document.Dispose();
 
-        // A well-formed one built the same way is valid
-        new ProviderCallOptions { ResponseFormat = valid }.Validate();
+        // Assert: independent copy with the same content
+        var format = Assert.IsType<ChatResponseFormatJson>(prepared.ResponseFormat);
+        Assert.NotSame(options.ResponseFormat, format);
+        Assert.Equal("shape", format.SchemaName);
+        Assert.Equal("a shape", format.SchemaDescription);
+        Assert.Equal(JsonValueKind.Object, format.Schema!.Value.ValueKind);
+        Assert.Contains("\"a\"", format.Schema.Value.GetRawText(), StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Proves the schema-name alphabet and length boundaries: a 64-character name and every allowed
-    ///     character are valid, through validation and through the factory, while 65 characters and a
-    ///     disallowed character are refused by both.
+    ///     Proves an explicit schema name outside <c>[A-Za-z0-9_-]{1,64}</c>, including a blank one, is
+    ///     rejected rather than replaced, and the boundary names are accepted.
     /// </summary>
-    [Fact]
-    public void ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused()
+    /// <param name="name">The explicit name.</param>
+    /// <param name="valid">Whether the name is acceptable.</param>
+    [Theory]
+    [InlineData("a", true)]
+    [InlineData("Az_-09", true)]
+    [InlineData("bad name", false)]
+    [InlineData("bad.name", false)]
+    [InlineData("naïve", false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    public void ProviderCapabilities_Prepare_ExplicitSchemaName_IsValidatedNotReplaced(string name, bool valid)
     {
-        // Arrange: the longest valid name, and one using the whole alphabet
-        var longest = new string('a', 64);
-        const string Alphabet = "Az_-09";
+        // Arrange
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]);
+        var options = new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema(), name) };
 
-        // Act and assert: both are valid, however the format is built
-        new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(longest, Schema(), null, true) }.Validate();
-        new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(Alphabet, Schema(), null, true) }.Validate();
-        new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.JsonSchema(longest, Schema()) }.Validate();
-        new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.JsonSchema(Alphabet, Schema()) }.Validate();
-
-        // One character too long, and a name with a space or non-ASCII letter, are refused
-        foreach (var bad in new[] { longest + "a", "bad name", "bad!", "naïve", "a.b" })
+        // Act and assert
+        if (valid)
         {
-            var options = new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(bad, Schema(), null, true) };
-            var thrown = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
-            Assert.Equal(nameof(ProviderCallOptions.ResponseFormat), thrown.ParamName);
-            Assert.Throws<ArgumentException>(() => ProviderResponseFormat.JsonSchema(bad, Schema()));
+            var format = Assert.IsType<ChatResponseFormatJson>(capabilities.Prepare(options).ResponseFormat);
+            Assert.Equal(name, format.SchemaName);
+        }
+        else
+        {
+            var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => capabilities.Prepare(options));
+            Assert.Equal("ResponseFormat", thrown.ParamName);
         }
     }
 
     /// <summary>
-    ///     Proves the response-format factory validates its inputs and keeps the schema.
+    ///     Proves the length boundary of a schema name: 64 characters pass and 65 do not.
     /// </summary>
     [Fact]
-    public void ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema()
+    public void ProviderCapabilities_Prepare_SchemaName_LengthBoundary()
     {
-        // Act
-        var format = Assert.IsType<ProviderResponseFormat.JsonSchemaFormat>(
-            ProviderResponseFormat.JsonSchema("shape", Schema(), "a shape", strict: false));
+        // Arrange
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]);
 
-        // Assert
-        Assert.Equal(ProviderResponseFormatKind.JsonSchema, format.Kind);
-        Assert.Equal("shape", format.Name);
-        Assert.Equal("a shape", format.Description);
-        Assert.False(format.Strict);
-        Assert.Equal(JsonValueKind.Object, format.Schema.ValueKind);
-        Assert.Throws<ArgumentException>(() => ProviderResponseFormat.JsonSchema(" ", Schema()));
-        Assert.Throws<ArgumentException>(
-            () => ProviderResponseFormat.JsonSchema("shape", JsonDocument.Parse("[]").RootElement));
-        Assert.Same(ProviderResponseFormat.Text, ProviderResponseFormat.Text);
-        Assert.Equal(ProviderResponseFormatKind.Json, ProviderResponseFormat.Json.Kind);
+        // Act and assert
+        capabilities.Prepare(new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema(), new string('a', 64)) });
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => capabilities.Prepare(new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema(), new string('a', 65)) }));
     }
 
     /// <summary>
-    ///     Proves capabilities report what is and is not honored, in declaration order.
+    ///     Proves a schema format with no name receives the documented default name.
     /// </summary>
     [Fact]
-    public void ProviderCapabilities_Unsupported_ListsOnlyTheOptionsNotHonored()
+    public void ProviderCapabilities_Prepare_MissingSchemaName_DefaultsToResponse()
     {
-        // Arrange: an adapter honoring only a ceiling and a seed
-        var capabilities = new ProviderCapabilities(
-            "fake",
-            [ProviderCallOption.MaxOutputTokens, ProviderCallOption.Seed]);
-        var options = new ProviderCallOptions { MaxOutputTokens = 5, Temperature = 1f, Seed = 1, MaxAiCredits = 40 };
+        // Arrange
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]);
+        var options = new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema()) };
+
+        // Act
+        var format = Assert.IsType<ChatResponseFormatJson>(capabilities.Prepare(options).ResponseFormat);
+
+        // Assert
+        Assert.Equal("response", format.SchemaName);
+    }
+
+    /// <summary>
+    ///     Proves a schema that is not a JSON object is rejected.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Prepare_NonObjectSchema_IsRejected()
+    {
+        // Arrange
+        var capabilities = new ProviderCapabilities("fake", [ProviderCallOption.JsonSchemaResponse]);
+        var options = new ProviderCallOptions
+        {
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonDocument.Parse("[]").RootElement, "shape"),
+        };
 
         // Act and assert
-        Assert.True(capabilities.Supports(ProviderCallOption.Seed));
+        Assert.Equal("ResponseFormat", Assert.Throws<ArgumentOutOfRangeException>(() => capabilities.Prepare(options)).ParamName);
+    }
+
+    /// <summary>
+    ///     Proves a plain JSON format needs the JSON-response capability and a text format needs none.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Prepare_ResponseFormat_NeedsTheMatchingCapability()
+    {
+        // Arrange
+        var jsonOnly = new ProviderCapabilities("fake", [ProviderCallOption.JsonResponse]);
+
+        // Act and assert
+        Assert.Same(
+            ChatResponseFormat.Json,
+            jsonOnly.Prepare(new ProviderCallOptions { ResponseFormat = ChatResponseFormat.Json }).ResponseFormat);
+        Assert.Throws<ProviderOptionNotSupportedException>(
+            () => jsonOnly.Prepare(new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema(), "s") }));
+        Assert.Same(ChatResponseFormat.Text, ProviderCapabilities.None("p").Prepare(ProviderCallOptions.Default).ResponseFormat);
+        Assert.Throws<ArgumentNullException>(() => jsonOnly.Prepare(null!));
+    }
+
+    /// <summary>
+    ///     Proves the declared set is frozen: it cannot be mutated through the interface it is exposed as,
+    ///     nor by changing the collection it was built from.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Supported_IsFrozen()
+    {
+        // Arrange: a set built from a mutable list that is changed afterwards
+        var source = new List<ProviderCallOption> { ProviderCallOption.Seed };
+        var capabilities = new ProviderCapabilities("fake", source);
+        source.Add(ProviderCallOption.Temperature);
+
+        // Act and assert: the change did not leak in, and the set offers no mutation
+        Assert.Single(capabilities.Supported);
         Assert.False(capabilities.Supports(ProviderCallOption.Temperature));
-        Assert.Equal(
-            [ProviderCallOption.Temperature, ProviderCallOption.MaxAiCredits],
-            capabilities.Unsupported(options));
-        Assert.Empty(capabilities.Unsupported(ProviderCallOptions.Default));
-        Assert.Equal("fake", capabilities.Provider);
+        Assert.Throws<NotSupportedException>(
+            () => ((ISet<ProviderCallOption>)capabilities.Supported).Add(ProviderCallOption.Temperature));
+    }
+
+    /// <summary>
+    ///     Proves the capability and exception constructors reject bad arguments, including bad limits.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Constructor_RejectsBadArguments()
+    {
+        // Act and assert
+        Assert.Throws<ArgumentException>(() => new ProviderCapabilities(" ", []));
+        Assert.Throws<ArgumentNullException>(() => new ProviderCapabilities("p", null!));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinSeed = 2, MaxSeed = 1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MaxOutputTokens = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MaxTemperature = -1f }));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MaxTemperature = float.NaN }));
+        Assert.Throws<ArgumentException>(() => new ProviderOptionNotSupportedException("p", []));
+        Assert.Throws<ArgumentException>(() => new ProviderOptionNotSupportedException(" ", [ProviderCallOption.Seed]));
     }
 
     /// <summary>
@@ -237,14 +377,14 @@ public class ProviderCallOptionsTests
     ///     the options and never carries an option's value.
     /// </summary>
     [Fact]
-    public void ProviderCapabilities_ThrowIfUnsupported_NamesProviderAndOptionsOnly()
+    public void ProviderOptionNotSupportedException_NamesProviderAndOptionsOnly()
     {
         // Arrange: no capability at all, and a distinctive seed value
         var capabilities = ProviderCapabilities.None("fake");
         var options = new ProviderCallOptions { Seed = 424242, Temperature = 0.123f };
 
         // Act
-        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(() => capabilities.ThrowIfUnsupported(options));
+        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(() => capabilities.Prepare(options));
 
         // Assert: typed, a NotSupportedException, naming provider and options, not values
         Assert.IsAssignableFrom<NotSupportedException>(thrown);
@@ -254,158 +394,45 @@ public class ProviderCallOptionsTests
         Assert.Contains("Seed", thrown.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("424242", thrown.Message, StringComparison.Ordinal);
         Assert.Contains("Nothing was sent", thrown.Message, StringComparison.Ordinal);
-        capabilities.ThrowIfUnsupported(ProviderCallOptions.Default);
     }
 
     /// <summary>
-    ///     Proves the capability and exception constructors reject bad arguments.
+    ///     Proves the convenience overload of a session forwards to the option-aware member with the
+    ///     default options, and that the in-memory session refuses anything but the default.
     /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
     [Fact]
-    public void ProviderCapabilities_Constructors_RejectBadArguments()
-    {
-        // Act and assert
-        Assert.Throws<ArgumentException>(() => new ProviderCapabilities(" ", []));
-        Assert.Throws<ArgumentNullException>(() => new ProviderCapabilities("p", null!));
-        Assert.Throws<ArgumentNullException>(() => ProviderCapabilities.None("p").Unsupported(null!));
-        Assert.Throws<ArgumentException>(() => new ProviderOptionNotSupportedException("p", []));
-        Assert.Throws<ArgumentException>(() => new ProviderOptionNotSupportedException(" ", [ProviderCallOption.Seed]));
-    }
-
-    /// <summary>
-    ///     Proves a session written before options existed inherits defaults that fail safe: it
-    ///     declares nothing, refuses any option, and forwards a call with none.
-    /// </summary>
-    [Fact]
-    public async Task IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls()
-    {
-        // Arrange: an implementer that only knows the original members
-        IProviderSession session = new LegacyProviderSession();
-        var legacy = (LegacyProviderSession)session;
-
-        // Act and assert: it declares nothing
-        Assert.Empty(session.Capabilities.Supported);
-        Assert.Equal("unknown", session.Capabilities.Provider);
-
-        // A call with an option is refused before the legacy send runs
-        await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
-            () => session.SendAsync("hi", new ProviderCallOptions { Seed = 1 }, TestContext.Current.CancellationToken));
-        Assert.Equal(0, legacy.SendCount);
-
-        // A call with no options reaches the original member
-        var turn = await session.SendAsync("hi", ProviderCallOptions.Default, TestContext.Current.CancellationToken);
-        Assert.Equal("legacy answer", turn.ResponseText);
-        Assert.Equal(1, legacy.SendCount);
-    }
-
-    /// <summary>
-    ///     Proves a factory written before factory capabilities existed inherits a default that fails
-    ///     safe, and that reading it creates no session.
-    /// </summary>
-    [Fact]
-    public void IProviderSessionFactory_Capabilities_DefaultDeclaresNothingWithoutCreatingASession()
-    {
-        // Arrange: a factory that only knows CreateAsync
-        var legacy = new LegacyProviderSessionFactory();
-        IProviderSessionFactory factory = legacy;
-
-        // Act
-        var capabilities = factory.Capabilities;
-
-        // Assert: nothing declared, the unknown provider, and no session was created to find out
-        Assert.Empty(capabilities.Supported);
-        Assert.Equal("unknown", capabilities.Provider);
-        Assert.Equal(0, legacy.CreateCount);
-        Assert.Throws<ProviderOptionNotSupportedException>(
-            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 1 }));
-    }
-
-    /// <summary>
-    ///     Proves a seed range limit accepts its bounds, refuses a value outside them without
-    ///     narrowing it, and names the option and the bounds.
-    /// </summary>
-    [Fact]
-    public void ProviderCapabilities_Limits_SeedRange_AcceptsTheBoundsAndRefusesOutsideWithoutNarrowing()
-    {
-        // Arrange: a provider that carries a 32-bit seed
-        var capabilities = new ProviderCapabilities(
-            "fake",
-            [ProviderCallOption.Seed],
-            new ProviderOptionLimits { MinSeed = int.MinValue, MaxSeed = int.MaxValue });
-
-        // Act and assert: both bounds are accepted
-        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = int.MinValue });
-        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = int.MaxValue });
-        capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 0 });
-
-        // One outside either bound is refused, and the exception names the option, the provider and the bounds
-        foreach (var seed in new[] { int.MaxValue + 1L, int.MinValue - 1L, long.MaxValue, long.MinValue })
-        {
-            var thrown = Assert.Throws<ArgumentOutOfRangeException>(
-                () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = seed }));
-            Assert.Contains("Seed", thrown.Message, StringComparison.Ordinal);
-            Assert.Contains("fake", thrown.Message, StringComparison.Ordinal);
-            Assert.Contains(int.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture), thrown.Message, StringComparison.Ordinal);
-        }
-
-        // Without a limit the full 64-bit range stays valid
-        new ProviderCapabilities("fake", [ProviderCallOption.Seed])
-            .ThrowIfUnsupported(new ProviderCallOptions { Seed = long.MaxValue });
-    }
-
-    /// <summary>
-    ///     Proves a minimum AI-credit limit is enforced at its boundary.
-    /// </summary>
-    [Fact]
-    public void ProviderCapabilities_Limits_MinAiCredits_RefusesBelowTheMinimum()
+    public async Task IProviderSession_SendWithoutOptions_ForwardsToTheOptionAwareMember()
     {
         // Arrange
-        var capabilities = new ProviderCapabilities(
-            "fake",
-            [ProviderCallOption.MaxAiCredits],
-            new ProviderOptionLimits { MinAiCredits = 30 });
+        var factory = new RecordingProviderSessionFactory(
+            ProviderCapabilities.None("fake"),
+            (_, _) => new ProviderTurn("answer"));
+        var session = await factory.CreateAsync(
+            new ProviderSessionSeed(null, [], []),
+            TestContext.Current.CancellationToken);
 
-        // Act and assert: the minimum is accepted, anything below it is refused naming it
-        capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 30 });
-        capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 1000 });
-        var thrown = Assert.Throws<ArgumentOutOfRangeException>(
-            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { MaxAiCredits = 29.9 }));
-        Assert.Contains("MaxAiCredits", thrown.Message, StringComparison.Ordinal);
-        Assert.Contains("30", thrown.Message, StringComparison.Ordinal);
+        // Act
+        await session.SendAsync("hi", TestContext.Current.CancellationToken);
+
+        // Assert: the option-aware member saw the default options
+        Assert.Same(ProviderCallOptions.Default, Assert.Single(factory.Sessions[0].Options));
     }
 
     /// <summary>
-    ///     Proves an option the adapter does not declare is reported before any limit is applied.
+    ///     Builds options asking for exactly one option.
     /// </summary>
-    [Fact]
-    public void ProviderCapabilities_Limits_UndeclaredOptionIsReportedBeforeLimits()
+    /// <param name="option">The option to ask for.</param>
+    /// <returns>The options.</returns>
+    private static ProviderCallOptions Asking(ProviderCallOption option) => option switch
     {
-        // Arrange: limits that the call also violates, on an adapter declaring neither option
-        var capabilities = new ProviderCapabilities(
-            "fake",
-            [ProviderCallOption.Temperature],
-            new ProviderOptionLimits { MinSeed = 0, MaxSeed = 1, MinAiCredits = 30 });
-
-        // Act and assert: the unsupported options are the exception, not the range
-        var thrown = Assert.Throws<ProviderOptionNotSupportedException>(
-            () => capabilities.ThrowIfUnsupported(new ProviderCallOptions { Seed = 99, MaxAiCredits = 1 }));
-        Assert.Equal([ProviderCallOption.Seed, ProviderCallOption.MaxAiCredits], thrown.Options);
-    }
-
-    /// <summary>
-    ///     Proves invalid limits are rejected when the declaration is built.
-    /// </summary>
-    [Fact]
-    public void ProviderCapabilities_Constructor_InvalidLimits_Throws()
-    {
-        // Act and assert
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinSeed = 2, MaxSeed = 1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinAiCredits = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(
-            () => new ProviderCapabilities("p", [], new ProviderOptionLimits { MinAiCredits = double.NaN }));
-        Assert.Same(ProviderOptionLimits.None, new ProviderCapabilities("p", []).Limits);
-    }
+        ProviderCallOption.MaxOutputTokens => new ProviderCallOptions { MaxOutputTokens = 5 },
+        ProviderCallOption.Temperature => new ProviderCallOptions { Temperature = 0.5f },
+        ProviderCallOption.Seed => new ProviderCallOptions { Seed = 7 },
+        ProviderCallOption.JsonResponse => new ProviderCallOptions { ResponseFormat = ChatResponseFormat.Json },
+        ProviderCallOption.JsonSchemaResponse => new ProviderCallOptions { ResponseFormat = ChatResponseFormat.ForJsonSchema(Schema(), "shape") },
+        _ => new ProviderCallOptions { MaxToolTurns = 2 },
+    };
 
     /// <summary>
     ///     Builds a small schema element.

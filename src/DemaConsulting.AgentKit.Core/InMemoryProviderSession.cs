@@ -186,6 +186,14 @@ public sealed class InMemoryProviderSession : IProviderSession
         }
     }
 
+    /// <inheritdoc cref="IProviderSession.SendAsync(string, CancellationToken)"/>
+    /// <remarks>
+    ///     Kept on the class, which has a public constructor and is held by its concrete type, because an
+    ///     interface's default member is not reachable through the class.
+    /// </remarks>
+    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
+
     /// <inheritdoc/>
     /// <remarks>
     ///     The responder runs before anything is recorded. A responder that throws, or returns
@@ -203,10 +211,17 @@ public sealed class InMemoryProviderSession : IProviderSession
     ///     session is here to model faithfully.
     ///     </para>
     /// </remarks>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default)
+    public Task<ProviderTurn> SendAsync(
+        string message,
+        ProviderCallOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
         ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+        // This session contacts nothing, so its profile declares no option: anything but the default
+        // is refused here, before the responder runs, rather than ignored.
+        Capabilities.Prepare(options);
         cancellationToken.ThrowIfCancellationRequested();
 
         var started = DateTimeOffset.UtcNow;

@@ -296,20 +296,22 @@ internal static class CopilotEvents
     /// <summary>
     ///     Builds the usage the runtime reports for one model request.
     /// </summary>
-    /// <param name="inputTokens">The request's input tokens.</param>
-    /// <param name="outputTokens">The request's output tokens.</param>
+    /// <param name="inputTokens">The request's input tokens, or <see langword="null"/> when the runtime reports none.</param>
+    /// <param name="outputTokens">The request's output tokens, or <see langword="null"/> when the runtime reports none.</param>
     /// <param name="model">The model the call used.</param>
     /// <param name="responseModel">The model identifier the provider returned, or <see langword="null"/>.</param>
     /// <param name="finishReason">The call's finish reason, or <see langword="null"/>.</param>
     /// <param name="agentId">The sub-agent instance that made the call, when it belongs to one.</param>
+    /// <param name="contentFilterTriggered">Whether the call is flagged as cut by content filtering.</param>
     /// <returns>The assistant usage event.</returns>
     internal static AssistantUsageEvent AssistantUsage(
-        long inputTokens,
-        long outputTokens,
+        long? inputTokens,
+        long? outputTokens,
         string? model = "test-model",
         string? responseModel = null,
         string? finishReason = null,
-        string? agentId = null) =>
+        string? agentId = null,
+        bool contentFilterTriggered = false) =>
         new()
         {
             Data = new AssistantUsageData
@@ -321,6 +323,7 @@ internal static class CopilotEvents
                 OutputTokens = outputTokens,
                 CacheReadTokens = 7,
                 CacheWriteTokens = 3,
+                ContentFilterTriggered = contentFilterTriggered ? true : null,
             },
             AgentId = agentId,
         };

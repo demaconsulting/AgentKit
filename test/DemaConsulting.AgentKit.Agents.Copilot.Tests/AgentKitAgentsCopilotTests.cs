@@ -162,11 +162,6 @@ public class AgentKitAgentsCopilotTests
             hostile,
             new ProviderCallOptions { MaxOutputTokens = 50 },
             TestContext.Current.CancellationToken));
-        var perCall = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(() => factory.CompleteAsync(
-            "Summarize the text.",
-            hostile,
-            new ProviderCallOptions { MaxAiCredits = 90 },
-            TestContext.Current.CancellationToken));
 
         // Assert: the session offered the model nothing to call, and the hostile text was only ever the user message
         var config = runtime.Configs[0];
@@ -183,15 +178,14 @@ public class AgentKitAgentsCopilotTests
         Assert.Equal("gpt-test", result.Metadata.ModelId);
         Assert.Equal("1.0.129", result.Metadata.RuntimeVersion);
         Assert.Equal(new ProviderTokenUsage(2_900, 12), result.Metadata.Usage);
-        Assert.Equal(ProviderFinishReason.Stop, result.Metadata.FinishReason);
-        Assert.Equal(60, result.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(ChatFinishReason.Stop, result.Metadata.FinishReason);
+        Assert.Equal(60, result.Metadata.ConfiguredSessionMaxAiCredits);
         Assert.Equal(60, config.Execution?.Limits?.MaxAiCredits);
         Assert.Equal(["send"], runtime.Channels[0].Operations);
 
-        // Assert: the unsupported options, a per-call credit ceiling among them, were refused before any
-        // session was created, so the runtime opened no second session and was asked nothing
+        // Assert: the unsupported option was refused before any session was created, so the runtime
+        // opened no second session and was asked nothing
         Assert.Equal([ProviderCallOption.MaxOutputTokens], refused.Options);
-        Assert.Equal([ProviderCallOption.MaxAiCredits], perCall.Options);
         Assert.Single(runtime.Configs);
         Assert.Single(runtime.Channels);
     }

@@ -7,8 +7,8 @@ using OllamaSharp;
 namespace DemaConsulting.AgentKit.Agents.Ollama.Tests;
 
 /// <summary>
-///     Unit tests for <see cref="OllamaCallMetadataChatClient"/>: the digest it stamps on a response,
-///     how it caches and fails, and the seed it refuses.
+///     Unit tests for <see cref="OllamaCallMetadataChatClient"/>: the catalog observation it stamps on a
+///     response, how it caches and fails, the seed it refuses, and <see cref="OllamaCallCapabilities"/>.
 /// </summary>
 /// <remarks>
 ///     The real OllamaSharp client runs over a stub HTTP handler that serves the installed-model
@@ -18,50 +18,66 @@ namespace DemaConsulting.AgentKit.Agents.Ollama.Tests;
 public sealed class OllamaCallMetadataChatClientTests
 {
     /// <summary>
-    ///     Proves the digest of the answering model is stamped on the response under the documented key.
+    ///     Proves a catalog observation of the answering model is stamped under its own key, and the
+    ///     model version key is never used for a catalog digest.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task OllamaCallMetadataChatClient_GetResponse_StampsTheDigestOfTheAnsweringModel()
+    public async Task OllamaCallMetadataChatClient_GetResponse_StampsACatalogObservation_NeverAModelVersion()
     {
         // Arrange: a server listing two models, and an inner client answering as qwen3:8b
         using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"), ("other:1b", "sha256:bbb"));
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 27, 0, 0, 0, TimeSpan.Zero));
         var inner = new StubChatClient("qwen3:8b");
-        using var client = new OllamaCallMetadataChatClient(inner, new OllamaApiClient(http, "qwen3:8b"));
+        using var client = new OllamaCallMetadataChatClient(inner, new OllamaApiClient(http, "qwen3:8b"), timeProvider: clock);
 
         // Act
         var response = await client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert
-        Assert.Equal("sha256:aaa", response.AdditionalProperties![ProviderCallMetadata.ModelVersionKey]);
+        // Assert: a fresh observation with the catalog's name and digest, and no version
+        var observation = Assert.IsType<ProviderCatalogObservation>(response.AdditionalProperties![ProviderCallMetadata.CatalogObservationKey]);
+        Assert.Equal("qwen3:8b", observation.ModelId);
+        Assert.Equal("sha256:aaa", observation.Digest);
+        Assert.Equal(clock.GetUtcNow(), observation.ObservedAt);
+        Assert.False(observation.FromCache);
+        Assert.False(response.AdditionalProperties.ContainsKey(ProviderCallMetadata.ModelVersionKey));
         Assert.Equal(1, handler.ListCalls);
     }
 
     /// <summary>
-    ///     Proves a digest is cached for its lifetime and read again after it expires.
+    ///     Proves a cached observation keeps its original observation time and is marked as cached, and
+    ///     the catalog is read again after the lifetime expires.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task OllamaCallMetadataChatClient_GetResponse_CachesTheDigestUntilItExpires()
+    public async Task OllamaCallMetadataChatClient_GetResponse_CachedObservation_KeepsTheOriginalObservationTimeAndFromCacheTrue()
     {
         // Arrange: a one-minute lifetime and a clock we control
         using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"));
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 27, 0, 0, 0, TimeSpan.Zero));
+        var observedAt = new DateTimeOffset(2026, 12, 27, 0, 0, 0, TimeSpan.Zero);
+        var clock = new ManualTimeProvider(observedAt);
         using var client = new OllamaCallMetadataChatClient(
             new StubChatClient("qwen3:8b"),
             new OllamaApiClient(http, "qwen3:8b"),
             TimeSpan.FromMinutes(1),
             clock);
 
-        // Act: two calls inside the lifetime, then one after it
-        await client.GetResponseAsync("a", cancellationToken: TestContext.Current.CancellationToken);
-        await client.GetResponseAsync("b", cancellationToken: TestContext.Current.CancellationToken);
-        var cached = handler.ListCalls;
+        // Act: a fresh call, a call inside the lifetime, then one after it
+        var fresh = await client.GetResponseAsync("a", cancellationToken: TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromSeconds(30));
+        var cached = await client.GetResponseAsync("b", cancellationToken: TestContext.Current.CancellationToken);
+        var listingsWhileCached = handler.ListCalls;
         clock.Advance(TimeSpan.FromMinutes(2));
-        await client.GetResponseAsync("c", cancellationToken: TestContext.Current.CancellationToken);
+        var refreshed = await client.GetResponseAsync("c", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, cached);
+        Assert.False(Observation(fresh).FromCache);
+        var reused = Observation(cached);
+        Assert.True(reused.FromCache);
+        Assert.Equal(observedAt, reused.ObservedAt);
+        Assert.Equal(1, listingsWhileCached);
+        Assert.False(Observation(refreshed).FromCache);
+        Assert.Equal(clock.GetUtcNow(), Observation(refreshed).ObservedAt);
         Assert.Equal(2, handler.ListCalls);
     }
 
@@ -80,11 +96,34 @@ public sealed class OllamaCallMetadataChatClientTests
         var response = await client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("sha256:ccc", response.AdditionalProperties![ProviderCallMetadata.ModelVersionKey]);
+        Assert.Equal("sha256:ccc", Observation(response).Digest);
     }
 
     /// <summary>
-    ///     Proves a failed lookup leaves the digest not reported, never fails the call, and is not
+    ///     Proves a response that reports no model gets no lookup and no observation: a requested or
+    ///     client-default model name is never used to attribute the answer.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task OllamaCallMetadataChatClient_GetResponse_NoReportedModelId_MakesNoLookup()
+    {
+        // Arrange: the answer names no model, though the request and the default name an installed one
+        using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"));
+        using var client = new OllamaCallMetadataChatClient(new StubChatClient(null), new OllamaApiClient(http, "qwen3:8b"));
+
+        // Act
+        var response = await client.GetResponseAsync(
+            "hi",
+            new ChatOptions { ModelId = "qwen3:8b" },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(0, handler.ListCalls);
+        Assert.True(response.AdditionalProperties is null || !response.AdditionalProperties.ContainsKey(ProviderCallMetadata.CatalogObservationKey));
+    }
+
+    /// <summary>
+    ///     Proves a failed lookup leaves the observation not reported, never fails the call, and is not
     ///     cached, so the next call tries again.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
@@ -100,10 +139,10 @@ public sealed class OllamaCallMetadataChatClientTests
         var failed = await client.GetResponseAsync("a", cancellationToken: TestContext.Current.CancellationToken);
         var recovered = await client.GetResponseAsync("b", cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert: the call succeeded without a version, then the digest was found
+        // Assert: the call succeeded without an observation, then the digest was found
         Assert.Equal("ok", failed.Text);
-        Assert.True(failed.AdditionalProperties is null || !failed.AdditionalProperties.ContainsKey(ProviderCallMetadata.ModelVersionKey));
-        Assert.Equal("sha256:aaa", recovered.AdditionalProperties![ProviderCallMetadata.ModelVersionKey]);
+        Assert.True(failed.AdditionalProperties is null || !failed.AdditionalProperties.ContainsKey(ProviderCallMetadata.CatalogObservationKey));
+        Assert.Equal("sha256:aaa", Observation(recovered).Digest);
         Assert.Equal(2, handler.ListCalls);
     }
 
@@ -123,7 +162,7 @@ public sealed class OllamaCallMetadataChatClientTests
         var response = await client.GetResponseAsync("hi", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(response.AdditionalProperties is null || !response.AdditionalProperties.ContainsKey(ProviderCallMetadata.ModelVersionKey));
+        Assert.True(response.AdditionalProperties is null || !response.AdditionalProperties.ContainsKey(ProviderCallMetadata.CatalogObservationKey));
     }
 
     /// <summary>
@@ -158,7 +197,7 @@ public sealed class OllamaCallMetadataChatClientTests
         {
             var refused = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
                 () => client.GetResponseAsync("hi", options, TestContext.Current.CancellationToken));
-            Assert.Equal("options", refused.ParamName);
+            Assert.Equal("Seed", refused.ParamName);
             Assert.Equal(seed, refused.ActualValue);
             Assert.Empty(inner.Requests);
 
@@ -168,6 +207,66 @@ public sealed class OllamaCallMetadataChatClientTests
             Assert.Empty(inner.Requests);
         }
     }
+
+    /// <summary>
+    ///     Proves a raw Ollama composition (a profile from the helper) and the decorated one refuse an
+    ///     out-of-range seed identically: the same exception type, parameter, value and message.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task OllamaCallMetadataChatClient_RawAndDecoratedCompositions_RejectOutOfRangeSeedsIdentically()
+    {
+        // Arrange: the profile a host declares for a raw client, and the decorator over a stub
+        var profile = OllamaCallCapabilities.Create([ProviderCallOption.Seed]);
+        using var http = Server(out _);
+        using var client = new OllamaCallMetadataChatClient(new StubChatClient("m"), new OllamaApiClient(http, "m"));
+        const long Seed = int.MaxValue + 1L;
+
+        // Act
+        var fromProfile = Assert.Throws<ArgumentOutOfRangeException>(
+            () => profile.Prepare(new ProviderCallOptions { Seed = Seed }));
+        var fromDecorator = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => client.GetResponseAsync("hi", new ChatOptions { Seed = Seed }, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(fromProfile.ParamName, fromDecorator.ParamName);
+        Assert.Equal(fromProfile.ActualValue, fromDecorator.ActualValue);
+        Assert.Equal(fromProfile.Message, fromDecorator.Message);
+    }
+
+    /// <summary>
+    ///     Proves the Ollama profile helper declares exactly the options given with the 32-bit seed range
+    ///     and the given limits, and rejects invalid limits.
+    /// </summary>
+    [Fact]
+    public void OllamaCallCapabilities_Create_DeclaresTheGivenOptionsWithTheThirtyTwoBitSeedRange()
+    {
+        // Act
+        var profile = OllamaCallCapabilities.Create(
+            [ProviderCallOption.Seed, ProviderCallOption.Temperature],
+            maxOutputTokens: 512,
+            maxTemperature: 2f);
+
+        // Assert
+        Assert.Equal("ollama", profile.Provider);
+        Assert.Equal(2, profile.Supported.Count);
+        Assert.True(profile.Supports(ProviderCallOption.Seed));
+        Assert.Equal(int.MinValue, profile.Limits.MinSeed);
+        Assert.Equal(int.MaxValue, profile.Limits.MaxSeed);
+        Assert.Equal(512, profile.Limits.MaxOutputTokens);
+        Assert.Equal(2f, profile.Limits.MaxTemperature);
+        Assert.Throws<ArgumentNullException>(() => OllamaCallCapabilities.Create(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OllamaCallCapabilities.Create([], maxOutputTokens: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OllamaCallCapabilities.Create([], maxTemperature: -1f));
+    }
+
+    /// <summary>
+    ///     Reads the catalog observation stamped on a response.
+    /// </summary>
+    /// <param name="response">The response.</param>
+    /// <returns>The observation.</returns>
+    private static ProviderCatalogObservation Observation(ChatResponse response) =>
+        Assert.IsType<ProviderCatalogObservation>(response.AdditionalProperties![ProviderCallMetadata.CatalogObservationKey]);
 
     /// <summary>
     ///     Proves the constructor validates its arguments.
@@ -283,7 +382,7 @@ public sealed class OllamaCallMetadataChatClientTests
     ///     A chat client answering "ok" as a chosen model and recording the options it was sent.
     /// </summary>
     /// <param name="modelId">The model the answer names.</param>
-    private sealed class StubChatClient(string modelId) : IChatClient
+    private sealed class StubChatClient(string? modelId) : IChatClient
     {
         /// <summary>
         ///     Gets the options of every request received.

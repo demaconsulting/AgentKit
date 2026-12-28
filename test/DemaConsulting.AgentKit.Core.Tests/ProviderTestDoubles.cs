@@ -10,6 +10,9 @@ internal sealed class ScriptedProviderSessionFactory(params Func<ProviderSession
 {
     private int _index;
 
+    /// <inheritdoc/>
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None("scripted");
+
     /// <summary>
     ///     Gets every session created so far, oldest first.
     /// </summary>
@@ -47,10 +50,13 @@ internal sealed class UsageThrowingProviderSession(bool throwOnDispose) : IProvi
     public bool IsDisposed { get; private set; }
 
     /// <inheritdoc/>
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None("usage-throwing");
+
+    /// <inheritdoc/>
     public ContextUsage CurrentUsage => throw new InvalidOperationException("The adapter reported an impossible split.");
 
     /// <inheritdoc/>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+    public Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ProviderTurn("answer"));
 
     /// <inheritdoc/>
@@ -78,11 +84,14 @@ internal sealed class DisposeThrowingProviderSession : IProviderSession
     public int DisposeAttempts { get; private set; }
 
     /// <inheritdoc/>
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None("dispose-throwing");
+
+    /// <inheritdoc/>
     /// <remarks>Roomy, so nothing this double is used for ever provokes a rotation.</remarks>
     public ContextUsage CurrentUsage => ContextUsage.FromProvider(1, 1_000_000, 1);
 
     /// <inheritdoc/>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+    public Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default) =>
         Task.FromResult(new ProviderTurn("answer"));
 
     /// <inheritdoc/>

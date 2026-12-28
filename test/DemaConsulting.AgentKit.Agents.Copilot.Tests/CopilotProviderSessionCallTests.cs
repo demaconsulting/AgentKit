@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DemaConsulting.AgentKit.Core;
 using Microsoft.Copilot;
+using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 
@@ -40,18 +41,17 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves a runtime verified to honor the tool-turn limit declares it, and still never declares the
-    ///     per-call AI-credit ceiling.
+    ///     Proves a runtime verified to honor the tool-turn limit declares it, and nothing else: the AI-credit
+    ///     ceiling is not an option at all.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresMaxToolTurnsButNotMaxAiCredits()
+    public async Task CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresOnlyMaxToolTurns()
     {
         // Arrange / Act
         await using var session = await OpenAsync(Runtime(Turn()), honorsMaxToolTurns: true);
 
         // Assert
-        Assert.False(session.Capabilities.Supports(ProviderCallOption.MaxAiCredits));
-        Assert.True(session.Capabilities.Supports(ProviderCallOption.MaxToolTurns));
+        Assert.Equal([ProviderCallOption.MaxToolTurns], session.Capabilities.Supported);
         Assert.False(session.Capabilities.Supports(ProviderCallOption.MaxOutputTokens));
     }
 
@@ -102,7 +102,6 @@ public class CopilotProviderSessionCallTests
     [InlineData(ProviderCallOption.Seed)]
     [InlineData(ProviderCallOption.JsonResponse)]
     [InlineData(ProviderCallOption.JsonSchemaResponse)]
-    [InlineData(ProviderCallOption.MaxAiCredits)]
     public async Task CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent(ProviderCallOption option)
     {
         // Arrange
@@ -137,7 +136,6 @@ public class CopilotProviderSessionCallTests
     [InlineData(ProviderCallOption.JsonResponse)]
     [InlineData(ProviderCallOption.JsonSchemaResponse)]
     [InlineData(ProviderCallOption.MaxToolTurns)]
-    [InlineData(ProviderCallOption.MaxAiCredits)]
     public async Task ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing(ProviderCallOption option)
     {
         // Arrange: a factory on an unverified runtime
@@ -178,35 +176,6 @@ public class CopilotProviderSessionCallTests
         Assert.Equal(
             [ProviderCallOption.Temperature, ProviderCallOption.Seed],
             failure.Options.Order());
-        Assert.Empty(runtime.Configs);
-        Assert.Empty(runtime.Channels);
-    }
-
-    /// <summary>
-    ///     Proves a per-call AI-credit ceiling is refused before any session exists, even when the factory
-    ///     was given a session ceiling: the call is the wrong place for it, so no create RPC is issued, no
-    ///     channel opens and nothing is prompted, and the refusal names the option.
-    /// </summary>
-    /// <param name="perCall">The per-call ceiling the caller asks for.</param>
-    [Theory]
-    [InlineData(29.9)]
-    [InlineData(90)]
-    public async Task ProviderCompletion_CompleteAsync_OnCopilot_PerCallMaxAiCredits_IsRefusedBeforeAnySessionExists(double perCall)
-    {
-        // Arrange: a factory that does carry a session ceiling
-        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
-        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, maxAiCredits: 45);
-
-        // Act
-        var failure = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(() => factory.CompleteAsync(
-            "instructions",
-            "input",
-            new ProviderCallOptions { MaxAiCredits = perCall },
-            TestContext.Current.CancellationToken));
-
-        // Assert
-        Assert.Equal([ProviderCallOption.MaxAiCredits], failure.Options);
-        Assert.Equal(CopilotModelCatalog.ProviderId, failure.Provider);
         Assert.Empty(runtime.Configs);
         Assert.Empty(runtime.Channels);
     }
@@ -329,16 +298,15 @@ public class CopilotProviderSessionCallTests
 
         // Assert
         Assert.Null(Assert.Single(runtime.Configs).Execution?.Limits);
-        Assert.Null(turn.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Null(turn.Metadata.ConfiguredSessionMaxAiCredits);
     }
 
     /// <summary>
-    ///     Proves the session's ceiling is the effective ceiling of every call, reported on each call's
-    ///     metadata whatever else the call set, and that a refused per-call ceiling changes nothing: it is
-    ///     never claimed, and the session's own ceiling still stands on the next call.
+    ///     Proves the session's ceiling is reported on each call's metadata as the configured session
+    ///     ceiling - separately from the options the call sent, whatever else the call set.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_SessionCeiling_IsReportedOnEveryCallsMetadata()
+    public async Task CopilotProviderSession_Send_ConfiguredSessionMaxAiCredits_IsReportedSeparatelyFromSentOptions()
     {
         // Arrange
         var runtime = Runtime(
@@ -351,16 +319,12 @@ public class CopilotProviderSessionCallTests
         // Act
         var first = await session.SendAsync("first", TestContext.Current.CancellationToken);
         var second = await session.SendAsync("second", new ProviderCallOptions { MaxToolTurns = 2 }, TestContext.Current.CancellationToken);
-        var refused = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
-            () => session.SendAsync("refused", new ProviderCallOptions { MaxAiCredits = 90 }, TestContext.Current.CancellationToken));
         var third = await session.SendAsync("third", TestContext.Current.CancellationToken);
 
-        // Assert: every call that ran reports the session's ceiling; the refused one sent nothing
-        Assert.Equal(45, first.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal(45, second.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal(2, second.Metadata.EffectiveOptions.MaxToolTurns);
-        Assert.Equal(45, third.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal([ProviderCallOption.MaxAiCredits], refused.Options);
+        // Assert: every call reports the session's ceiling; the sent options carry only what the call set
+        Assert.All([first, second, third], turn => Assert.Equal(45, turn.Metadata.ConfiguredSessionMaxAiCredits));
+        Assert.Equal(ProviderCallOptions.Default, first.Metadata.SentOptions);
+        Assert.Equal(2, second.Metadata.SentOptions!.MaxToolTurns);
         Assert.Equal(["send", "send", "send"], channel.Operations);
     }
 
@@ -435,28 +399,62 @@ public class CopilotProviderSessionCallTests
         // Act
         var turn = await session.SendAsync("question", options, TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: the answering model is the call-level evidence (the provider's returned identifier is
+        // preferred); it is an identifier, not a version, and the session selection is a separate fact
         var metadata = turn.Metadata;
         Assert.Equal("copilot", metadata.Provider);
-        Assert.Equal("gpt-test", metadata.ModelId);
-        Assert.Equal("gpt-test-2026-01-15", metadata.ModelVersion);
+        Assert.Equal("gpt-test-2026-01-15", metadata.ModelId);
+        Assert.Null(metadata.ModelVersion);
+        Assert.Null(metadata.SessionSelectedModelId);
         Assert.Equal(RuntimeVersion, metadata.RuntimeVersion);
         Assert.Equal(new ProviderTokenUsage(2500, 50), metadata.Usage);
-        Assert.Equal(ProviderFinishReason.Stop, metadata.FinishReason);
-        Assert.Null(metadata.RawFinishReason);
+        Assert.Equal(ChatFinishReason.Stop, metadata.FinishReason);
         Assert.Equal(new DateTimeOffset(2026, 12, 27, 3, 4, 5, TimeSpan.Zero), metadata.StartedAt);
         Assert.Equal(TimeSpan.FromMilliseconds(250), metadata.Duration);
-        Assert.Equal(options with { MaxAiCredits = 60 }, metadata.EffectiveOptions);
+        Assert.Equal(options, metadata.RequestedOptions);
+        Assert.Equal(options, metadata.SentOptions);
+        Assert.Equal(60, metadata.ConfiguredSessionMaxAiCredits);
         Assert.Equal(StructuredOutputMode.None, metadata.StructuredOutput);
     }
 
     /// <summary>
-    ///     Proves what the runtime did not report is recorded as not reported — never as zero and never
-    ///     estimated — and that the model falls back to the one the session started with, the only
-    ///     other model the runtime itself reported.
+    ///     Proves the answering model comes from call-level evidence only, preferring the provider's returned
+    ///     identifier over the runtime's own model name, and is never inferred as a version.
+    /// </summary>
+    /// <param name="model">The model the runtime used for the call.</param>
+    /// <param name="responseModel">The identifier the provider returned.</param>
+    /// <param name="expected">The model identifier recorded.</param>
+    [Theory]
+    [InlineData("gpt-test", "gpt-test-2026-01-15", "gpt-test-2026-01-15")]
+    [InlineData("gpt-test", null, "gpt-test")]
+    [InlineData("gpt-test", "gpt-test", "gpt-test")]
+    public async Task CopilotProviderSession_Send_ModelId_IsTheResponseModelThenTheCallModelAndNeverAVersion(
+        string model,
+        string? responseModel,
+        string expected)
+    {
+        // Arrange
+        var runtime = Runtime(Turn(
+            CopilotEvents.Usage(100, 8000),
+            CopilotEvents.AssistantUsage(100, 10, model: model, responseModel: responseModel),
+            CopilotEvents.Assistant("ok")));
+        await using var session = await OpenAsync(runtime);
+
+        // Act
+        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(expected, turn.Metadata.ModelId);
+        Assert.Null(turn.Metadata.ModelVersion);
+    }
+
+    /// <summary>
+    ///     Proves what the runtime did not report is recorded as not reported - never as zero and never
+    ///     estimated - and that the model the session selected, or the host requested, is never recorded as
+    ///     the model that answered: each is its own field.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel()
+    public async Task CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel()
     {
         // Arrange: a session start naming a model, and a turn with no model-call usage at all
         var runtime = Runtime(Turn(
@@ -472,9 +470,33 @@ public class CopilotProviderSessionCallTests
         // Assert
         Assert.False(turn.Metadata.Usage.IsReported);
         Assert.Null(turn.Metadata.Usage.InputTokens);
-        Assert.Equal(ProviderFinishReason.NotReported, turn.Metadata.FinishReason);
-        Assert.Equal("started-model", turn.Metadata.ModelId);
+        Assert.Null(turn.Metadata.FinishReason);
+        Assert.Null(turn.Metadata.ModelId);
+        Assert.Equal("started-model", turn.Metadata.SessionSelectedModelId);
+        Assert.Equal("asked-model", turn.Metadata.RequestedModelId);
         Assert.Null(turn.Metadata.ModelVersion);
+    }
+
+    /// <summary>
+    ///     Proves usage the runtime reported for only some of a turn's model calls is not reported as a
+    ///     complete total: a counter one call omitted is not reported.
+    /// </summary>
+    [Fact]
+    public async Task CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal()
+    {
+        // Arrange: two model calls, the second reporting no output tokens
+        var runtime = Runtime(Turn(
+            CopilotEvents.Usage(100, 8000),
+            CopilotEvents.AssistantUsage(100, 10, finishReason: "tool_calls"),
+            CopilotEvents.AssistantUsage(150, null, finishReason: "stop"),
+            CopilotEvents.Assistant("ok")));
+        await using var session = await OpenAsync(runtime);
+
+        // Act
+        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(new ProviderTokenUsage(250, null), turn.Metadata.Usage);
     }
 
     /// <summary>
@@ -497,6 +519,7 @@ public class CopilotProviderSessionCallTests
 
         // Assert
         Assert.Null(turn.Metadata.ModelId);
+        Assert.Null(turn.Metadata.SessionSelectedModelId);
         Assert.Equal("9.9.9", turn.Metadata.RuntimeVersion);
     }
 
@@ -521,11 +544,34 @@ public class CopilotProviderSessionCallTests
         var second = await session.SendAsync("two", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(ProviderFinishReason.Length, first.Metadata.FinishReason);
+        Assert.Equal(ChatFinishReason.Length, first.Metadata.FinishReason);
         Assert.Equal("first-model", first.Metadata.ModelId);
         Assert.False(second.Metadata.Usage.IsReported);
-        Assert.Equal(ProviderFinishReason.NotReported, second.Metadata.FinishReason);
+        Assert.Null(second.Metadata.FinishReason);
         Assert.Null(second.Metadata.ModelId);
+    }
+
+    /// <summary>
+    ///     Proves the latest usage event replaces an earlier one's identity within a turn, including with
+    ///     nothing: a final call that names no model does not inherit the earlier call's.
+    /// </summary>
+    [Fact]
+    public async Task CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne()
+    {
+        // Arrange
+        var runtime = Runtime(Turn(
+            CopilotEvents.Usage(100, 8000),
+            CopilotEvents.AssistantUsage(100, 10, model: "early-model", responseModel: "early-model-1", finishReason: "tool_calls"),
+            CopilotEvents.AssistantUsage(100, 10, model: null),
+            CopilotEvents.Assistant("ok")));
+        await using var session = await OpenAsync(runtime);
+
+        // Act
+        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(turn.Metadata.ModelId);
+        Assert.Null(turn.Metadata.FinishReason);
     }
 
     /// <summary>
@@ -552,36 +598,36 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves the finish reasons the runtime reports map to the library's, keeping the raw string for
-    ///     one with no name, and that a content-filter flag wins.
+    ///     Proves the finish reason the runtime reports is passed through as reported (an unknown reason is
+    ///     preserved, blank is not reported) and that a content-filter flag wins over any string.
     /// </summary>
     /// <param name="raw">The runtime's finish reason.</param>
     /// <param name="filtered">Whether the call was flagged as cut by content filtering.</param>
-    /// <param name="expected">The mapped reason.</param>
-    /// <param name="expectedRaw">The raw string kept, if any.</param>
+    /// <param name="expected">The finish reason recorded, or null for none.</param>
     [Theory]
-    [InlineData("stop", false, ProviderFinishReason.Stop, null)]
-    [InlineData("STOP", false, ProviderFinishReason.Stop, null)]
-    [InlineData("length", false, ProviderFinishReason.Length, null)]
-    [InlineData("content_filter", false, ProviderFinishReason.ContentFilter, null)]
-    [InlineData("tool_calls", false, ProviderFinishReason.ToolCalls, null)]
-    [InlineData("error", false, ProviderFinishReason.Error, null)]
-    [InlineData("refusal", false, ProviderFinishReason.Other, "refusal")]
-    [InlineData("stop", true, ProviderFinishReason.ContentFilter, null)]
-    [InlineData(null, false, ProviderFinishReason.NotReported, null)]
-    [InlineData("  ", false, ProviderFinishReason.NotReported, null)]
-    public void CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary(
-        string? raw,
-        bool filtered,
-        ProviderFinishReason expected,
-        string? expectedRaw)
+    [InlineData("stop", false, "stop")]
+    [InlineData("STOP", false, "stop")]
+    [InlineData("length", false, "length")]
+    [InlineData("content_filter", false, "content_filter")]
+    [InlineData("tool_calls", false, "tool_calls")]
+    [InlineData("refusal", false, "refusal")]
+    [InlineData("stop", true, "content_filter")]
+    [InlineData(null, false, null)]
+    [InlineData("  ", false, null)]
+    public async Task CopilotProviderSession_Send_FinishReason_IsPassedThrough(string? raw, bool filtered, string? expected)
     {
+        // Arrange
+        var runtime = Runtime(Turn(
+            CopilotEvents.Usage(100, 8000),
+            CopilotEvents.AssistantUsage(100, 10, finishReason: raw, contentFilterTriggered: filtered),
+            CopilotEvents.Assistant("ok")));
+        await using var session = await OpenAsync(runtime);
+
         // Act
-        var (reason, kept) = CopilotProviderSession.MapFinishReason(raw, filtered);
+        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(expected, reason);
-        Assert.Equal(expectedRaw, kept);
+        Assert.Equal(expected is null ? default(ChatFinishReason?) : new ChatFinishReason(expected), turn.Metadata.FinishReason);
     }
 
     /// <summary>
@@ -668,17 +714,16 @@ public class CopilotProviderSessionCallTests
 
         // Assert
         Assert.Equal(CopilotModelCatalog.ProviderId, capabilities.Provider);
-        Assert.False(capabilities.Supports(ProviderCallOption.MaxAiCredits));
         Assert.Equal(expectMaxToolTurns, capabilities.Supports(ProviderCallOption.MaxToolTurns));
         Assert.False(capabilities.Supports(ProviderCallOption.Seed));
         Assert.Empty(runtime.Configs);
         Assert.Empty(runtime.Channels);
 
-        // And a session it creates declares exactly the same options
+        // And a session it creates declares the very same profile instance
         await using var session = await factory.CreateAsync(
             new ProviderSessionSeed(null, [], []),
             TestContext.Current.CancellationToken);
-        Assert.Equal(capabilities.Supported.Order(), session.Capabilities.Supported.Order());
+        Assert.Same(capabilities, session.Capabilities);
     }
 
     /// <summary>
@@ -715,13 +760,12 @@ public class CopilotProviderSessionCallTests
         ProviderCallOption.MaxOutputTokens => new ProviderCallOptions { MaxOutputTokens = 100 },
         ProviderCallOption.Temperature => new ProviderCallOptions { Temperature = 0.2f },
         ProviderCallOption.Seed => new ProviderCallOptions { Seed = 42 },
-        ProviderCallOption.JsonResponse => new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.Json },
+        ProviderCallOption.JsonResponse => new ProviderCallOptions { ResponseFormat = ChatResponseFormat.Json },
         ProviderCallOption.JsonSchemaResponse => new ProviderCallOptions
         {
-            ResponseFormat = ProviderResponseFormat.JsonSchema("verdict", JsonDocument.Parse("{\"type\":\"object\"}").RootElement),
+            ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonDocument.Parse("{\"type\":\"object\"}").RootElement, "verdict"),
         },
         ProviderCallOption.MaxToolTurns => new ProviderCallOptions { MaxToolTurns = 2 },
-        ProviderCallOption.MaxAiCredits => new ProviderCallOptions { MaxAiCredits = 45 },
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, "No options are built for this one."),
     };
 

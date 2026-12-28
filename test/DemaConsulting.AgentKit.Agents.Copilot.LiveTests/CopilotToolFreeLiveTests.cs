@@ -312,8 +312,8 @@ public sealed class CopilotToolFreeLiveTests
         var metadata = result.Metadata;
         _live.Log(
             $"T3 provider={metadata.Provider} model={metadata.ModelId} modelVersion={metadata.ModelVersion} runtime={metadata.RuntimeVersion} "
-            + $"in={metadata.Usage.InputTokens} out={metadata.Usage.OutputTokens} finish={metadata.FinishReason}/{metadata.RawFinishReason} "
-            + $"started={metadata.StartedAt:O} duration={metadata.Duration.TotalSeconds:0.0}s credits={metadata.EffectiveOptions.MaxAiCredits}");
+            + $"in={metadata.Usage.InputTokens} out={metadata.Usage.OutputTokens} finish={metadata.FinishReason} "
+            + $"started={metadata.StartedAt:O} duration={metadata.Duration?.TotalSeconds:0.0}s credits={metadata.ConfiguredSessionMaxAiCredits}");
 
         // Assert
         Assert.False(string.IsNullOrWhiteSpace(result.Text));
@@ -322,7 +322,7 @@ public sealed class CopilotToolFreeLiveTests
         Assert.Equal(_live.Runtime.RuntimeVersion, metadata.RuntimeVersion);
         Assert.True(metadata.Usage.IsReported);
         Assert.True(metadata.Duration > TimeSpan.Zero);
-        Assert.Equal(GenerousCredits, metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(GenerousCredits, metadata.ConfiguredSessionMaxAiCredits);
     }
 
     /// <summary>
@@ -389,7 +389,7 @@ public sealed class CopilotToolFreeLiveTests
 
             // Assert
             Assert.False(string.IsNullOrWhiteSpace(result.Text));
-            Assert.Equal(1, result.Metadata.EffectiveOptions.MaxToolTurns);
+            Assert.Equal(1, result.Metadata.SentOptions!.MaxToolTurns);
         }
         else
         {

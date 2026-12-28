@@ -29,8 +29,14 @@ internal sealed record CopilotUsageReading(long CurrentTokens, long TokenLimit, 
 ///     produced the answer. A figure the runtime did not report stays <see langword="null"/>: it is
 ///     never estimated and never zero.
 /// </remarks>
-/// <param name="InputTokens">The input tokens summed over the turn's calls, or <see langword="null"/> when none reported any.</param>
-/// <param name="OutputTokens">The output tokens summed over the turn's calls, or <see langword="null"/> when none reported any.</param>
+/// <param name="InputTokens">
+///     The input tokens summed over the turn's calls, or <see langword="null"/> when no call reported
+///     any or any call omitted them (a partial subtotal is not reported).
+/// </param>
+/// <param name="OutputTokens">
+///     The output tokens summed over the turn's calls, or <see langword="null"/> when no call reported
+///     any or any call omitted them.
+/// </param>
 /// <param name="Model">The model the last call used, or <see langword="null"/> when no call reported one.</param>
 /// <param name="ResponseModel">The model identifier the provider returned for the last call, or <see langword="null"/>.</param>
 /// <param name="FinishReason">The last call's finish reason in the runtime's vocabulary, or <see langword="null"/>.</param>
@@ -52,28 +58,21 @@ internal sealed record CopilotCallFacts(
 /// </summary>
 /// <remarks>
 ///     <para>
-///     <b>A Copilot turn reveals itself through events, not through a return value.</b>
-///     <c>SendAndWaitAsync</c> hands back the final assistant message and nothing else; the tool
-///     calls, the tool results, and — decisively — the session's occupancy and window arrive as
-///     <c>session.usage_info</c>, <c>tool.execution_start</c> and <c>tool.execution_complete</c>
-///     events. This class is where they are caught. It is handed to
-///     <c>SessionEventOptions.OnEvent</c> at configuration time, which the SDK registers on the session
-///     <em>before</em> the create RPC is issued, so the very first turn is covered.
+///     <b>A Copilot turn reveals itself through events, not a return value.</b> <c>SendAndWaitAsync</c>
+///     returns only the final assistant message; the tool calls and results, and the session's occupancy
+///     and window, arrive as <c>session.usage_info</c>, <c>tool.execution_start</c> and
+///     <c>tool.execution_complete</c> events. This class is handed to <c>SessionEventOptions.OnEvent</c>,
+///     which the SDK registers <em>before</em> the create RPC, so the very first turn is covered.
 ///     </para>
 ///     <para>
-///     <b>It is the Copilot analogue of the ChatClient adapter's prompt-size recorder, with one
-///     deliberate difference.</b> That recorder is cleared before every turn, because an
-///     <c>IChatClient</c> reports a figure for one request. Copilot's <c>usage_info</c> is
-///     cumulative session state, so the latest reading is simply the truth and is
-///     <em>not</em> cleared per turn — a turn that reported none would otherwise be indistinguishable
-///     from a session that has never reported one. What <see cref="BeginTurn"/> clears is the entry
-///     buffer, which really is per-turn.
+///     It is the Copilot analogue of the ChatClient adapter's prompt-size recorder, with one difference:
+///     <c>usage_info</c> is cumulative session state, so the latest reading is the truth and is
+///     <em>not</em> cleared per turn (a turn that reported none would otherwise look like a session that
+///     never has). <see cref="BeginTurn"/> clears only the per-turn buffers.
 ///     </para>
 ///     <para>
-///     <b>Thread safety.</b> The SDK invokes handlers serially, in arrival order, on a background
-///     thread, and never concurrently with each other on one session. So no handler can run while
-///     another is — but the reads happen on the caller's thread while that background thread may
-///     be writing, so every field is guarded by one lock.
+///     <b>Thread safety.</b> The SDK invokes handlers serially on a background thread while reads happen on
+///     the caller's, so every field is guarded by one lock.
 ///     </para>
 /// </remarks>
 internal sealed class CopilotSessionObserver
@@ -128,6 +127,16 @@ internal sealed class CopilotSessionObserver
     private long? _callOutputTokens;
 
     /// <summary>
+    ///     Whether any model call of the current turn reported no input tokens.
+    /// </summary>
+    private bool _callInputIncomplete;
+
+    /// <summary>
+    ///     Whether any model call of the current turn reported no output tokens.
+    /// </summary>
+    private bool _callOutputIncomplete;
+
+    /// <summary>
     ///     The model the current turn's last call used.
     /// </summary>
     private string? _callModel;
@@ -173,8 +182,8 @@ internal sealed class CopilotSessionObserver
             lock (_gate)
             {
                 return new CopilotCallFacts(
-                    _callInputTokens,
-                    _callOutputTokens,
+                    _callInputIncomplete ? null : _callInputTokens,
+                    _callOutputIncomplete ? null : _callOutputTokens,
                     _callModel,
                     _callResponseModel,
                     _callFinishReason,
@@ -374,8 +383,27 @@ internal sealed class CopilotSessionObserver
                 Record(() =>
                 {
                     _modelCalls++;
-                    _callInputTokens = Add(_callInputTokens, call.InputTokens);
-                    _callOutputTokens = Add(_callOutputTokens, call.OutputTokens);
+
+                    // A counter is summed only while every call reports it: one call that omits it
+                    // leaves the turn's figure unknown rather than a partial subtotal.
+                    if (call.InputTokens is { } input)
+                    {
+                        _callInputTokens = (_callInputTokens ?? 0) + input;
+                    }
+                    else
+                    {
+                        _callInputIncomplete = true;
+                    }
+
+                    if (call.OutputTokens is { } output)
+                    {
+                        _callOutputTokens = (_callOutputTokens ?? 0) + output;
+                    }
+                    else
+                    {
+                        _callOutputIncomplete = true;
+                    }
+
                     // Assigned as the event stated them, so a last call that names no model clears the
                     // earlier call's rather than letting it stand as the one that answered the turn.
                     _callModel = NullIfBlank(call.Model);
@@ -398,15 +426,6 @@ internal sealed class CopilotSessionObserver
                 break;
         }
     }
-
-    /// <summary>
-    ///     Adds a reported figure to a running total, keeping the total absent until something reports.
-    /// </summary>
-    /// <param name="total">The total so far, or <see langword="null"/> when nothing has reported.</param>
-    /// <param name="reported">The figure a call reported, or <see langword="null"/>.</param>
-    /// <returns>The new total.</returns>
-    private static long? Add(long? total, long? reported) =>
-        reported is null ? total : (total ?? 0) + reported;
 
     /// <summary>
     ///     Normalizes a blank string to <see langword="null"/>.
@@ -436,6 +455,8 @@ internal sealed class CopilotSessionObserver
             _usageReportedThisTurn = false;
             _callInputTokens = null;
             _callOutputTokens = null;
+            _callInputIncomplete = false;
+            _callOutputIncomplete = false;
             _callModel = null;
             _callResponseModel = null;
             _callFinishReason = null;

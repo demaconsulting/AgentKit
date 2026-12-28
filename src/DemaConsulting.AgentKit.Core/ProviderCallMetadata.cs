@@ -1,3 +1,5 @@
+using Microsoft.Extensions.AI;
+
 namespace DemaConsulting.AgentKit.Core;
 
 /// <summary>
@@ -7,11 +9,13 @@ namespace DemaConsulting.AgentKit.Core;
 ///     <para>
 ///     A provider may report neither, one or both figures. A missing figure is <see langword="null"/>
 ///     rather than zero, because "the provider did not say" and "none were used" are different
-///     facts and an audit record must not conflate them.
+///     facts and an audit record must not conflate them. Nothing is estimated, and output is never
+///     inferred as a total minus the input.
 ///     </para>
 ///     <para>
-///     For a call that makes several requests - a tool-using turn - the figures are the turn's total
-///     across all of them.
+///     For a call that makes several requests - a tool-using turn - a figure is the turn's total across
+///     all of them, and is <see langword="null"/> when any one of those requests did not report it: a
+///     partial subtotal must not look like a complete total.
 ///     </para>
 /// </remarks>
 /// <param name="InputTokens">The prompt tokens, or <see langword="null"/> when not reported.</param>
@@ -27,48 +31,6 @@ public readonly record struct ProviderTokenUsage(long? InputTokens, long? Output
     ///     Gets a value indicating whether the provider reported at least one of the figures.
     /// </summary>
     public bool IsReported => InputTokens is not null || OutputTokens is not null;
-}
-
-/// <summary>
-///     Why a call's reply ended.
-/// </summary>
-public enum ProviderFinishReason
-{
-    /// <summary>
-    ///     The provider reported no finish reason.
-    /// </summary>
-    NotReported,
-
-    /// <summary>
-    ///     The model finished naturally.
-    /// </summary>
-    Stop,
-
-    /// <summary>
-    ///     The reply was cut off by a length limit; it may be incomplete.
-    /// </summary>
-    Length,
-
-    /// <summary>
-    ///     The provider's content filter stopped the reply.
-    /// </summary>
-    ContentFilter,
-
-    /// <summary>
-    ///     The model stopped to call tools.
-    /// </summary>
-    ToolCalls,
-
-    /// <summary>
-    ///     The provider reported an error.
-    /// </summary>
-    Error,
-
-    /// <summary>
-    ///     A reason this enumeration has no member for; see
-    ///     <see cref="ProviderCallMetadata.RawFinishReason"/>.
-    /// </summary>
-    Other,
 }
 
 /// <summary>
@@ -88,60 +50,94 @@ public enum StructuredOutputMode
     Prompt,
 
     /// <summary>
-    ///     The provider was asked to enforce the schema itself (a JSON-schema response format), and
-    ///     the reply was validated by this library as well.
+    ///     A native JSON-schema request was sent, and the reply was validated by this library as well.
+    ///     The mode records what was requested; it is not an attestation that the backend enforced it.
     /// </summary>
     Native,
 }
+
+/// <summary>
+///     What a model catalog said about a model at one moment.
+/// </summary>
+/// <remarks>
+///     A listing says only that, at observation time, this installed model name had this digest. It does
+///     not prove that a call used exactly those weights, and a cached observation is weaker still.
+/// </remarks>
+/// <param name="ModelId">The catalog's name for the model.</param>
+/// <param name="Digest">The digest the catalog listed.</param>
+/// <param name="ObservedAt">When the catalog was read; the original reading time for a cached observation.</param>
+/// <param name="FromCache">Whether the observation was served from a cache rather than a fresh lookup.</param>
+public sealed record ProviderCatalogObservation(string ModelId, string Digest, DateTimeOffset ObservedAt, bool FromCache);
 
 /// <summary>
 ///     What one call to a provider did, recorded so it can be audited.
 /// </summary>
 /// <remarks>
 ///     <para>
-///     Every adapter fills in what its provider reveals and leaves the rest as an explicit
-///     <em>not reported</em>: a <see langword="null"/> identifier, <see cref="ProviderTokenUsage.NotReported"/>
-///     or <see cref="ProviderFinishReason.NotReported"/>. Nothing is estimated or defaulted to look
-///     plausible, so an auditor can tell what the provider said from what it did not.
+///     Every adapter fills in what its provider reveals and leaves the rest <see langword="null"/> or
+///     <see cref="ProviderTokenUsage.NotReported"/>; nothing is estimated. Facts are kept in separate fields
+///     by provenance and never substituted for one another: <see cref="ModelId"/> is what call-level
+///     evidence said answered, whatever the host <see cref="RequestedModelId">requested</see>, the session
+///     <see cref="SessionSelectedModelId">selected</see> or a <see cref="CatalogObservation">catalog</see>
+///     listed.
 ///     </para>
 ///     <para>
-///     The record deliberately carries no message text, no input and no reply: it describes the
-///     call, not its content, so it can be logged without carrying untrusted text with it.
-///     </para>
-///     <para>
-///     The API is 0.x; members may be added in a later 0.x release.
+///     The record carries no message text, input or reply, so it can be logged without carrying untrusted
+///     text with it. The API is 0.x; members may be added in a later 0.x release.
 ///     </para>
 /// </remarks>
 public sealed record ProviderCallMetadata
 {
     /// <summary>
-    ///     The key under which a chat-client decorator stamps the model version (for example an
-    ///     image digest) on <c>ChatResponse.AdditionalProperties</c>, for an adapter to report.
+    ///     The key under which a chat-client decorator stamps a revision the provider genuinely
+    ///     reported for the answering model call, on <c>ChatResponse.AdditionalProperties</c>.
     /// </summary>
     public const string ModelVersionKey = "agentkit.model_version";
 
     /// <summary>
-    ///     Gets the provider that served the call, such as <c>ollama</c> or <c>github-copilot</c>.
+    ///     The key under which a chat-client decorator stamps a <see cref="ProviderCatalogObservation"/>
+    ///     on <c>ChatResponse.AdditionalProperties</c>.
+    /// </summary>
+    public const string CatalogObservationKey = "agentkit.catalog_observation";
+
+    /// <summary>
+    ///     Gets the provider integration through which the call was made, such as <c>ollama</c>.
     /// </summary>
     public required string Provider { get; init; }
 
     /// <summary>
-    ///     Gets the model that actually served the call, or <see langword="null"/> when the provider
-    ///     did not say.
+    ///     Gets the model the host explicitly selected, or <see langword="null"/> when it selected none.
+    /// </summary>
+    public string? RequestedModelId { get; init; }
+
+    /// <summary>
+    ///     Gets the model that call-level provider or runtime evidence identified as answering, or
+    ///     <see langword="null"/> when none did. Never filled from the request, a configured default, the
+    ///     session selection, an earlier call or a catalog.
     /// </summary>
     public string? ModelId { get; init; }
 
     /// <summary>
-    ///     Gets the model's version or digest where the provider reveals one, or
-    ///     <see langword="null"/> when it does not.
+    ///     Gets the revision or digest explicitly reported for the answering model call, or
+    ///     <see langword="null"/>. A different or dated <see cref="ModelId"/> is not a version.
     /// </summary>
     public string? ModelVersion { get; init; }
 
     /// <summary>
-    ///     Gets the version of the runtime that served the call (the Copilot runtime), or
-    ///     <see langword="null"/> when there is none or it is unknown.
+    ///     Gets the model the runtime reported as selected for the session, or <see langword="null"/>.
+    ///     This is not evidence of which model answered a call.
+    /// </summary>
+    public string? SessionSelectedModelId { get; init; }
+
+    /// <summary>
+    ///     Gets the version of the runtime obtained from its status or events, or <see langword="null"/>.
     /// </summary>
     public string? RuntimeVersion { get; init; }
+
+    /// <summary>
+    ///     Gets a separately identified catalog observation about the model, or <see langword="null"/>.
+    /// </summary>
+    public ProviderCatalogObservation? CatalogObservation { get; init; }
 
     /// <summary>
     ///     Gets the tokens the call consumed; explicitly not reported when the provider said nothing.
@@ -149,30 +145,38 @@ public sealed record ProviderCallMetadata
     public ProviderTokenUsage Usage { get; init; } = ProviderTokenUsage.NotReported;
 
     /// <summary>
-    ///     Gets why the reply ended.
+    ///     Gets why the reply ended, exactly as the provider reported it (an unknown reason is preserved),
+    ///     or <see langword="null"/> when none was reported.
     /// </summary>
-    public ProviderFinishReason FinishReason { get; init; } = ProviderFinishReason.NotReported;
+    public ChatFinishReason? FinishReason { get; init; }
 
     /// <summary>
-    ///     Gets the provider's own finish-reason string when <see cref="FinishReason"/> is
-    ///     <see cref="ProviderFinishReason.Other"/>, or <see langword="null"/>.
+    ///     Gets when the call started, or <see langword="null"/> when the timing is unknown.
     /// </summary>
-    public string? RawFinishReason { get; init; }
+    public DateTimeOffset? StartedAt { get; init; }
 
     /// <summary>
-    ///     Gets when the call started.
+    ///     Gets how long the call took, or <see langword="null"/> when the timing is unknown.
     /// </summary>
-    public DateTimeOffset StartedAt { get; init; }
+    public TimeSpan? Duration { get; init; }
 
     /// <summary>
-    ///     Gets how long the call took.
+    ///     Gets the caller's request snapshot, or <see langword="null"/> when the adapter records none.
     /// </summary>
-    public TimeSpan Duration { get; init; }
+    public ProviderCallOptions? RequestedOptions { get; init; }
 
     /// <summary>
-    ///     Gets the options the call actually ran with, after any default the adapter applied.
+    ///     Gets the settings the adapter put on the request, after any default it applied. This is what
+    ///     was sent, not an independently reported backend configuration.
     /// </summary>
-    public ProviderCallOptions EffectiveOptions { get; init; } = ProviderCallOptions.Default;
+    public ProviderCallOptions? SentOptions { get; init; }
+
+    /// <summary>
+    ///     Gets the AI-credit ceiling configured when the session was created, or <see langword="null"/>
+    ///     when AgentKit configured none (which does not mean unlimited). The ceiling is cumulative over
+    ///     the session, including correction attempts.
+    /// </summary>
+    public double? ConfiguredSessionMaxAiCredits { get; init; }
 
     /// <summary>
     ///     Gets how structured output was enforced for the call.

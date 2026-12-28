@@ -32,16 +32,57 @@ public class ProviderCallMetadataTests
 
         // Assert
         Assert.Equal("fake", metadata.Provider);
+        Assert.Null(metadata.RequestedModelId);
         Assert.Null(metadata.ModelId);
         Assert.Null(metadata.ModelVersion);
+        Assert.Null(metadata.SessionSelectedModelId);
         Assert.Null(metadata.RuntimeVersion);
+        Assert.Null(metadata.CatalogObservation);
         Assert.False(metadata.Usage.IsReported);
-        Assert.Equal(ProviderFinishReason.NotReported, metadata.FinishReason);
-        Assert.Null(metadata.RawFinishReason);
+        Assert.Null(metadata.FinishReason);
+        Assert.Null(metadata.RequestedOptions);
+        Assert.Null(metadata.SentOptions);
+        Assert.Null(metadata.ConfiguredSessionMaxAiCredits);
         Assert.Equal(StructuredOutputMode.None, metadata.StructuredOutput);
-        Assert.Same(ProviderCallOptions.Default, metadata.EffectiveOptions);
         Assert.Equal("unknown", ProviderCallMetadata.Unreported().Provider);
         Assert.Throws<ArgumentException>(() => ProviderCallMetadata.Unreported(" "));
+    }
+
+    /// <summary>
+    ///     Proves unknown timing stays null rather than a plausible-looking default.
+    /// </summary>
+    [Fact]
+    public void ProviderCallMetadata_Timing_IsNullWhenUnknown()
+    {
+        // Act
+        var metadata = ProviderCallMetadata.Unreported("fake");
+
+        // Assert
+        Assert.Null(metadata.StartedAt);
+        Assert.Null(metadata.Duration);
+    }
+
+    /// <summary>
+    ///     Proves a catalog observation is a separate fact: it never populates the model version or
+    ///     the answering model.
+    /// </summary>
+    [Fact]
+    public void ProviderCallMetadata_CatalogObservation_IsSeparateFromModelVersion()
+    {
+        // Arrange
+        var observedAt = DateTimeOffset.UnixEpoch;
+        var metadata = new ProviderCallMetadata
+        {
+            Provider = "fake",
+            CatalogObservation = new ProviderCatalogObservation("qwen3:8b", "sha256:abc", observedAt, FromCache: true),
+        };
+
+        // Act and assert
+        Assert.Null(metadata.ModelVersion);
+        Assert.Null(metadata.ModelId);
+        Assert.Equal("sha256:abc", metadata.CatalogObservation.Digest);
+        Assert.Equal(observedAt, metadata.CatalogObservation.ObservedAt);
+        Assert.True(metadata.CatalogObservation.FromCache);
     }
 
     /// <summary>
@@ -63,12 +104,14 @@ public class ProviderCallMetadataTests
     }
 
     /// <summary>
-    ///     Proves the model-version key is the documented, stable string.
+    ///     Proves the stamping keys are the documented, stable strings.
     /// </summary>
     [Fact]
-    public void ProviderCallMetadata_ModelVersionKey_IsTheDocumentedString()
+    public void ProviderCallMetadata_Keys_AreTheDocumentedStrings()
     {
-        // Act and assert: adapters and decorators in different packages agree on this string
+        // Act and assert: adapters and decorators in different packages agree on these strings
         Assert.Equal("agentkit.model_version", ProviderCallMetadata.ModelVersionKey);
+        Assert.Equal("agentkit.catalog_observation", ProviderCallMetadata.CatalogObservationKey);
+        Assert.NotEqual(ProviderCallMetadata.ModelVersionKey, ProviderCallMetadata.CatalogObservationKey);
     }
 }

@@ -48,7 +48,7 @@ public class ProviderCompletionTests
 
         // The input went once, as the message alone, with default options
         Assert.Equal(["the input text"], session.Messages);
-        Assert.Same(ProviderCallOptions.Default, Assert.Single(session.Options));
+        Assert.Equal(ProviderCallOptions.Default, Assert.Single(session.Options));
         Assert.True(session.IsDisposed);
     }
 
@@ -91,7 +91,7 @@ public class ProviderCompletionTests
     }
 
     /// <summary>
-    ///     Proves the options reach the session unchanged.
+    ///     Proves the options reach the session as a prepared snapshot with the same values.
     /// </summary>
     [Fact]
     public async Task ProviderCompletion_CompleteAsync_OptionsReachTheSession()
@@ -104,7 +104,7 @@ public class ProviderCompletionTests
         await factory.CompleteAsync("i", "input", options, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Same(options, Assert.Single(Assert.Single(factory.Sessions).Options));
+        Assert.Equal(options, Assert.Single(Assert.Single(factory.Sessions).Options));
     }
 
     /// <summary>
@@ -167,14 +167,16 @@ public class ProviderCompletionTests
     }
 
     /// <summary>
-    ///     Proves a factory written before factory capabilities existed declares nothing: it refuses
-    ///     any option before creating a session, and still serves a plain call.
+    ///     Proves a factory that declares nothing refuses any option before creating a session, and
+    ///     still serves a plain call.
     /// </summary>
     [Fact]
     public async Task ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall()
     {
-        // Arrange: a factory that implements only CreateAsync
-        var factory = new LegacyProviderSessionFactory();
+        // Arrange: an unknown composition
+        var factory = new RecordingProviderSessionFactory(
+            ProviderCapabilities.None("unknown"),
+            (_, _) => new ProviderTurn("plain answer"));
 
         // Act and assert: an option is refused with no session created
         await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
@@ -183,27 +185,25 @@ public class ProviderCompletionTests
                 "input",
                 new ProviderCallOptions { Seed = 1 },
                 TestContext.Current.CancellationToken));
-        Assert.Equal(0, factory.CreateCount);
+        Assert.Empty(factory.Sessions);
 
         // A plain call works: one session, one send
         var result = await factory.CompleteAsync("i", "input", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal("legacy answer", result.Text);
-        Assert.Equal(1, factory.CreateCount);
-        Assert.Equal(1, Assert.Single(factory.Sessions).SendCount);
+        Assert.Equal("plain answer", result.Text);
+        Assert.Single(Assert.Single(factory.Sessions).Messages);
     }
 
     /// <summary>
-    ///     Proves the in-session check remains as defense in depth: a session narrower than the
-    ///     factory that created it still refuses the option, before sending, and is disposed.
+    ///     Proves the session-level preparation remains as defense in depth: a session whose profile
+    ///     disagrees with its factory's refuses the option before sending, and is disposed.
     /// </summary>
     [Fact]
-    public async Task ProviderCompletion_CompleteAsync_SessionNarrowerThanFactory_StillRefusesBeforeSendingAndDisposes()
+    public async Task ProviderCompletion_CompleteAsync_SessionDisagreesWithFactory_SessionRefusesBeforeSendingAndDisposes()
     {
-        // Arrange: the factory declares a temperature, its session does not and does not police options
+        // Arrange: the factory declares a temperature, its session does not
         var factory = new RecordingProviderSessionFactory(
             new ProviderCapabilities("fake", [ProviderCallOption.Seed]),
             (_, _) => new ProviderTurn("ok"),
-            sessionsCheckOptions: false,
             factoryCapabilities: new ProviderCapabilities("fake", [ProviderCallOption.Seed, ProviderCallOption.Temperature]));
 
         // Act

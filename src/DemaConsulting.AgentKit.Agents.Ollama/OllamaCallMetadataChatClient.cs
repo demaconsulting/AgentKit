@@ -6,66 +6,87 @@ using OllamaSharp;
 namespace DemaConsulting.AgentKit.Agents.Ollama;
 
 /// <summary>
-///     Reports the digest of the Ollama model that answered each request, and refuses a seed Ollama
-///     cannot carry, so a call recorded for audit names the exact model and runs with the seed asked
-///     for.
+///     Builds the capability profile of an Ollama composition, with Ollama's known wire limits.
+/// </summary>
+/// <remarks>
+///     Ollama carries its seed as a 32-bit integer, so every profile built here declares the seed range
+///     <see cref="int.MinValue"/> to <see cref="int.MaxValue"/>; a seed outside it is refused before
+///     anything is sent. The supported set remains the host's declaration of what its configured backend
+///     and model honor. Pass the profile to <c>ChatClientProviderSessionFactory</c>, for a raw client or
+///     one wrapped in <see cref="OllamaCallMetadataChatClient"/>.
+/// </remarks>
+public static class OllamaCallCapabilities
+{
+    /// <summary>
+    ///     The provider name an Ollama profile reports.
+    /// </summary>
+    internal const string ProviderName = "ollama";
+
+    /// <summary>
+    ///     Creates the capability profile of an Ollama composition.
+    /// </summary>
+    /// <param name="supported">The options the configured backend and model honor.</param>
+    /// <param name="maxOutputTokens">The output-token ceiling the model accepts, or <see langword="null"/>.</param>
+    /// <param name="maxTemperature">The highest temperature the model accepts, or <see langword="null"/>.</param>
+    /// <returns>The immutable profile, with the 32-bit seed range.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="supported"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A limit is not positive, or a temperature limit is negative or not finite.</exception>
+    public static ProviderCapabilities Create(
+        IEnumerable<ProviderCallOption> supported,
+        int? maxOutputTokens = null,
+        float? maxTemperature = null) =>
+        new(
+            ProviderName,
+            supported,
+            new ProviderOptionLimits
+            {
+                MinSeed = int.MinValue,
+                MaxSeed = int.MaxValue,
+                MaxOutputTokens = maxOutputTokens,
+                MaxTemperature = maxTemperature,
+            });
+}
+
+/// <summary>
+///     Reports what the Ollama model catalog said about the model that answered each request, and
+///     refuses a seed Ollama cannot carry.
 /// </summary>
 /// <remarks>
 ///     <para>
-///     <b>The digest is what makes "which model answered" checkable.</b> A tag such as
-///     <c>qwen3:8b</c> is a moving name: the same tag can point at different weights after a pull.
-///     Ollama's local-model listing carries a content digest for each installed model, so this
-///     decorator looks the answering model up there and stamps the digest on the response under
-///     <see cref="ProviderCallMetadata.ModelVersionKey"/>, where the chat-client adapter reads it
-///     into <see cref="ProviderCallMetadata.ModelVersion"/>. The model's own description endpoint
-///     carries no digest, which is why the listing is used.
+///     <b>A catalog observation, not a version.</b> When the response reports its model, this decorator
+///     looks that model up in Ollama's local-model listing and stamps a
+///     <see cref="ProviderCatalogObservation"/> under <see cref="ProviderCallMetadata.CatalogObservationKey"/>,
+///     which the chat-client adapter reads into <see cref="ProviderCallMetadata.CatalogObservation"/>. A
+///     listing says only that, at observation time, this installed name had this digest; it does not prove
+///     the call ran those weights, and a cached observation (<see cref="ProviderCatalogObservation.FromCache"/>,
+///     with its original time) is weaker still. It is never stamped as
+///     <see cref="ProviderCallMetadata.ModelVersion"/>, and a requested or default model name is never used
+///     to attribute the answer.
 ///     </para>
 ///     <para>
-///     <b>A missing digest is "not reported", never a failed call.</b> If the lookup fails, or the
-///     listing does not carry the model, nothing is stamped and the call goes on; the audit record
-///     then says the version was not reported. A failed lookup is not cached, so the next call tries
-///     again; a found digest is cached per model name for a limited time (five minutes by default),
-///     so a busy host does not list the installed models on every call. A bare name and its
-///     <c>latest</c> tag are the same model.
+///     A missing observation is "not reported", never a failed call: a failed lookup is not cached, and a
+///     found digest is cached per model name (five minutes by default). A bare name and its <c>latest</c>
+///     tag are the same model. Only non-streaming responses are stamped.
 ///     </para>
 ///     <para>
-///     <b>A seed outside the 32-bit range is refused.</b> The Ollama client this library uses
-///     narrows the provider-neutral 64-bit seed to a 32-bit integer without a range check, which
-///     would silently run the call with a different seed. A seed that does not fit is refused with
-///     <see cref="ArgumentOutOfRangeException"/> before anything is sent, honoring the rule that an option
-///     is honored or refused, never changed. This is <b>defense in depth</b>: the
-///     <c>ChatClientProviderSessionFactory</c> in <c>DemaConsulting.AgentKit.Agents.ChatClient</c> already
-///     declares the same 32-bit range for a client that reports the provider <c>ollama</c> and refuses
-///     such a seed before any session exists, with or without this decorator. The two ranges are
-///     intentionally duplicated because the packages do not reference each other; this guard protects a
-///     host that wraps a raw client and calls it without that factory.
-///     </para>
-///     <para>
-///     Only non-streaming responses are stamped; streamed updates pass through unchanged.
-///     </para>
-///     <para>
-///     Disposing this decorator disposes the client it wraps, as every delegating client does; the
-///     Ollama API client used for the lookup is the caller's and is never disposed here. The class is
-///     safe for concurrent use.
+///     <b>A seed outside the 32-bit range is refused</b> before anything is sent, with the same exception
+///     a <see cref="OllamaCallCapabilities"/> profile raises: the Ollama client would otherwise narrow it
+///     silently. This is the raw-client defense in depth. Disposing this decorator disposes the client it
+///     wraps; the lookup client is the caller's. The class is safe for concurrent use.
 ///     </para>
 /// </remarks>
-/// <example>
-///     <code>
-///     var ollama = new OllamaApiClient(new Uri("http://localhost:11434"), "qwen3:8b");
-///     IChatClient client = new OllamaCallMetadataChatClient(ollama, ollama);
-///
-///     // The digest of the installed qwen3:8b rides on the response. The chat-client adapter reads
-///     // it into ProviderCallMetadata.ModelVersion; read it directly here.
-///     ChatResponse response = await client.GetResponseAsync("What is 2 + 2?");
-///     Console.WriteLine(response.AdditionalProperties?[ProviderCallMetadata.ModelVersionKey]);
-///     </code>
-/// </example>
 public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
 {
     /// <summary>
     ///     How long a found digest is remembered when the caller does not say.
     /// </summary>
     private static readonly TimeSpan DefaultDigestLifetime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    ///     A profile that declares only the seed and its Ollama range, used to refuse a seed the way
+    ///     every other layer does.
+    /// </summary>
+    private static readonly ProviderCapabilities SeedGuard = OllamaCallCapabilities.Create([ProviderCallOption.Seed]);
 
     /// <summary>
     ///     The client used to list the installed models.
@@ -83,9 +104,9 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     Digests found so far, keyed by the tagged model name, with when each was read.
+    ///     Observations made so far, keyed by the tagged model name.
     /// </summary>
-    private readonly ConcurrentDictionary<string, (string Digest, DateTimeOffset ReadAt)> _digests =
+    private readonly ConcurrentDictionary<string, ProviderCatalogObservation> _observations =
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -129,12 +150,12 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     }
 
     /// <summary>
-    ///     Forwards a request and stamps the answering model's digest on the response.
+    ///     Forwards a request and stamps a catalog observation of the reported model on the response.
     /// </summary>
     /// <param name="messages">The conversation, forwarded unchanged.</param>
     /// <param name="options">The caller's options, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
-    /// <returns>The wrapped client's response, with the digest stamped when it was found.</returns>
+    /// <returns>The wrapped client's response, with the observation stamped when it was found.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The seed does not fit Ollama's 32-bit seed.</exception>
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -145,12 +166,11 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
 
         var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
 
-        var model = response.ModelId ?? options?.ModelId ?? this.GetService<ChatClientMetadata>()?.DefaultModelId;
-        if (!string.IsNullOrWhiteSpace(model)
-            && await FindDigestAsync(model, cancellationToken).ConfigureAwait(false) is { } digest)
+        if (!string.IsNullOrWhiteSpace(response.ModelId)
+            && await ObserveAsync(response.ModelId, cancellationToken).ConfigureAwait(false) is { } observation)
         {
             response.AdditionalProperties ??= [];
-            response.AdditionalProperties[ProviderCallMetadata.ModelVersionKey] = digest;
+            response.AdditionalProperties[ProviderCallMetadata.CatalogObservationKey] = observation;
         }
 
         return response;
@@ -181,36 +201,30 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     /// <exception cref="ArgumentOutOfRangeException">The seed is outside the 32-bit integer range.</exception>
     private static void RefuseUnrepresentableSeed(ChatOptions? options)
     {
-        if (options?.Seed is { } seed && (seed < int.MinValue || seed > int.MaxValue))
+        if (options?.Seed is { } seed)
         {
-            // The same exception, parameter and wording the session factory's declared range raises
-            // (ProviderOptionLimits), so a host sees one contract whichever layer refuses first.
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                seed,
-                $"The provider 'ollama' accepts a Seed from {int.MinValue} to {int.MaxValue}. "
-                + "Nothing was sent; the seed is refused, never narrowed.");
+            SeedGuard.Prepare(new ProviderCallOptions { Seed = seed });
         }
     }
 
     /// <summary>
-    ///     Finds the digest of an installed model, from the cache or the server's listing.
+    ///     Observes an installed model in the catalog, from the cache or the server's listing.
     /// </summary>
     /// <remarks>
-    ///     Any failure other than cancellation yields <see langword="null"/>: the digest is audit
+    ///     Any failure other than cancellation yields <see langword="null"/>: the observation is audit
     ///     detail, and a failure to read it must not fail the call it describes.
     /// </remarks>
-    /// <param name="model">The model name, tagged or bare.</param>
+    /// <param name="model">The model name the response reported, tagged or bare.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>
-    /// <returns>The digest, or <see langword="null"/> when it could not be found.</returns>
-    private async Task<string?> FindDigestAsync(string model, CancellationToken cancellationToken)
+    /// <returns>The observation, or <see langword="null"/> when the catalog did not provide one.</returns>
+    private async Task<ProviderCatalogObservation?> ObserveAsync(string model, CancellationToken cancellationToken)
     {
         var key = OllamaContextWindow.Tagged(model);
         var now = _timeProvider.GetUtcNow();
 
-        if (_digests.TryGetValue(key, out var cached) && now - cached.ReadAt < _lifetime)
+        if (_observations.TryGetValue(key, out var cached) && now - cached.ObservedAt < _lifetime)
         {
-            return cached.Digest;
+            return cached with { FromCache = true };
         }
 
         try
@@ -223,8 +237,9 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
 
             if (found is { Digest: { Length: > 0 } digest })
             {
-                _digests[key] = (digest, now);
-                return digest;
+                var observation = new ProviderCatalogObservation(found.Name, digest, now, FromCache: false);
+                _observations[key] = observation;
+                return observation;
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

@@ -13,55 +13,36 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 /// </summary>
 /// <remarks>
 ///     <para>
-///     <b>One implementation for the whole stateless family.</b> Ollama, OpenAI and AI Foundry all
-///     reach this library as an <see cref="IChatClient"/>, and none of them keeps the conversation:
-///     every turn sends the whole message list again. Seeding a session is therefore starting a list,
-///     and releasing one is forgetting it. Writing that once means the mapping between this
-///     library's transcript entries and chat messages - the part most likely to rot, because
-///     tool-calling shapes differ between providers - exists in a single place.
+///     <b>One implementation for the whole stateless family.</b> Ollama, OpenAI and AI Foundry all reach
+///     this library as an <see cref="IChatClient"/>, and none keeps the conversation: every turn sends the
+///     whole message list again. Seeding a session is starting a list; releasing one is forgetting it. The
+///     mapping between transcript entries and chat messages therefore exists in a single place.
 ///     </para>
 ///     <para>
-///     <b>The window is supplied, because only the caller can know it - and is optional.</b> An
-///     <see cref="IChatClient"/> publishes no context window: the abstraction exposes a provider
-///     name, a provider URI and a default model identifier, and nothing about limits. One layer
-///     down the number is nearly always available - Ollama reports the loaded model's context
-///     length and takes a configured one, and for a hosted model the window is a published property
-///     of the model an application has already chosen. So it is asked for here, once, where the
-///     provider is configured, rather than guessed at by this library or defaulted to a number that
-///     would be wrong for most callers. A session built with <em>no</em> window performs no
-///     compaction: it reports a window no conversation can fill, so a
-///     <see cref="CompactingAgentSession"/> over it never rotates. That is the right shape for a
-///     single, tool-free call, which has no conversation to compact.
+///     <b>The window is supplied, and optional.</b> An <see cref="IChatClient"/> publishes no context
+///     window, so the caller states it once, where the provider is configured. A session built with
+///     <em>no</em> window performs no compaction (it reports a window no conversation can fill), which is
+///     right for a single, tool-free call.
 ///     </para>
 ///     <para>
-///     <b>Usage comes from the provider, because it is the only honest source - but from the last
-///     prompt, not from the turn's total.</b> A tool-using turn is several requests, and the
-///     <see cref="ChatResponse"/> the tool-invoking layer finally returns carries usage summed
-///     across all of them. The occupancy a rotation decision needs is the prompt of the
-///     <em>last</em> request, because by then the tool calls and their results are part of the
-///     conversation being sent; a <see cref="PromptSizeRecordingChatClient"/> installed beneath that
-///     layer sees each request separately and holds that figure. Every provider reached this way
-///     reports usage; one that does not is refused for a session with a finite window (a host that
-///     does not need compaction opts out with <c>requireUsage: false</c>, and the session then never
-///     rotates) and is <em>recorded as not reported</em> on the turn's metadata otherwise, never
-///     estimated around.
+///     <b>Usage comes from the provider - the last prompt, not the turn's total.</b> The response a
+///     tool-using turn returns sums usage across every request, but occupancy is the prompt of the
+///     <em>last</em> request, which a <see cref="PromptSizeRecordingChatClient"/> beneath the tool-invoking
+///     layer holds. A provider that reports no usage is refused for a session with a finite window (opt out
+///     with <c>requireUsage: false</c>; the session then never rotates) and is otherwise recorded as not
+///     reported, never estimated.
 ///     </para>
 ///     <para>
-///     <b>Per-call options are honored or refused, never ignored.</b> The session forwards options
-///     through <see cref="ChatOptions"/> and declares which ones through
-///     <see cref="Capabilities"/>; an option outside that declaration is refused before a request is
-///     made. It cannot verify that an arbitrary inner client honored what it forwarded, which is why
-///     the factory takes the set of supported options from the host that knows its client. In a
-///     session built with no tools no tool definition is ever placed on a request.
+///     <b>Per-call options are honored or refused, never ignored.</b> Options are prepared against
+///     <see cref="Capabilities"/>, the profile the host supplied, and forwarded through
+///     <see cref="ChatOptions"/>; the adapter cannot verify an arbitrary inner client applied them, which is
+///     why the host that knows its client declares the profile. A session built with no tools never places a
+///     tool definition on a request.
 ///     </para>
 ///     <para>
-///     <b>A session is obtained from <see cref="ChatClientProviderSessionFactory"/>.</b> That
-///     factory builds the pipeline this session runs on, and is the only thing that can: a client
-///     without the recorder beneath it reports no prompt size, and one without the tool-invoking
-///     layer above it emits tool calls nothing answers.
-///     </para>
-///     <para>
-///     Instances are not safe for concurrent use, consistent with <see cref="IProviderSession"/>.
+///     <b>A session is obtained from <see cref="ChatClientProviderSessionFactory"/></b>, which builds the
+///     pipeline it runs on. Instances are not safe for concurrent use, consistent with
+///     <see cref="IProviderSession"/>.
 ///     </para>
 /// </remarks>
 public sealed class ChatClientProviderSession : IProviderSession
@@ -189,34 +170,21 @@ public sealed class ChatClientProviderSession : IProviderSession
     /// <inheritdoc/>
     /// <remarks>
     ///     <para>
-    ///     The provider's own count of the last prompt it was sent, which is exactly the occupancy a
-    ///     rotation decision needs, taken against the window this session was given. Deliberately not
-    ///     the total a tool-using turn is billed for, which is larger than the conversation ever was.
+    ///     The provider's own count of the last prompt it was sent, taken against the window this session
+    ///     was given - the occupancy a rotation decision needs, not the larger total a tool-using turn is
+    ///     billed for. Before the first turn it is zero, because nothing has been sent.
     ///     </para>
     ///     <para>
-    ///     <b>Before the first turn it is zero, because nothing has been sent.</b> A stateless
-    ///     provider receives the conversation with the request, so a session that has not sent one
-    ///     occupies nothing of the provider's window - including immediately after a rotation, when
-    ///     the replacement holds a seed the provider has not seen yet.
+    ///     <b>A provider that answers without reporting usage is never guessed at.</b> For a session with a
+    ///     finite window usage is required by default: such a turn is refused with an error naming
+    ///     <c>requireUsage</c> and <c>windowTokens</c>, before anything is recorded. The provider (and any
+    ///     tools it ran) has by then completed the turn, so the session is <em>retired</em>: every later send
+    ///     fails with the reason. Only a session with no window, or built with <c>requireUsage: false</c>,
+    ///     records the turn with usage not reported and occupancy zero; it never rotates.
     ///     </para>
     ///     <para>
-    ///     <b>A provider that answers without reporting usage is never guessed at.</b> Knowing when
-    ///     the window is filling is the one thing this library needs a token count for, and
-    ///     estimating it would mean quietly guessing forever at the single fact the whole
-    ///     arrangement turns on. For a session with a finite window, usage is therefore required by
-    ///     default: a turn the provider answers without reporting it is refused with an error naming
-    ///     <c>requireUsage</c> and <c>windowTokens</c>, before anything is recorded. The provider
-    ///     (and any tools it ran) has by then completed the turn, so the session is <em>retired</em>:
-    ///     every later send fails with the reason instead of repeating work against a transcript that
-    ///     no longer matches the provider. Only a session
-    ///     with no window, or a factory built with <c>requireUsage: false</c>, records the turn with
-    ///     usage <em>not reported</em> and occupancy at zero; such a session never rotates, because
-    ///     compaction cannot happen without usage.
-    ///     </para>
-    ///     <para>
-    ///     <b>With no window there is no compaction.</b> The window reported is
-    ///     <see cref="int.MaxValue"/>, which no conversation can fill, so the occupancy is still
-    ///     reported but a <see cref="CompactingAgentSession"/> over this session never rotates.
+    ///     With no window the reported window is <see cref="int.MaxValue"/>, so a
+    ///     <see cref="CompactingAgentSession"/> over this session never rotates.
     ///     </para>
     /// </remarks>
     public ContextUsage CurrentUsage
@@ -240,21 +208,25 @@ public sealed class ChatClientProviderSession : IProviderSession
         }
     }
 
-    /// <inheritdoc/>
+    /// <inheritdoc cref="IProviderSession.SendAsync(string, CancellationToken)"/>
+    /// <remarks>
+    ///     Forwards to the option-aware overload with <see cref="ProviderCallOptions.Default"/>; kept on
+    ///     the class because an interface's default member is not reachable through the class.
+    /// </remarks>
     public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
         SendAsync(message, ProviderCallOptions.Default, cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>
     ///     <para>
-    ///     The options are validated and checked against <see cref="Capabilities"/> before a request
-    ///     is made, so an option the client was not declared to honor fails with nothing sent
-    ///     (<see cref="ProviderOptionNotSupportedException"/>), and so does a value outside the range the
-    ///     declaration allows, such as an Ollama seed beyond 32 bits
+    ///     The options are prepared against <see cref="Capabilities"/> before a request is made, so an
+    ///     option the profile does not declare fails with nothing sent
+    ///     (<see cref="ProviderOptionNotSupportedException"/>), and so does an invalid value or one
+    ///     outside the declared limits, such as an Ollama seed beyond 32 bits
     ///     (<see cref="ArgumentOutOfRangeException"/>; the seed is refused, never narrowed).
     ///     Accepted options reach the provider through <see cref="ChatOptions"/>; a value the
     ///     session's model selection also carries (the output-token ceiling) is overridden by the
-    ///     per-call one. The metadata on the returned turn records the options the call ran with.
+    ///     per-call one. The metadata on the returned turn records the request and what was sent.
     ///     </para>
     ///     <para>
     ///     <b>A failure after the provider completed the turn retires the session.</b> Once the
@@ -275,7 +247,6 @@ public sealed class ChatClientProviderSession : IProviderSession
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
-        ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(IsReleased, this);
 
         if (_retiredBecause is not null)
@@ -290,8 +261,7 @@ public sealed class ChatClientProviderSession : IProviderSession
         cancellationToken.ThrowIfCancellationRequested();
 
         // Refused before anything is built or sent: an option is honored or refused, never ignored.
-        options.Validate();
-        _settings.Capabilities.ThrowIfUnsupported(options);
+        var prepared = _settings.Capabilities.Prepare(options);
 
         // Answer first, record second. The turn is sent as this conversation plus the new message
         // without either joining it, so a provider that fails, times out or is cancelled mid-flight
@@ -309,7 +279,7 @@ public sealed class ChatClientProviderSession : IProviderSession
         var startedAt = _settings.TimeProvider.GetUtcNow();
         var timestamp = _settings.TimeProvider.GetTimestamp();
 
-        var response = await _client.GetResponseAsync(outgoing, BuildChatOptions(options), cancellationToken)
+        var response = await _client.GetResponseAsync(outgoing, BuildChatOptions(prepared), cancellationToken)
             .ConfigureAwait(false);
 
         var duration = _settings.TimeProvider.GetElapsedTime(timestamp);
@@ -336,7 +306,7 @@ public sealed class ChatClientProviderSession : IProviderSession
                 entries.AddRange(ToTranscriptEntries(produced));
             }
 
-            turn = new ProviderTurn(response.Text, entries, BuildMetadata(options, response, startedAt, duration));
+            turn = new ProviderTurn(response.Text, entries, BuildMetadata(prepared, startedAt, duration));
         }
         catch (Exception exception)
         {
@@ -383,7 +353,7 @@ public sealed class ChatClientProviderSession : IProviderSession
     /// <returns>The options to send, or <see langword="null"/> for none.</returns>
     private ChatOptions? BuildChatOptions(ProviderCallOptions options)
     {
-        if (_tools is null && options.Requested.Count == 0)
+        if (_tools is null && options is { MaxOutputTokens: null, Temperature: null, Seed: null, ResponseFormat: ChatResponseFormatText })
         {
             return null;
         }
@@ -402,28 +372,17 @@ public sealed class ChatClientProviderSession : IProviderSession
         chatOptions.Temperature = options.Temperature;
         chatOptions.Seed = options.Seed;
 
-        switch (options.ResponseFormat)
+        if (options.ResponseFormat is not ChatResponseFormatText)
         {
-            case ProviderResponseFormat.JsonSchemaFormat schema:
-                chatOptions.ResponseFormat = ChatResponseFormat.ForJsonSchema(
-                    schema.Schema,
-                    schema.Name,
-                    schema.Description);
+            chatOptions.ResponseFormat = options.ResponseFormat;
+        }
 
-                // The OpenAI-compatible mapping (Microsoft.Extensions.AI.OpenAI) reads the strict flag
-                // from the key "strict"; other providers ignore it. Pinned by a wire test.
-                chatOptions.AdditionalProperties = new AdditionalPropertiesDictionary
-                {
-                    [StrictKey] = schema.Strict,
-                };
-                break;
-
-            case { Kind: ProviderResponseFormatKind.Json }:
-                chatOptions.ResponseFormat = ChatResponseFormat.Json;
-                break;
-
-            default:
-                break;
+        // The OpenAI-compatible mapping (Microsoft.Extensions.AI.OpenAI) reads the strict flag from
+        // the key "strict"; other providers ignore it. A schema is always sent strict. Pinned by a
+        // wire test.
+        if (options.ResponseFormat is ChatResponseFormatJson { Schema: not null })
+        {
+            chatOptions.AdditionalProperties = new AdditionalPropertiesDictionary { [StrictKey] = true };
         }
 
         return chatOptions;
@@ -432,93 +391,34 @@ public sealed class ChatClientProviderSession : IProviderSession
     /// <summary>
     ///     Describes one finished call for audit, reporting only what the provider revealed.
     /// </summary>
-    /// <param name="options">The options the call was made with.</param>
-    /// <param name="response">The response the turn finished with.</param>
+    /// <remarks>
+    ///     The model, revision, catalog observation, finish reason and usage come only from the
+    ///     recorder's per-request facts. The model identifier is what the last request's response
+    ///     named; it is never filled from the selection, the client's default or an earlier request.
+    /// </remarks>
+    /// <param name="options">The prepared options the call was made with.</param>
     /// <param name="startedAt">When the call started.</param>
     /// <param name="duration">How long it took.</param>
     /// <returns>The call's metadata; every fact the provider did not reveal is explicitly absent.</returns>
-    private ProviderCallMetadata BuildMetadata(
-        ProviderCallOptions options,
-        ChatResponse response,
-        DateTimeOffset startedAt,
-        TimeSpan duration)
-    {
-        var (finish, rawFinish) = MapFinishReason(_recorder.LastFinishReason ?? response.FinishReason);
-
-        return new ProviderCallMetadata
+    private ProviderCallMetadata BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration) =>
+        new()
         {
             Provider = _settings.ProviderName,
-            // Only what the provider returned: the model the selection asked for or the client's
-            // default is a request, not a fact, since a routing or fallback provider may serve another.
-            ModelId = _recorder.LastModelId ?? response.ModelId,
-            ModelVersion = _recorder.LastModelVersion ?? ReadVersion(response),
-            Usage = new ProviderTokenUsage(response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount),
-            FinishReason = finish,
-            RawFinishReason = rawFinish,
+            RequestedModelId = _settings.RequestedModelId,
+            ModelId = _recorder.LastModelId,
+            ModelVersion = _recorder.LastModelVersion,
+            CatalogObservation = _recorder.LastCatalogObservation,
+            Usage = _recorder.TurnUsage,
+            FinishReason = _recorder.LastFinishReason,
             StartedAt = startedAt,
             Duration = duration,
-            EffectiveOptions = options with
-            {
-                MaxOutputTokens = options.MaxOutputTokens ?? _settings.SelectionMaxOutputTokens,
-            },
-            StructuredOutput = options.ResponseFormat.Kind == ProviderResponseFormatKind.JsonSchema
+            RequestedOptions = options,
+            SentOptions = options with { MaxOutputTokens = options.MaxOutputTokens ?? _settings.SelectionMaxOutputTokens },
+            StructuredOutput = options.ResponseFormat is ChatResponseFormatJson { Schema: not null }
                 ? StructuredOutputMode.Native
                 : StructuredOutputMode.None,
         };
-    }
 
-    /// <summary>
-    ///     Reads the model version a decorator stamped on a response, if one did.
-    /// </summary>
-    /// <param name="response">The response.</param>
-    /// <returns>The version, or <see langword="null"/> when none was stamped.</returns>
-    internal static string? ReadVersion(ChatResponse response)
-    {
-        return response.AdditionalProperties is { } properties
-            && properties.TryGetValue(ProviderCallMetadata.ModelVersionKey, out var value)
-            && value is string version
-            && !string.IsNullOrWhiteSpace(version)
-                ? version
-                : null;
-    }
-
-    /// <summary>
-    ///     Maps a provider's finish reason to the library's, keeping the raw string for one it has no
-    ///     name for.
-    /// </summary>
-    /// <param name="reason">The provider's finish reason, if it gave one.</param>
-    /// <returns>The mapped reason and, for an unnamed one, the provider's own string.</returns>
-    internal static (ProviderFinishReason Reason, string? Raw) MapFinishReason(ChatFinishReason? reason)
-    {
-        if (reason is not { } value)
-        {
-            return (ProviderFinishReason.NotReported, null);
-        }
-
-        if (value == ChatFinishReason.Stop)
-        {
-            return (ProviderFinishReason.Stop, null);
-        }
-
-        if (value == ChatFinishReason.Length)
-        {
-            return (ProviderFinishReason.Length, null);
-        }
-
-        if (value == ChatFinishReason.ContentFilter)
-        {
-            return (ProviderFinishReason.ContentFilter, null);
-        }
-
-        if (value == ChatFinishReason.ToolCalls)
-        {
-            return (ProviderFinishReason.ToolCalls, null);
-        }
-
-        return string.Equals(value.Value, "error", StringComparison.OrdinalIgnoreCase)
-            ? (ProviderFinishReason.Error, null)
-            : (ProviderFinishReason.Other, value.Value);
-    }
     /// <summary>
     ///     Gets a value indicating whether this session has been released.
     /// </summary>
@@ -632,14 +532,16 @@ public sealed class ChatClientProviderSession : IProviderSession
 ///     What the factory resolved for one session: the options it honors, whether usage is required,
 ///     and the facts needed to describe a call.
 /// </summary>
-/// <param name="Capabilities">The per-call options the session's client is declared to honor.</param>
+/// <param name="Capabilities">The profile the host declared for the session's client.</param>
 /// <param name="RequireUsage">Whether a turn that reports no usage is refused.</param>
 /// <param name="ProviderName">The provider's name, for the call metadata.</param>
+/// <param name="RequestedModelId">The model the host's selection named, or <see langword="null"/>.</param>
 /// <param name="SelectionMaxOutputTokens">The selection's output ceiling, or <see langword="null"/>.</param>
 /// <param name="TimeProvider">The clock timing each call.</param>
 internal sealed record ChatClientSessionSettings(
     ProviderCapabilities Capabilities,
     bool RequireUsage,
     string ProviderName,
+    string? RequestedModelId,
     int? SelectionMaxOutputTokens,
     TimeProvider TimeProvider);
