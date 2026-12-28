@@ -62,6 +62,9 @@ session's event handler would answer turns and report no occupancy at all. See
   makes its accounting drift; see *CopilotProviderSessionFactory Unit Design*.
 - **`_unusableReason`** (`string?`) — Why this session may no longer be used, or null while it may.
   Invariant: it latches — once set, never cleared. The failure's text it quotes is redacted.
+- **`_sessionMaxAiCredits`** (`double?`) — The AI-credit ceiling the runtime last accepted for this session, or null
+  while none has been set. Invariant: assigned only after the runtime accepted the limit, never cleared (the SDK cannot
+  clear it); reported as the effective `MaxAiCredits` of every call that did not ask for one.
 - **`_signIn`** (`CopilotSignInPlan?`) — The sign-in of the runtime the session runs on, whose tokens
   are redacted from the runtime text a refusal quotes and from a turn's relayed failure, or null to
   redact token-shaped text only.
@@ -186,12 +189,20 @@ differs from the model (a dated or versioned name — Copilot publishes no diges
 summed over the turn's model calls (or not reported — never zero); the finish reason of the last call, mapped from the
 runtime's OpenAI-style vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with
 the raw string kept, an absent one is `NotReported`); the start time and the duration measured around the credit-limit
-update and the send; the options as requested; and structured output `None`, because Copilot enforces no format (a typed
+update and the send; the options as requested, with the credit ceiling the call actually ran under (an earlier call's, when
+this one set none); and structured output `None`, because Copilot enforces no format (a typed
 call stamps `Prompt` itself). Nothing is estimated.
 
 **The two options Copilot carries.** The tool-turn limit rides on the request. The credit limit is the
 session's in the SDK, so it is set just in time and stays in force for the session's later calls; it must
-exceed what the session has already used, which a runtime enforces. Neither is ever applied silently:
+exceed what the session has already used, which a runtime enforces. It cannot be cleared or restored: the
+only typed route, `SessionUpdateExecutionOptions.Limits`, is documented "pass null to clear" but is serialized
+only when non-null, so a null patch is the omitted field, which the SDK documents as retaining the current
+value, and restoring a previous number is no better (there may be none, and the runtime refuses a ceiling not
+above what the session has used). The session therefore remembers the ceiling the runtime last accepted
+(`_sessionMaxAiCredits`, set only after the runtime accepted it) and reports it as the effective `MaxAiCredits`
+of every call that did not ask for one, so the audit record states the ceiling the call ran under; a later call
+that sets another replaces it. Neither option is ever applied silently:
 an unverified runtime refuses the tool-turn option, so a caller cannot believe a single-turn call
 cannot loop when the runtime would ignore the field.
 

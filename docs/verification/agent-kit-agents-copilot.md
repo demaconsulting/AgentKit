@@ -601,10 +601,11 @@ leaves the TRX in `artifacts/live/` too, and the log beside it when
 
 ### Live Scenarios
 
-Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-five tests cover
+Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-six tests cover
 twenty-four scenarios; the image-delivery scenario, L8, is two tests, the agent scenario, L10, is three, the
 ambient-server scenario, L12, is four, and the MCP-source scenario, L14, is six. L16 to L18 are in
-`CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (seven tests: T1, T1b, T2, T3,
+`CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (eight tests: T1, T1b, T2, the
+hermetic `ZeroTurnProbe_Classification_NeedsRuntimeEvidenceToHonor` theory that needs no opt-in, T3,
 T3b, T4 and T5) in `CopilotToolFreeLiveTests`.
 
 | # | Test | Recorded result |
@@ -651,7 +652,7 @@ The tool-free scenarios, in `CopilotToolFreeLiveTests`, are:
 | --- | --- | --- |
 | T1 | `NoTools_ProductionSession_ExposesNoTool` | Pass; zero tools listed, installed and bundled |
 | T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass; an empty allow-list alone also lists none |
-| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Pass; installed ignores the limit, bundled honors it |
+| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Passed with the earlier call-counting probe; installed ignores the limit, bundled made no call (stricter probe not yet run) |
 | T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` | Pass; metadata reported, limit accepted |
 | T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass; completes on bundled, refused on installed |
 | T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass; one attempt, prompt mode recorded |
@@ -798,8 +799,8 @@ selected runtime fails every test with the refusal; on the installed variants th
 working as designed against a machine without a supported CLI, and the refusal's text, which the fixture writes to the
 run's log as "Runtime start refused: …", is the evidence. A failure of L0 means the runtime that started is not the one
 selected or not a supported version. A failure of T1 means a no-tools session exposes a tool on the real runtime, or the
-runtime reports no listing; of T2, that the version gate claims a runtime on which a zero-turn request still made a
-model call; of T3, that the call metadata or the credit limit is not what the runtime accepts and reports; of T3b, that
+runtime reports no listing; of T2, that the version gate claims a runtime on which the zero-turn probe's verdict was not
+honored (a model call was made, or the runtime's own events do not show it took and finished the request); of T3, that the call metadata or the credit limit is not what the runtime accepts and reports; of T3b, that
 the gate and the capability disagree; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that
 the runtime refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on
 the real runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b,
@@ -826,7 +827,9 @@ The tool-free scenarios (T1 to T5) were run on 2026-12-28, on Windows 11 (build 
 on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI and the runtime bundled with
 the SDK. All seven passed on each, and the whole suite (42 tests) passed on each. The measurements that matter: a
 session opened through the production path with an empty allow-list and every built-in excluded lists **zero** tools on
-both; a request limited to zero model turns made one model call on the installed CLI and none on the bundled runtime,
+both; a request limited to zero model turns made one model call on the installed CLI and none on the bundled runtime
+(measured with the earlier probe that counted model calls only, which could not tell a runtime refusal from a
+client-side one; the stricter T2, which also needs the runtime's own events, has not been run),
 which is why the tool-turn gate names the bundled runtime's version; a no-tools call through the high-level API reported
 the provider, the model the runtime resolved, its version, the tokens, the finish reason and the duration, and accepted
 a credit limit; and the runtime accepted the catalog capability override.

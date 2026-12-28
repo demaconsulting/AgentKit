@@ -441,6 +441,29 @@ public class CopilotSessionObserverTests
     }
 
     /// <summary>
+    ///     Proves a last call that states no model or provider-returned model leaves them absent, rather
+    ///     than leaving an earlier call's standing as the one that answered the turn.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_LastCallOmittingTheModel_ClearsTheEarlierCallsModel()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act: a tool loop whose first call names its models and whose last does not
+        observer.OnEvent(CopilotEvents.AssistantUsage(1000, 20, model: "first", responseModel: "first-dated", finishReason: "tool_calls"));
+        observer.OnEvent(CopilotEvents.AssistantUsage(1500, 30, model: null, finishReason: "stop"));
+
+        // Assert: the last call's facts are the call's, including what it left out; tokens are still summed
+        var call = observer.CurrentCall;
+        Assert.Null(call.Model);
+        Assert.Null(call.ResponseModel);
+        Assert.Equal("stop", call.FinishReason);
+        Assert.Equal(2500, call.InputTokens);
+        Assert.Equal(2, call.ModelCalls);
+    }
+
+    /// <summary>
     ///     Proves a turn in which the runtime reported no model call has no figures, rather than zero
     ///     tokens: absent is not zero, and an audit record must be able to tell them apart.
     /// </summary>

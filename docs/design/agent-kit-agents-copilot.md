@@ -210,7 +210,8 @@ immediately before the prompt (the SDK's limit is the session's) and bounded bel
 30 as a limit of the declaration (`ArgumentOutOfRangeException` below it), and the tool-turn limit, which
 rides on the request but is declared **only on a runtime version verified to honor it**
 (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that the installed CLI the suite ran against
-ignores the field and the runtime bundled with the SDK honors it, so the gate fails closed everywhere
+ignores the field, and the runtime bundled with the SDK made no model call and refused the request (the value awaits
+confirmation by the stricter probe, which needs the runtime's own events, not just zero calls), so the gate fails closed everywhere
 unverified, including a version the runtime did not report or that does not parse.
 
 The factory declares from the version the runtime already reported to the *host's* earlier

@@ -266,6 +266,82 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
+    ///     Proves a usage refusal, which arrives after the provider has completed the turn, retires the
+    ///     session: later sends fail clearly and make no request, rather than repeating work against a
+    ///     transcript that no longer matches the provider.
+    /// </summary>
+    /// <remarks>
+    ///     By the time usage is checked the tool-invoking layer has already run the turn, tools and all.
+    ///     Leaving the session reusable would send the next message over a transcript missing that turn.
+    /// </remarks>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession()
+    {
+        // Arrange: a windowed session over a client that answers once without usage, with a good
+        // answer behind it that a reusable session would have asked for
+        var client = new RecordingChatClient()
+            .Queue(RecordingChatClient.AnswerWithoutUsage("completed"))
+            .Queue("never asked for", inputTokens: 50);
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, 8000),
+            EmptySeed());
+
+        // Act: the refused turn, then another send
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("first", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("second", TestContext.Current.CancellationToken));
+
+        // Assert: the later send names the retirement and the cause, and the provider was not asked again
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Contains("without reporting token usage", later.Message, StringComparison.Ordinal);
+        Assert.Single(client.Requests);
+    }
+
+    /// <summary>
+    ///     Proves any other failure after the provider has completed the turn, here a turn that cannot be
+    ///     turned into transcript entries, retires the session and leaves the transcript untouched.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_TurnCannotBeBuiltAfterTheProviderAnswered_RetiresTheSession()
+    {
+        // Arrange: an answer carrying a tool call whose argument cannot be rendered
+        var client = new RecordingChatClient()
+            .Queue(
+                RecordingChatClient.Answer(
+                    [
+                        new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", new Dictionary<string, object?> { ["path"] = new UnrenderableArgument() })]),
+                        new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call-1", "42")]),
+                        new ChatMessage(ChatRole.Assistant, "done"),
+                    ],
+                    inputTokens: 100))
+            .Queue("never asked for", inputTokens: 100);
+        await using var session = await CreateSessionAsync(client, EmptySeed());
+
+        // Act: the turn fails while it is being recorded, then another send
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("first", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("second", TestContext.Current.CancellationToken));
+
+        // Assert: the session is retired with the cause named, and the provider was not asked again
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be rendered", later.Message, StringComparison.Ordinal);
+        Assert.Single(client.Requests);
+    }
+
+    /// <summary>
+    ///     A tool argument whose rendering fails, standing for any fault while a completed turn is recorded.
+    /// </summary>
+    private sealed class UnrenderableArgument
+    {
+        /// <inheritdoc/>
+        public override string ToString() => Render();
+
+        private static string Render() => throw new InvalidOperationException("The argument cannot be rendered.");
+    }
+
+    /// <summary>
     ///     Proves a turn the provider fails leaves the session exactly as it was, with no message
     ///     recorded for an answer that never came.
     /// </summary>
@@ -329,8 +405,8 @@ public class ChatClientProviderSessionTests
 
     /// <summary>
     ///     Proves a session with a finite window refuses a provider answer that reports no usage by
-    ///     default, with a message naming both settings the application can change, and leaves the
-    ///     session as it was.
+    ///     default, with a message naming both settings the application can change, and records
+    ///     nothing of the refused turn.
     /// </summary>
     /// <remarks>
     ///     This is the default, not an opt-in: a windowed session that cannot read its occupancy would
@@ -339,10 +415,9 @@ public class ChatClientProviderSessionTests
     [Fact]
     public async Task ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings()
     {
-        // Arrange: a default factory with a finite window, over a client reporting no usage, then usage
+        // Arrange: a default factory with a finite window, over a client reporting no usage
         var client = new RecordingChatClient()
-            .Queue(RecordingChatClient.AnswerWithoutUsage("lost answer"))
-            .Queue("kept answer", inputTokens: 50);
+            .Queue(RecordingChatClient.AnswerWithoutUsage("lost answer"));
         await using var session = await CreateSessionAsync(
             new ChatClientProviderSessionFactory(client, 8000),
             EmptySeed());
@@ -355,11 +430,8 @@ public class ChatClientProviderSessionTests
         Assert.Contains("requireUsage", exception.Message, StringComparison.Ordinal);
         Assert.Contains("windowTokens", exception.Message, StringComparison.Ordinal);
         Assert.Contains("8,000", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("retired", exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, session.CurrentUsage.UsedTokens);
-
-        // The session is unchanged: the next turn does not carry the refused message or its answer
-        await session.SendAsync("kept", TestContext.Current.CancellationToken);
-        Assert.DoesNotContain(client.LastMessages, message => message.Text.Contains("lost", StringComparison.Ordinal));
     }
 
     /// <summary>

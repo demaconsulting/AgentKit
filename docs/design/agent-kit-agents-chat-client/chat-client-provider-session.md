@@ -31,7 +31,8 @@ installed beneath the loop sees each request separately and holds that figure. S
 **Usage is required for a finite window.** A session with a window can compact only by reading how full it
 is from the provider's usage, so the factory requires usage by default whenever it was given a window. A
 turn the provider answers without reporting any is refused, on the first turn, with an error naming
-`requireUsage` and `windowTokens` (the provider was reached; the session is left unchanged), rather than
+`requireUsage` and `windowTokens`, and the session is retired because the provider has already completed that
+turn (see the send algorithm below), rather than
 leaving a session that silently never rotates; nothing is estimated. Usage stays optional for a session
 with no window, which has nothing to compact, and for a host that explicitly builds the factory with
 `requireUsage: false`: the turn then stands, with usage recorded as not reported on the call metadata and
@@ -160,7 +161,8 @@ the call.
 
 **Algorithm:**
 
-1. Reject a null message and null options, a released session and a canceled token.
+1. Reject a null message and null options, a released session, a retired session (throwing
+   `InvalidOperationException` that names why it was retired, before anything is sent) and a canceled token.
 2. Validate the options, then check them against `Capabilities`. An invalid option, one the client
    was not declared to honor, or a value outside a declared limit (an Ollama seed beyond 32 bits) throws
    before anything is built or sent, so the session is unchanged.
@@ -168,14 +170,28 @@ the call.
    `BuildChatOptions`, timing the call with the settings' clock; neither joins the conversation yet.
 4. Where usage is required (the factory's default for a finite window) and the recorder still holds no
    prompt size — no request this session made reported usage at all — refuse the turn with
-   `InvalidOperationException`, before anything is recorded. The message states that the session cannot
-   tell when its window (given in tokens, when there is one) is filling and would never compact, and names
-   `requireUsage: false` as the opt-out and `windowTokens` as the setting a single call does not need.
-5. Append the message and every message the pipeline produced — which, for a tool-using turn, includes the
-   calls and the results the loop obtained for them — so the next turn sends again a history the provider has
-   already seen.
-6. Map each produced message to the transcript entries it contributes and return them with the answer
-   and the metadata built by `BuildMetadata`.
+   `InvalidOperationException` without recording it, and **retire the session** (see below). The message
+   states that the session cannot tell when its window (given in tokens, when there is one) is filling and
+   would never compact, names `requireUsage: false` as the opt-out and `windowTokens` as the setting a single
+   call does not need, and says the session is retired.
+5. Map each produced message to the transcript entries it contributes and build the returned
+   `ProviderTurn` from the answer, the entries and the metadata built by `BuildMetadata`. Steps 4 and 5 run
+   under one guard: nothing in the session's conversation has been touched yet, and any failure in them
+   retires the session.
+6. Only then append the message and every message the pipeline produced — which, for a tool-using turn,
+   includes the calls and the results the loop obtained for them — so the next turn sends again a history
+   the provider has already seen, and return the turn.
+
+**A failure after the provider has completed the turn retires the session.** By step 4 the tool-invoking
+layer has already run the turn, tools and their side effects included, so the provider is ahead of this
+session's conversation. Leaving the session reusable would let the next send repeat that work against a
+history that no longer matches the provider. Reconciling by appending the turn and then throwing was
+rejected: the caller never receives the turn, so the engine's own transcript would still disagree with the
+session's. The session therefore records the failure's reason, and every later send throws
+`InvalidOperationException` naming it and telling the application to create a new session (a
+`CompactingAgentSession` seeds a replacement from its own transcript, which is the state known to be good).
+A failure of the provider itself, which cannot have completed the turn, or a cancellation, leaves the
+session as it was.
 
 The occupancy needs no recording step here: the recorder already holds it, having seen the last
 request go past on its way to the provider. Where usage is not required — a session with no window, or a
@@ -183,7 +199,7 @@ factory built with `requireUsage: false` — and none was reported, the turn sta
 reported and the occupancy stays at zero, so the session never rotates on a guess, and, having no figure to
 compact from, never rotates at all.
 
-**Preconditions:** `message` and `options` are not null; the session is not released; cancellation has
+**Preconditions:** `message` and `options` are not null; the session is not released and not retired; cancellation has
 not been requested.
 
 **Postconditions:** On success, the conversation holds the message and everything the turn produced,
@@ -307,7 +323,9 @@ arguments are recorded for what they say about the call rather than to be parsed
 | An out-of-range option | `ArgumentOutOfRangeException` propagates, before anything is sent |
 | An option the client is not declared to honor | `ProviderOptionNotSupportedException`, before anything is sent |
 | A value outside a declared limit (Ollama seed) | `ArgumentOutOfRangeException`, before anything is sent |
-| No usage reported, and usage is required (default for a window) | `InvalidOperationException` propagates |
+| No usage reported, and usage is required (default for a window) | `InvalidOperationException` propagates; the session is retired |
+| Any other failure building the turn after the provider answered | The failure propagates; the session is retired |
+| Any send on a retired session | `InvalidOperationException` naming the cause; nothing is sent |
 | No usage reported, and usage is not required | Not an error: usage is recorded as not reported |
 
 The refusal of a turn that leaves no prompt size recorded is the one condition here that is not a

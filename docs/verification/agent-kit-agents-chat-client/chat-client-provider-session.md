@@ -66,7 +66,8 @@ accumulated conversation, any occupancy figure that is not the last prompt the p
 is not taken against the supplied window, any non-zero reading before a first turn, any turn accepted
 with no usage reported when usage is required, which includes any finite window by default, any turn
 refused for no usage when it is not required (no window, or an explicit opt-out), any refusal message that
-does not name `requireUsage` and `windowTokens`, any refused turn that changes the session,
+does not name `requireUsage` and `windowTokens`, any refused turn that changes the session's conversation
+or leaves the session usable, any send on a retired session that reaches the provider or does not name why,
 any tool call recorded without its identifier, any answer recorded twice, any released session that
 accepts a turn, any disposal that reaches the caller's client, any tool definition reaching the
 provider from a session built with none, any option silently dropped or sent after being refused, any seed
@@ -148,7 +149,8 @@ the two cannot be confused.
 - `ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn`
 - `ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings`
 - `ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses`
-
+- `ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession`
+- `ChatClientProviderSession_Send_TurnCannotBeBuiltAfterTheProviderAnswered_RetiresTheSession`
 Error path, over a factory built to require usage. The first scripts a client answering normally while
 reporting no usage at all, and asserts the turn fails with an `InvalidOperationException` whose
 message names the missing fact and the remedy. The message is asserted rather than only the exception
@@ -158,9 +160,12 @@ and asserts the first turn stands with its figure and the second is refused rath
 first's — so a provider that stops reporting cannot freeze the occupancy below the rotation threshold.
 The third is the default: a factory built with a window and no `requireUsage` setting, over a client that
 reports no usage, refuses the first turn with an `InvalidOperationException` whose message names
-`requireUsage` and `windowTokens` and the window figure, and a further turn shows the refused message
-never joined the conversation. The fourth is the explicit side: `requireUsage: true` with no window still
-refuses. The boundary on the other side — one request within a turn reporting none, when an earlier one
+`requireUsage` and `windowTokens` and the window figure and says the session is retired, with nothing of the
+refused turn in the conversation. The fourth is the explicit side: `requireUsage: true` with no window still
+refuses. The fifth and sixth cover the retirement: after a usage refusal, and after a completed turn whose
+tool-call arguments cannot be rendered into transcript entries, a further send throws an
+`InvalidOperationException` that says the session is retired and names the cause, and the scripted client shows
+it received no second request. The boundary on the other side — one request within a turn reporting none, when an earlier one
 reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
 Verification Design*.
 

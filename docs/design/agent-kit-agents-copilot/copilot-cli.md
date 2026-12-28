@@ -34,11 +34,15 @@ verify the started runtime.
   the project file's comment beside that reference says to revisit it whenever the SDK is updated.
 - **`MaxToolTurnsMinimumVersion`** (`Version?`, internal) — the first runtime version **verified** to honor a
   per-request limit on model turns (`MessageOptions.MaxToolTurns`), or null when none is. Set from evidence: the opt-in
-  live suite sends a request limited to zero model turns and counts the model calls. The installed CLI the suite ran
-  against made one (it ignores the field); the runtime bundled with the SDK made none and refused the request (it honors
-  it). The gate's value is the bundled runtime's version, held in source. The gate is the first version verified, not
-  the first that honors it: versions in between were not probed and are refused. It moves only when that probe has
-  passed on the version it names.
+  live suite sends an unlimited control request, which must make a model call, then a request limited to zero model
+  turns, and credits a runtime with honoring the field only when it took and finished that request (its own
+  user-message and idle events) and made no model call; zero calls alone is *inconclusive*, since a request refused
+  before it was sent makes none either. The installed CLI the suite ran against made one (it ignores the field); the
+  runtime bundled with the SDK made none and refused the request, which the earlier, call-counting probe took as
+  honoring it but could not tell from a client-side refusal, so the value awaits a run of the stricter probe. The
+  gate's value is the bundled runtime's version, held in source. The gate is the first version verified, not
+  the first that honors it: versions in between were not probed and are refused. It moves only when the stricter
+  probe has passed on the version it names.
 - **`SupportedProtocolVersion`** (`const int`, internal) — the protocol version the SDK speaks and
   accepts, revisited with `MinimumVersion`.
 - **`VersionProbeTimeout`** (`TimeSpan`, internal) — two minutes. A cold first run of a CLI version

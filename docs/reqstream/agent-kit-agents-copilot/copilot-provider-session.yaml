@@ -287,14 +287,20 @@ sections:
               The session shall send an accepted tool-turn limit on the request, shall set an accepted
               credit limit on the session immediately before the prompt is sent, shall refuse a credit
               limit below the smallest the SDK documents as a limit of its declaration, and shall
-              leave the session unchanged when the runtime refuses the limit.
+              leave the session unchanged when the runtime refuses the limit, and shall carry the
+              ceiling it set as the session's, reporting it on the effective options of every later
+              call that ran under it.
             justification: |
               The tool-turn limit is a property of one request and travels with it; a call without one
               sends none, so the session's own default stays in force. The credit limit is a property
               of the session in the SDK, so it is applied just in time, before the prompt, and a
               runtime that refuses it — below its minimum, or below what the session has already used
               — has seen nothing: the seeded record has not been consumed and the session is not
-              retired, so the caller can retry on it. A value below the SDK's documented minimum is
+              retired, so the caller can retry on it. The SDK offers no way to clear or restore the
+              limit, so once the runtime has accepted one it governs the session's later calls too;
+              the session reports it as the effective ceiling of each of them, so the audit record
+              never says a call ran without a ceiling it actually ran under, and a ceiling the runtime
+              refused is never claimed. A value below the SDK's documented minimum is
               refused with that minimum named instead of as a remote error: the minimum is a limit in
               the session's capabilities, so the check is the declaration's, the same one that refuses
               it before a session is created. A failure setting the limit
@@ -302,6 +308,8 @@ sections:
             tests:
               - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
               - CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent
+              - CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls
+              - CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone
               - CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent
               - CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession
               - CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted

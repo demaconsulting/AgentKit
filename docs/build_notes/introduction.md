@@ -39,7 +39,9 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
 - **A finite window requires usage by default.** `requireUsage` is a `bool?` that defaults to whether a window was
   given. A windowed session over a provider that answers without reporting token usage throws
   `InvalidOperationException` naming `requireUsage` and `windowTokens`, as 0.2.0 did, because the session cannot tell
-  when it is filling and AgentKit never estimates. A session with no window (a single call) needs no usage. Pass
+  when it is filling and AgentKit never estimates, and retires the session (every later send throws, naming the
+  cause: the provider already completed that turn, tools included). A session with no window (a single call) needs
+  no usage. Pass
   `requireUsage: false` to run a windowed session over such a provider; usage is then recorded as not reported and the
   session never rotates, since compaction cannot happen without usage.
 - **Options are refused before a session is created.** `IProviderSessionFactory` gains a default interface member,
@@ -82,6 +84,8 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   limit, and the tool-turn limit only on a runtime version verified to honor it (it fails closed); output tokens,
   temperature, seed and JSON response are refused before any session is created. Each turn carries metadata: the
   model, the runtime version, tokens summed over the turn (or not reported), the finish reason, timing and options.
+  The AI-credit ceiling is the Copilot session's, not the request's, and the SDK cannot clear it: once a call sets one,
+  later calls on that session keep running under it and report it as their effective `MaxAiCredits`.
 - **A Copilot `ModelSelection` now sends the catalog's capabilities** for the selected model (issue 49): tool calling,
   vision and reasoning effort where stated, the maximum output tokens and the vision limits, on create and resume. The
   context window and prompt limit are not sent. Why the runtime's own model-list fetch fails on `*.ghe.com` accounts is

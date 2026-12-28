@@ -194,9 +194,10 @@ sections:
               A runtime that predates the limit ignores the field the SDK sends, and a limit silently
               ignored is worse than one refused: the caller believes a single-turn call cannot loop.
               The gate is the first version verified, not the first that honors it: the opt-in live
-              suite sends a request limited to zero model turns and counts the model calls, and the
+              suite sends an unlimited control request and then a request limited to zero model turns, and credits a
+              runtime only when it took and finished the second without a model call, and the
               installed CLI that was probed made one, while the runtime bundled with the SDK made
-              none. A version below the gate, an unknown version, one that cannot be parsed and an unset
+              none (a result the stricter probe has yet to confirm). A version below the gate, an unknown version, one that cannot be parsed and an unset
               gate all fail closed, so a host on an unverified runtime is refused with the option
               named rather than run without it.
             tests:

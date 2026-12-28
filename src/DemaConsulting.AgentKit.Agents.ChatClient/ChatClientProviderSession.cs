@@ -109,6 +109,16 @@ public sealed class ChatClientProviderSession : IProviderSession
     private readonly List<ChatMessage> _messages = [];
 
     /// <summary>
+    ///     Why the session was retired, or <see langword="null"/> while it is usable.
+    /// </summary>
+    /// <remarks>
+    ///     Set when a turn fails after the provider had already completed it, so the provider (and
+    ///     any tools it ran) is past the transcript. Every later send then fails with this reason
+    ///     rather than repeating work against a history that no longer matches.
+    /// </remarks>
+    private string? _retiredBecause;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ChatClientProviderSession"/> class.
     /// </summary>
     /// <param name="client">The chat client carrying each turn. Must not be <see langword="null"/>.</param>
@@ -195,7 +205,10 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     estimating it would mean quietly guessing forever at the single fact the whole
     ///     arrangement turns on. For a session with a finite window, usage is therefore required by
     ///     default: a turn the provider answers without reporting it is refused with an error naming
-    ///     <c>requireUsage</c> and <c>windowTokens</c>, before anything is recorded. Only a session
+    ///     <c>requireUsage</c> and <c>windowTokens</c>, before anything is recorded. The provider
+    ///     (and any tools it ran) has by then completed the turn, so the session is <em>retired</em>:
+    ///     every later send fails with the reason instead of repeating work against a transcript that
+    ///     no longer matches the provider. Only a session
     ///     with no window, or a factory built with <c>requireUsage: false</c>, records the turn with
     ///     usage <em>not reported</em> and occupancy at zero; such a session never rotates, because
     ///     compaction cannot happen without usage.
@@ -244,6 +257,14 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     per-call one. The metadata on the returned turn records the options the call ran with.
     ///     </para>
     ///     <para>
+    ///     <b>A failure after the provider completed the turn retires the session.</b> Once the
+    ///     provider has answered, tools it ran have had their effects, so a refusal for missing usage
+    ///     or a failure building the turn cannot leave the session as it was. The transcript is not
+    ///     updated, and every later send throws <see cref="InvalidOperationException"/> naming the
+    ///     reason; the application creates a new session. A failure of the provider itself, or a
+    ///     cancellation, leaves the session as it was.
+    ///     </para>
+    ///     <para>
     ///     A session built with no tools sends no tool definition: the request options carry no
     ///     <see cref="ChatOptions.Tools"/> at all, whether or not other options are set.
     ///     </para>
@@ -256,6 +277,16 @@ public sealed class ChatClientProviderSession : IProviderSession
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(IsReleased, this);
+
+        if (_retiredBecause is not null)
+        {
+            throw new InvalidOperationException(
+                "This session was retired because a turn the provider had already completed could not be recorded: "
+                + _retiredBecause
+                + " The provider, and any tools it ran, are past this session's transcript, so sending again could "
+                + "repeat work against a history that no longer matches. Create a new session to continue.");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         // Refused before anything is built or sent: an option is honored or refused, never ignored.
@@ -283,21 +314,34 @@ public sealed class ChatClientProviderSession : IProviderSession
 
         var duration = _settings.TimeProvider.GetElapsedTime(timestamp);
 
-        // The turn is answered; the recorder underneath has the prompt size of the last request it
-        // took to get there. A host that asked for usage is refused a turn that reported none -
-        // before anything is recorded, so the session is unchanged. Otherwise the turn stands with
-        // usage recorded as not reported, never as a guess.
-        if (_settings.RequireUsage && _recorder.LastPromptTokens is null)
+        // The provider has answered, and with it any tool calls the invoking layer ran for the turn:
+        // its state and their side effects have advanced. Everything below that can fail therefore
+        // fails a turn this session can no longer take back, so the session is retired rather than
+        // left reusable over a transcript that no longer matches the provider. The turn is built
+        // completely before the transcript is touched, so a failure never leaves it half-updated.
+        ProviderTurn turn;
+        try
         {
-            var windowClause = WindowTokens is { } window
-                ? $"so this session cannot tell when its {window.ToString("N0", CultureInfo.InvariantCulture)}-token context window is filling and would never compact. "
-                : "so this session cannot tell when its context window is filling. ";
+            // The recorder underneath has the prompt size of the last request it took to get there. A
+            // host that asked for usage is refused a turn that reported none. Otherwise the turn
+            // stands with usage recorded as not reported, never as a guess.
+            if (_settings.RequireUsage && _recorder.LastPromptTokens is null)
+            {
+                throw new InvalidOperationException(BuildUsageRequiredMessage());
+            }
 
-            throw new InvalidOperationException(
-                "The provider answered without reporting token usage, " + windowClause
-                + "Use a chat client that reports usage or wrap this one in an implementation that does; "
-                + "or, if this conversation need not compact, build the factory with requireUsage: false "
-                + "(the session then never rotates). A single call needs no windowTokens at all.");
+            var entries = new List<TranscriptEntry>();
+            foreach (var produced in response.Messages)
+            {
+                entries.AddRange(ToTranscriptEntries(produced));
+            }
+
+            turn = new ProviderTurn(response.Text, entries, BuildMetadata(options, response, startedAt, duration));
+        }
+        catch (Exception exception)
+        {
+            _retiredBecause = exception.Message;
+            throw;
         }
 
         // The turn stands: the message and everything the provider produced join the conversation
@@ -305,13 +349,25 @@ public sealed class ChatClientProviderSession : IProviderSession
         _messages.AddRange(outgoing[^1..]);
         _messages.AddRange(response.Messages);
 
-        var entries = new List<TranscriptEntry>();
-        foreach (var produced in response.Messages)
-        {
-            entries.AddRange(ToTranscriptEntries(produced));
-        }
+        return turn;
+    }
 
-        return new ProviderTurn(response.Text, entries, BuildMetadata(options, response, startedAt, duration));
+    /// <summary>
+    ///     Builds the message for a provider that answered without reporting the usage the host required.
+    /// </summary>
+    /// <returns>The message, naming the missing fact, the window, the settings and the remedy.</returns>
+    private string BuildUsageRequiredMessage()
+    {
+        var windowClause = WindowTokens is { } window
+            ? $"so this session cannot tell when its {window.ToString("N0", CultureInfo.InvariantCulture)}-token context window is filling and would never compact. "
+            : "so this session cannot tell when its context window is filling. ";
+
+        return "The provider answered without reporting token usage, " + windowClause
+            + "Use a chat client that reports usage or wrap this one in an implementation that does; "
+            + "or, if this conversation need not compact, build the factory with requireUsage: false "
+            + "(the session then never rotates). A single call needs no windowTokens at all. "
+            + "The provider had already completed the turn, so this session is retired: "
+            + "create a new session to continue.";
     }
 
     /// <summary>

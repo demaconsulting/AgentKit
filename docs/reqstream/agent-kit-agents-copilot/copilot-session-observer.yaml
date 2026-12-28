@@ -141,12 +141,15 @@ sections:
               usage events, one per model call. A turn that loops through tools makes several, so
               tokens are summed and the facts of the call that produced the answer are the last
               call's. A figure the runtime left out stays absent rather than becoming zero, so a
-              record can tell silence from none. The figures are the turn's alone, so beginning a turn
+              record can tell silence from none; that holds for the last call's own model too, so a
+              final call that names none does not inherit an earlier call's as the model that
+              answered. The figures are the turn's alone, so beginning a turn
               clears them; the model and runtime version stated when the session started describe the
               whole session and persist. A nested agent's calls are another conversation's, billed
               and reported on its own, so they change nothing here.
             tests:
               - CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts
+              - CopilotSessionObserver_OnEvent_LastCallOmittingTheModel_ClearsTheEarlierCallsModel
               - CopilotSessionObserver_CurrentCall_NoModelCall_HasNoFigures
               - CopilotSessionObserver_BeginTurn_ClearsTheCallFactsButKeepsTheSessionStartFacts
               - CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored

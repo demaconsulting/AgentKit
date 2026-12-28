@@ -237,6 +237,11 @@ public sealed record ProviderCallOptions
     /// <summary>
     ///     Gets the ceiling on AI credits for the call, or <see langword="null"/> for none.
     /// </summary>
+    /// <remarks>
+    ///     Where a provider keeps the ceiling on the session rather than the request (Copilot), a ceiling
+    ///     an earlier call set stays in force for the session's later calls; those calls report it in the
+    ///     <see cref="ProviderCallMetadata.EffectiveOptions"/> they ran under.
+    /// </remarks>
     public double? MaxAiCredits { get; init; }
 
     /// <summary>

@@ -17,12 +17,18 @@ namespace DemaConsulting.AgentKit.Agents.Copilot.LiveTests;
 ///     </para>
 ///     <para>
 ///     <b>The version gate is set from the T2 probe.</b> <see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>
-///     names the first runtime version verified to honor a per-request tool-turn limit. T2 sends a request
-///     limited to zero model turns and reports whether the runtime made a model call anyway; the gate may
-///     name a version only if that probe passed on it, and T2 fails if the gate claims a version on which it
-///     did not. Measured when the gate was set: CLI 1.0.114 ignored the limit; the runtime bundled with
-///     SDK 2.0.16 (1.0.129) honored it. Run with <c>AGENTKIT_COPILOT_LIVE_RUNTIME=bundled</c> to probe the
-///     bundled runtime and without it to probe the installed CLI.
+///     names the first runtime version verified to honor a per-request tool-turn limit. T2 first sends an
+///     unlimited control request, which must make a model call so the probe can see one, then a request
+///     limited to zero model turns. The runtime is credited with honoring the limit only when it took and
+///     finished the zero-turn request (its own user-message and idle events) and made no model call; zero
+///     model calls alone, such as from a request refused client-side, is reported as inconclusive. The
+///     gate may name a version only if T2's verdict was honored on it, and T2 fails if the gate claims a
+///     version on which it was not. Measured when the gate was set, with the earlier probe that counted
+///     model calls only: CLI 1.0.114 ignored the limit; the runtime bundled with SDK 2.0.16 (1.0.129) made
+///     no model call and refused the request. That earlier probe could not tell a runtime refusal from a
+///     client-side one, so the 1.0.129 gate value awaits a run of this stricter probe. Run with
+///     <c>AGENTKIT_COPILOT_LIVE_RUNTIME=bundled</c> to probe the bundled runtime and without it to probe the
+///     installed CLI.
 ///     </para>
 /// </remarks>
 [Collection(CopilotLiveCollection.Name)]
@@ -103,42 +109,35 @@ public sealed class CopilotToolFreeLiveTests
     }
 
     /// <summary>
-    ///     T2: the tool-turn limit probe. A request limited to zero model turns either makes no model
-    ///     call (the runtime honors the field) or does (it ignores it). The version gate must agree.
+    ///     T2: the tool-turn limit probe. A control request with no limit must make a model call, so the
+    ///     probe can see one; then a request limited to zero model turns must reach the runtime, be
+    ///     accepted and finished by it, and make none. Anything else is not proof of honoring. The version
+    ///     gate must agree.
     /// </summary>
+    /// <remarks>
+    ///     Zero model calls alone prove nothing: a request refused by the client or the SDK before it is
+    ///     sent also makes none, as does a session that cannot reach a model at all. The verdict is
+    ///     therefore three-valued (see <see cref="ZeroTurnVerdict"/>) and <em>honored</em> needs the
+    ///     runtime's own events as evidence.
+    /// </remarks>
     /// <returns>A task that completes when the probe has been recorded and checked against the gate.</returns>
     [Fact]
     public async Task AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate()
     {
-        // Arrange
+        // Arrange: every event the runtime raises, so each phase reads only what it caused
         _live.RequireOptIn();
-        var usageEvents = new ConcurrentQueue<AssistantUsageEvent>();
+        var events = new ConcurrentQueue<SessionEvent>();
         var config = CopilotAgentFactory.BuildEngineSessionConfig([], null, _live.Model);
-        config.Events.OnEvent = evt =>
-        {
-            if (evt is AssistantUsageEvent usage && usage.AgentId is null)
-            {
-                usageEvents.Enqueue(usage);
-            }
-        };
+        config.Events.OnEvent = events.Enqueue;
 
         var session = await CopilotSessionChannel.CreateConfinedSessionAsync(_live.Runtime, config, TestContext.Current.CancellationToken);
-        string outcome;
+        ZeroTurnPhase control;
+        ZeroTurnPhase probe;
         try
         {
-            // Act
-            try
-            {
-                var answer = await session.SendAndWaitAsync(
-                    new MessageOptions { Prompt = "Reply with the single word ready.", MaxToolTurns = 0 },
-                    TimeSpan.FromMinutes(2),
-                    TestContext.Current.CancellationToken);
-                outcome = $"answered='{answer?.Data?.Content}'";
-            }
-            catch (Exception failure) when (failure is not OperationCanceledException)
-            {
-                outcome = $"refused: {failure.GetType().Name}";
-            }
+            // Act: the control proves a model call is observable here, then the zero-turn request differs from it only in the limit
+            control = await RunPhaseAsync(session, events, maxToolTurns: null);
+            probe = await RunPhaseAsync(session, events, maxToolTurns: 0);
         }
         finally
         {
@@ -146,15 +145,142 @@ public sealed class CopilotToolFreeLiveTests
             await _live.Client.DeleteSessionAsync(session.SessionId, TestContext.Current.CancellationToken);
         }
 
-        var modelCalls = usageEvents.Count;
-        var honored = modelCalls == 0;
-        _live.Log($"T2 runtime={_live.Runtime.RuntimeVersion} zero-turn request: modelCalls={modelCalls} outcome={outcome} honored={honored} gate={CopilotCli.MaxToolTurnsMinimumVersion?.ToString() ?? "(none)"}");
+        var verdict = ClassifyZeroTurnProbe(control, probe);
+        _live.Log(
+            $"T2 runtime={_live.Runtime.RuntimeVersion} verdict={verdict} gate={CopilotCli.MaxToolTurnsMinimumVersion?.ToString() ?? "(none)"}"
+            + $" control[{control}] zero-turn[{probe}]");
 
-        // Assert: the gate never claims a version on which the probe failed
+        // Assert: the gate never claims a version the probe did not positively verify
         if (CopilotCli.HonorsMaxToolTurns(_live.Runtime.RuntimeVersion))
         {
-            Assert.True(honored, "The version gate claims this runtime honors MaxToolTurns, but the zero-turn probe made a model call.");
+            Assert.True(
+                verdict == ZeroTurnVerdict.Honored,
+                $"The version gate claims this runtime honors MaxToolTurns, but the zero-turn probe's verdict is {verdict}: "
+                + "only Honored (runtime accepted the request and finished it with no model call, while an unlimited control made one) supports the gate.");
         }
+    }
+
+    /// <summary>
+    ///     Proves the T2 classification credits honoring only on the runtime's own evidence. Needs no runtime,
+    ///     so it runs without the opt-in.
+    /// </summary>
+    /// <param name="controlCalls">The model calls the unlimited control made.</param>
+    /// <param name="probeCalls">The model calls the zero-turn request made.</param>
+    /// <param name="accepted">Whether the runtime echoed the zero-turn request's message.</param>
+    /// <param name="idle">Whether the runtime went idle for the zero-turn request.</param>
+    /// <param name="expected">The verdict name.</param>
+    [Theory]
+    [InlineData(1, 0, true, true, "Honored")]
+    [InlineData(1, 1, true, true, "NotHonored")]
+    [InlineData(1, 0, false, false, "Inconclusive")] // rejected before the runtime took it: a client-side failure looks the same
+    [InlineData(1, 0, true, false, "Inconclusive")] // taken but never finished
+    [InlineData(1, 0, false, true, "Inconclusive")] // finished without the message being seen
+    [InlineData(0, 0, true, true, "Inconclusive")] // the control saw no model call, so a missing one proves nothing
+    public void AgentKitAgentsCopilotLive_ZeroTurnProbe_Classification_NeedsRuntimeEvidenceToHonor(
+        int controlCalls,
+        int probeCalls,
+        bool accepted,
+        bool idle,
+        string expected)
+    {
+        // Act
+        var verdict = ClassifyZeroTurnProbe(
+            new ZeroTurnPhase(controlCalls, true, true, "control"),
+            new ZeroTurnPhase(probeCalls, accepted, idle, "probe"));
+
+        // Assert
+        Assert.Equal(expected, verdict.ToString());
+    }
+
+    /// <summary>
+    ///     Sends one request on the probe's session and records what the runtime raised for it.
+    /// </summary>
+    /// <param name="session">The session.</param>
+    /// <param name="events">Every event the session has raised, oldest first.</param>
+    /// <param name="maxToolTurns">The request's tool-turn limit, or <see langword="null"/> for none.</param>
+    /// <returns>What the request caused.</returns>
+    private static async Task<ZeroTurnPhase> RunPhaseAsync(CopilotSession session, ConcurrentQueue<SessionEvent> events, uint? maxToolTurns)
+    {
+        var before = events.Count;
+        string outcome;
+        try
+        {
+            var answer = await session.SendAndWaitAsync(
+                new MessageOptions { Prompt = "Reply with the single word ready.", MaxToolTurns = maxToolTurns },
+                TimeSpan.FromMinutes(2),
+                TestContext.Current.CancellationToken);
+            outcome = $"answered='{answer?.Data?.Content}'";
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            outcome = $"threw {failure.GetType().Name}: {failure.Message}";
+        }
+
+        var caused = events.Skip(before).ToList();
+        return new ZeroTurnPhase(
+            caused.OfType<AssistantUsageEvent>().Count(usage => usage.AgentId is null),
+            caused.OfType<UserMessageEvent>().Any(),
+            caused.OfType<SessionIdleEvent>().Any(),
+            outcome);
+    }
+
+    /// <summary>
+    ///     Decides what a control request and a zero-turn request prove about the runtime.
+    /// </summary>
+    /// <param name="control">The request with no limit.</param>
+    /// <param name="probe">The request limited to zero model turns.</param>
+    /// <returns>
+    ///     <see cref="ZeroTurnVerdict.Honored"/> only when the control made a model call and the zero-turn
+    ///     request, which the runtime took (it echoed the message) and finished (it went idle), made none;
+    ///     <see cref="ZeroTurnVerdict.NotHonored"/> when the zero-turn request made a model call; and
+    ///     <see cref="ZeroTurnVerdict.Inconclusive"/> otherwise, including a request that threw without the
+    ///     runtime ever taking it, which a client- or SDK-side validation failure looks identical to.
+    /// </returns>
+    private static ZeroTurnVerdict ClassifyZeroTurnProbe(ZeroTurnPhase control, ZeroTurnPhase probe)
+    {
+        if (probe.ModelCalls > 0)
+        {
+            return ZeroTurnVerdict.NotHonored;
+        }
+
+        // No model call from the control means a missing call proves nothing: the session may not reach a model.
+        if (control.ModelCalls == 0)
+        {
+            return ZeroTurnVerdict.Inconclusive;
+        }
+
+        return probe.RuntimeAcceptedMessage && probe.RuntimeWentIdle
+            ? ZeroTurnVerdict.Honored
+            : ZeroTurnVerdict.Inconclusive;
+    }
+
+    /// <summary>
+    ///     What the zero-turn probe concluded about a runtime.
+    /// </summary>
+    private enum ZeroTurnVerdict
+    {
+        /// <summary>The runtime took the zero-turn request, finished it, and made no model call where an unlimited one did.</summary>
+        Honored,
+
+        /// <summary>The runtime made a model call for the zero-turn request.</summary>
+        NotHonored,
+
+        /// <summary>No model call was made, but nothing shows the runtime received and handled the field.</summary>
+        Inconclusive,
+    }
+
+    /// <summary>
+    ///     What one probe request caused.
+    /// </summary>
+    /// <param name="ModelCalls">The model calls the runtime reported for the session's own agent.</param>
+    /// <param name="RuntimeAcceptedMessage">Whether the runtime raised the user-message event for the request.</param>
+    /// <param name="RuntimeWentIdle">Whether the runtime raised the session-idle event for the request.</param>
+    /// <param name="Outcome">How the send ended, for the log.</param>
+    private sealed record ZeroTurnPhase(int ModelCalls, bool RuntimeAcceptedMessage, bool RuntimeWentIdle, string Outcome)
+    {
+        /// <inheritdoc/>
+        public override string ToString() =>
+            $"modelCalls={ModelCalls} runtimeAcceptedMessage={RuntimeAcceptedMessage} runtimeWentIdle={RuntimeWentIdle} outcome={Outcome}";
     }
 
     /// <summary>

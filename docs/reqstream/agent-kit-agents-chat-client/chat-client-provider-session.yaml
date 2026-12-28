@@ -106,8 +106,9 @@ sections:
               The unit shall, when usage is required, which its factory makes the default for a session
               with a finite window, refuse a turn in which no request it made reported token usage, with
               a message naming the missing fact, the window, the settings requireUsage and windowTokens,
-              and what the application can do about it, and shall change nothing in the session when it
-              refuses.
+              and what the application can do about it, shall not record the refused turn in its
+              conversation, and shall retire itself, so that every later send fails naming the cause and
+              sends nothing, as it shall for any other failure after the provider has completed a turn.
             justification: |
               A session with a finite window can compact only by reading how full it is from the
               provider's usage: estimating an absent figure would mean guessing forever at the single
@@ -119,12 +120,19 @@ sections:
               request reporting none, within a turn made of several, leaves the last figure that was
               true standing rather than failing a turn the session was already able to measure; a whole
               later turn reporting none is refused rather than inheriting the earlier turn's figure. An
-              explicit requirement with no window refuses too, because the host asked for it.
+              explicit requirement with no window refuses too, because the host asked for it. The
+              refusal comes after the provider, and any tools the invoking layer ran for it, completed
+              the turn, so the session cannot honestly stay as it was: the transcript lacks a turn the
+              provider has seen, and the next send would repeat its work against a history that no
+              longer matches. The session is therefore retired and refuses later sends clearly; the
+              same holds for any other failure while the completed turn is being recorded.
             tests:
               - ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws
               - ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn
               - ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings
               - ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses
+              - ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession
+              - ChatClientProviderSession_Send_TurnCannotBeBuiltAfterTheProviderAnswered_RetiresTheSession
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
             title: >-

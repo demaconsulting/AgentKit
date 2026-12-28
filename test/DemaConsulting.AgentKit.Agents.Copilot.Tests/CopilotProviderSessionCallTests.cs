@@ -303,6 +303,58 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
+    ///     Proves the credit ceiling, which the SDK keeps on the session and never clears, is reported on
+    ///     the effective options of every later call that ran under it, is replaced by a later call that
+    ///     sets another, and is not claimed when the runtime refused it.
+    /// </summary>
+    [Fact]
+    public async Task CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls()
+    {
+        // Arrange: four turns; the third call's limit is refused by the runtime
+        var runtime = Runtime(
+            Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")),
+            Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")),
+            Turn(CopilotEvents.Usage(300, 8000), CopilotEvents.Assistant("three")),
+            Turn(CopilotEvents.Usage(400, 8000), CopilotEvents.Assistant("four")));
+        await using var session = await OpenAsync(runtime);
+        var channel = runtime.Channels[0];
+
+        // Act
+        var first = await session.SendAsync("first", new ProviderCallOptions { MaxAiCredits = 45 }, TestContext.Current.CancellationToken);
+        var second = await session.SendAsync("second", TestContext.Current.CancellationToken);
+        var third = await session.SendAsync("third", new ProviderCallOptions { MaxAiCredits = 90 }, TestContext.Current.CancellationToken);
+        channel.SetLimitsFailure = new InvalidOperationException("refused");
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("refused", new ProviderCallOptions { MaxAiCredits = 35 }, TestContext.Current.CancellationToken));
+        channel.SetLimitsFailure = null;
+        var fourth = await session.SendAsync("fourth", TestContext.Current.CancellationToken);
+
+        // Assert: a call without the option reports the ceiling it actually ran under; a refused one is not claimed
+        Assert.Equal(45, first.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(45, second.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(90, third.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(90, fourth.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal([45, 90, 35], channel.Limits);
+    }
+
+    /// <summary>
+    ///     Proves a session no call has set a ceiling on reports none.
+    /// </summary>
+    [Fact]
+    public async Task CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone()
+    {
+        // Arrange
+        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")));
+        await using var session = await OpenAsync(runtime);
+
+        // Act
+        var turn = await session.SendAsync("first", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(turn.Metadata.EffectiveOptions.MaxAiCredits);
+    }
+
+    /// <summary>
     ///     Proves a credit limit below the smallest the SDK documents is refused before anything is
     ///     asked of the runtime, naming the minimum, and the session stays usable.
     /// </summary>

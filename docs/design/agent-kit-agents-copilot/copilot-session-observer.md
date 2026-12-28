@@ -51,7 +51,8 @@ for it.
   model calls of the turn now in flight, for the call's audit record. Tokens are **summed** over the
   turn's calls and stay null until a call reports one, so absent is never recorded as zero; the model,
   the model identifier the provider returned and the finish reason are those of the **last** call,
-  the one that produced the answer (the model and returned model keep the last non-blank value).
+  the one that produced the answer (the model and returned model are assigned as that call stated them, so a
+  last call that names none leaves them absent rather than keeping an earlier call's).
   Invariant: all cleared when a turn begins.
 - **`_startedModel`**, **`_startedRuntimeVersion`** (`string?`) — The model and the runtime version the
   runtime stated in its session-start event. Session state: never cleared between turns.
@@ -90,7 +91,8 @@ reported neither. An assistant message becomes an assistant entry. Any of the si
 reshaping the conversation itself marks the history rewritten: a compaction starting, a compaction summarized, a
 compaction completed, a truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces
 history the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event
-(`AssistantUsageEvent`) adds its token counts to the turn's totals and replaces the last-call facts; a session-start
+(`AssistantUsageEvent`) adds its token counts to the turn's totals and replaces the last-call facts, including a model
+or returned model it leaves out, which becomes absent rather than keeping an earlier call's; a session-start
 event states the model and runtime version the session started with. Everything else is ignored.
 
 **Every event attributed to a sub-agent is skipped, before it is matched.** A nested agent the

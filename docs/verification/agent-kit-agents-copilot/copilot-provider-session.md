@@ -366,6 +366,8 @@ the prompt mode.
 
 - `CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest`
 - `CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent`
+- `CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls`
+- `CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone`
 - `CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent`
 - `CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession`
 - `CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted`
@@ -378,7 +380,10 @@ capabilities, and a one-call completion is refused on it before any session is c
 *CopilotProviderSessionFactory Unit Verification Design*). The runtime's refusal of the limit is
 scripted: the call fails with the runtime's message, **no send was recorded**, the session is not
 retired, and the retry sends the seeded record — which would be gone had the failure been treated like a
-failure of the send. A limit failure quoting a known secret reaches the caller with the secret redacted.
+failure of the send. A limit failure quoting a known secret reaches the caller with the secret redacted. The SDK
+cannot clear the limit, so a scripted four-call session shows the ceiling carried forward: a call that omits it
+reports the one an earlier call set (45), a call that sets another replaces it (90), a call whose limit the
+runtime refused does not claim it, and a session no call ever set one on reports none.
 
 #### AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata: The Record States What the Runtime Said
 

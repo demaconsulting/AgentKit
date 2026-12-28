@@ -96,7 +96,9 @@ Implementations are not safe for concurrent use: one channel serves one conversa
   immediately before a send that asked for one. The SDK's limit belongs to the session's accounting
   window, not to one request, so a per-call ceiling is applied on the session just in time. A runtime
   that refuses it (below its minimum, or below what the session has used) fails the call, and because
-  it is made before the send nothing has reached the model.
+  it is made before the send nothing has reached the model. The SDK offers no way to clear the limit
+  afterwards (the typed patch omits a null `Limits`), so it stays in force for the session; the provider
+  session above reports it on later calls.
 
 **`CopilotChannelOpener`** (delegate) — Creates one session from `CreateSessionOptions` and presents
 it as a channel. A production opener creates a real session on a real client; a test's opener returns

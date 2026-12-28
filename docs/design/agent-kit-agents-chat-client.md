@@ -82,7 +82,8 @@ timing and the options the call ran with, and any fact the provider did not reve
 reported. Such a call has no conversation to compact, so the window is optional — with none the
 session never rotates and needs no usage. A session with a finite window requires the provider to report
 usage by default (`requireUsage` defaults from `windowTokens`), failing on the first turn with an error
-naming both settings, because without usage it would silently never compact; `requireUsage: false` opts
+naming both settings and retiring the session (the provider has by then completed the turn), because without
+usage it would silently never compact; `requireUsage: false` opts
 out, and the session then never rotates. Usage is never estimated. This is the path
 `ProviderCompletionExtensions.CompleteAsync` takes over this adapter; see *AgentKitCore System
 Design*.

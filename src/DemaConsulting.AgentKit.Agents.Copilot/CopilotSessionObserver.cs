@@ -376,8 +376,10 @@ internal sealed class CopilotSessionObserver
                     _modelCalls++;
                     _callInputTokens = Add(_callInputTokens, call.InputTokens);
                     _callOutputTokens = Add(_callOutputTokens, call.OutputTokens);
-                    _callModel = NullIfBlank(call.Model) ?? _callModel;
-                    _callResponseModel = NullIfBlank(call.ResponseModel) ?? _callResponseModel;
+                    // Assigned as the event stated them, so a last call that names no model clears the
+                    // earlier call's rather than letting it stand as the one that answered the turn.
+                    _callModel = NullIfBlank(call.Model);
+                    _callResponseModel = NullIfBlank(call.ResponseModel);
                     _callFinishReason = NullIfBlank(call.FinishReason);
                     _callContentFiltered = call.ContentFilterTriggered == true;
                 });

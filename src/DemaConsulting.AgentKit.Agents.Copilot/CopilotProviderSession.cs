@@ -103,6 +103,23 @@ public sealed class CopilotProviderSession : IProviderSession
     private string? _unusableReason;
 
     /// <summary>
+    ///     The AI-credit ceiling the runtime last accepted for this session, or <see langword="null"/>
+    ///     while none has been set.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The SDK's limit is the session's, not a request's, and there is no way to undo it. The only
+    ///     typed route is <c>SessionUpdateExecutionOptions.Limits</c>, documented "Pass null to clear",
+    ///     but the property is serialized only when non-null, so a null patch is the omitted field,
+    ///     which the SDK documents as "retain their current values". Restoring a previous number is no
+    ///     better: there may be none to restore, and the runtime refuses a ceiling not above what the
+    ///     session has used. So the ceiling is carried forward as the session's, and is reported on the
+    ///     effective options of every later call that ran under it.
+    ///     </para>
+    /// </remarks>
+    private double? _sessionMaxAiCredits;
+
+    /// <summary>
     ///     The sign-in of the runtime this session runs on, whose tokens are redacted from the runtime
     ///     text a refusal quotes, or <see langword="null"/> to redact the process environment's secrets and token-shaped text only.
     /// </summary>
@@ -332,7 +349,11 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     is a session limit in the SDK, so it is set on the session immediately before the prompt is
     ///     sent; a runtime that refuses it (below its minimum, or below what the session has already
     ///     used) fails the call before anything reaches the model, and the session stays usable. The
-    ///     limit then stays in force for the session's later calls, because it is the session's.
+    ///     limit then stays in force for the session's later calls, because it is the session's and the
+    ///     SDK offers no way to clear it. Those later calls report it as the effective
+    ///     <see cref="ProviderCallOptions.MaxAiCredits"/> on their metadata, so the audit record
+    ///     states the ceiling the call ran under; a later call that sets one replaces it. A caller who
+    ///     needs a call free of the ceiling uses a new session.
     ///     </para>
     ///     <para>
     ///     The metadata on the returned turn is built from what the runtime reported during the turn: the
@@ -384,6 +405,10 @@ public sealed class CopilotProviderSession : IProviderSession
         if (options.MaxAiCredits is { } limit)
         {
             await SetLimitsAsync(limit, cancellationToken).ConfigureAwait(false);
+
+            // The runtime accepted it, and the SDK offers no way to take it back (see
+            // _sessionMaxAiCredits), so it is now this session's ceiling for every later call.
+            _sessionMaxAiCredits = limit;
         }
 
         // The send is inside the guard, not before it. Once the prompt has been handed to the
@@ -497,7 +522,13 @@ public sealed class CopilotProviderSession : IProviderSession
             RawFinishReason = rawFinish,
             StartedAt = startedAt,
             Duration = duration,
-            EffectiveOptions = options,
+            EffectiveOptions = options with
+            {
+                // The ceiling the call actually ran under: the SDK's limit belongs to the session and
+                // is never cleared, so a call that did not ask for one still ran under the one an
+                // earlier call set, and its audit record says so.
+                MaxAiCredits = options.MaxAiCredits ?? _sessionMaxAiCredits,
+            },
             StructuredOutput = StructuredOutputMode.None,
         };
     }

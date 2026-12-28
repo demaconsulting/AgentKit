@@ -1535,6 +1535,11 @@ Three things differ from the `IChatClient` adapter, and each is a refusal rather
 - **The record** names the runtime version rather than a model digest, and sums tokens over the turn's model
   calls. See *Call Metadata and Audit Records*.
 
+The credit ceiling is the Copilot **session's**, not the request's. The SDK offers no way to clear or restore it, so
+a ceiling one call sets stays in force for every later call on that session, and each of those calls reports it as
+its effective `MaxAiCredits` in the metadata; a later call that sets another replaces it. A call that must run free of
+the ceiling uses a new session.
+
 An empty tool list is equally valid for `CopilotAgentFactory.Create`, which builds a no-tools agent. A
 composition that accidentally builds an empty list builds a tool-less agent silently, so check the list when
 tools are expected.
@@ -2064,7 +2069,7 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
 | `Seed` | A sampling seed for a repeatable call |
 | `ResponseFormat` | `ProviderResponseFormat.Text` (the default), `Json`, or `JsonSchema(name, schema)` |
 | `MaxToolTurns` | A per-request ceiling on model turns; Copilot, on a verified runtime only |
-| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only |
+| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only. On Copilot it is the **session's**: once set it stays for that session's later calls, which report it |
 
 Each session reports the options it honors through `Capabilities`, and so does each factory, **before any
 session exists**. `IProviderSessionFactory.Capabilities` declares what the sessions the factory creates
@@ -2121,8 +2126,10 @@ the runtime's version is one AgentKit has **verified** to honor it. A credit cei
 a session is created. A runtime that predates the field ignores the tool-turn limit, and a limit silently
 ignored would leave you believing a single-turn call cannot loop, so on an unverified runtime the option is
 refused with the option named and the credit limit still works. The opt-in live suite is where that
-verification is measured: it sends a request limited to zero model turns and counts the model calls the
-runtime makes. The installed CLI it ran against made one; the runtime bundled with the SDK made none. A
+verification is measured: it first sends an unlimited control request, which must make a model call, then a request
+limited to zero model turns, and credits the runtime only if it took and finished the request without a model call
+(zero calls alone is inconclusive). The installed CLI it ran against made a call; the runtime bundled with the SDK
+made none and refused the request, and the stricter probe has yet to confirm it. A
 structured call on Copilot therefore runs in **prompt mode**: the schema is stated in your instructions and
 the reply is validated afterwards, and the metadata records `Prompt`; the mode is chosen from the factory's
 declaration too, so insisting on `Native` is refused before a session is created. An adapter written before
@@ -2251,7 +2258,10 @@ neither unless you want compaction:
   its window is filling from the token count the provider reports, and AgentKit never estimates one, so a
   provider that answers a windowed session's turn without reporting usage fails that turn with an
   `InvalidOperationException` that names `requireUsage` and `windowTokens`: the session "would never
-  compact". Use a chat client that reports usage, or wrap yours in an implementation that does. This is the
+  compact". Because the provider has by then completed the turn (and run any tools it called), the session is
+  **retired**: it records nothing of that turn, and every later send throws an `InvalidOperationException`
+  naming the cause, so nothing repeats work against a transcript that no longer matches the provider. Create a
+  new session to continue. Use a chat client that reports usage, or wrap yours in an implementation that does. This is the
   behavior release 0.2.0 had, now with a message that says what to change.
 - **Opting out.** A conversation that need not compact over a provider that reports no usage builds the
   factory with `requireUsage: false`. The turn then succeeds with usage recorded as *not reported* and
@@ -2313,7 +2323,9 @@ above. Moving to it:
   prompt limit are deliberately not sent. A session started from a model name instead of a selection is
   unchanged.
 - **`CopilotProviderSession` publishes `Capabilities` and the options overload of `SendAsync`, and its turns carry
-  metadata.** `MaxAiCredits` works on every runtime (at least 30); `MaxToolTurns` only on a verified one.
+  `MaxAiCredits` works on every runtime (at least 30); `MaxToolTurns` only on a verified one. The credit ceiling is
+  the Copilot session's and the SDK cannot clear it, so a call that omits it still runs under one an earlier call
+  on that session set, and reports that ceiling as its effective `MaxAiCredits`.
   `CopilotProviderSessionFactory` publishes the same `Capabilities` before any session exists.
 
 # Sessions
@@ -2474,7 +2486,8 @@ A provider that answers a turn without reporting token usage is never estimated 
 the window is filling is the one thing the library needs a token count for, and guessing at it would mean
 guessing forever at the single fact the whole arrangement turns on. A session with a finite window therefore
 **requires** usage by default: a turn the provider answers without it fails with an error that names
-`requireUsage` and `windowTokens`. A conversation that need not compact builds the factory with
+`requireUsage` and `windowTokens`, and retires the session: the provider has already completed that turn, so later
+sends fail naming the cause rather than repeating its work. A conversation that need not compact builds the factory with
 `requireUsage: false`; the turn is then recorded with usage *not reported* and occupancy at zero, and the
 session never rotates, since compaction cannot happen without usage. The window itself may also be omitted,
 for a session that performs no compaction and needs no usage; see *Usage, Windows and Compaction*.

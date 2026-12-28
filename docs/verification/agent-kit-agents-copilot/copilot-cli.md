@@ -262,7 +262,12 @@ is pinned to the version the live probe verified, and the CLI the probe found ig
 asserted below it, so moving the gate without the evidence fails a test rather than silently promising a
 bound a runtime may ignore.
 
-The evidence itself is the opt-in live suite's zero-turn probe (T2): a request limited to zero model
-turns made one model call on the installed CLI and none, with the request refused, on the runtime bundled
-with the SDK. The probe also fails if the gate ever claims a runtime on which it made a call, and T3b
-exercises the option through the high-level API on both sides of the gate.
+The evidence itself is the opt-in live suite's zero-turn probe (T2): an unlimited control request must make a model
+call, then a request limited to zero model turns must be taken and finished by the runtime (its user-message and
+idle events) with no model call; zero calls alone is inconclusive, since a request refused client-side makes none
+either. On the installed CLI the request made one model call; on the runtime bundled with the SDK it made none and
+was refused, which the earlier, call-counting probe took as honoring the limit. That probe could not tell a runtime
+refusal from a client-side one, so the 1.0.129 value awaits a run of the stricter probe. The probe also fails if the
+gate ever claims a runtime on which its verdict was not honored, and T3b
+exercises the option through the high-level API on both sides of the gate. A hermetic theory in the live project pins
+the classification itself.

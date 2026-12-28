@@ -241,9 +241,11 @@ sections:
               the session's and is set on the session just before a send. A runtime that predates the
               turn limit ignores the field, which would make a bound the caller relied on silent, so
               the adapter declares the option only on a runtime version verified to honor it. The
-              opt-in live suite sends a request limited to zero model turns and counts the model
-              calls: the installed CLI that was probed ignored the limit and the runtime bundled with
-              the SDK honored it, which is what the version gate records.
+              opt-in live suite sends an unlimited control request and then a request limited to zero
+              model turns, and credits a runtime only when it took and finished the second without a
+              model call: the installed CLI that was probed ignored the limit and the runtime bundled
+              with the SDK made no call, which is what the version gate records (the stricter probe
+              has yet to confirm the bundled runtime).
             tags: [ots]
             tests:
               - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest

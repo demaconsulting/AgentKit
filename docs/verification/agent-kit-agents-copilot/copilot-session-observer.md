@@ -189,6 +189,7 @@ runtime reported it.
 **Tests**:
 
 - `CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts`
+- `CopilotSessionObserver_OnEvent_LastCallOmittingTheModel_ClearsTheEarlierCallsModel`
 - `CopilotSessionObserver_CurrentCall_NoModelCall_HasNoFigures`
 - `CopilotSessionObserver_BeginTurn_ClearsTheCallFactsButKeepsTheSessionStartFacts`
 - `CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored`
@@ -197,7 +198,7 @@ runtime reported it.
 
 Real `AssistantUsageEvent` and `SessionStartEvent` objects are driven through the observer. A tool loop
 of two model calls is summed for tokens and reports the second call's model, returned model and finish
-reason. An observer that has seen nothing reports no figures at all — absent, not zero. Beginning a turn
+reason. A tool loop whose last call names no model reports none, not the first call's. An observer that has seen nothing reports no figures at all — absent, not zero. Beginning a turn
 clears the call facts and leaves the session-start facts, which describe the whole session. An event
 carrying a nested agent's identity changes nothing. A call that omits one token count leaves that count
 absent while keeping the other, and a content-filter flag is recorded so the finish reason can say so.
