@@ -26,8 +26,14 @@ namespace DemaConsulting.AgentKit.Core;
 ///     <para>
 ///     Work and reports are bounded: a reply longer than <see cref="MaxReplyLength"/> characters is
 ///     refused before it is deserialized, blank rule messages are dropped and at most
-///     <see cref="MaxErrors"/> of the others are taken, each is cut at <see cref="MaxRuleMessageLength"/> characters first, and a correction message
-///     carries at most <see cref="MaxCorrectionDetailLength"/> characters of description.
+///     <see cref="MaxErrors"/> of the others are taken, each is cut at <see cref="MaxRuleMessageLength"/>
+///     characters first, and a correction message carries at most
+///     <see cref="MaxCorrectionDetailLength"/> characters of description.
+///     </para>
+///     <para>
+///     A rule list is read through at most <see cref="MaxInspectedRuleMessages"/> raw entries, blank
+///     or not. A list that has not ended by then is not trusted: the reply is refused with one fixed
+///     error rather than accepted on the strength of the entries that were never read.
 ///     </para>
 /// </remarks>
 internal static class StructuredOutputValidation
@@ -36,6 +42,11 @@ internal static class StructuredOutputValidation
     ///     The most non-blank caller-rule messages taken for one reply.
     /// </summary>
     internal const int MaxErrors = 20;
+
+    /// <summary>
+    ///     The most raw entries, blank or not, read from the caller's rule list for one reply.
+    /// </summary>
+    internal const int MaxInspectedRuleMessages = 1_000;
 
     /// <summary>
     ///     The longest a caller-supplied rule message may be before it is cut.
@@ -76,6 +87,12 @@ internal static class StructuredOutputValidation
     ///     The fixed message for a reply that could not be read as the required type.
     /// </summary>
     private const string UnreadableMessage = "The reply could not be deserialized as the required output type.";
+
+    /// <summary>
+    ///     The fixed message for a rule list that did not end within <see cref="MaxInspectedRuleMessages"/> entries.
+    /// </summary>
+    private static readonly string RuleListTooLongMessage =
+        $"The validator reported more than {MaxInspectedRuleMessages.ToString("N0", CultureInfo.InvariantCulture)} entries, which is more than are inspected.";
 
     /// <summary>
     ///     UTF-8 that refuses, rather than replaces, an unpaired surrogate.
@@ -136,18 +153,35 @@ internal static class StructuredOutputValidation
         }
 
         var errors = new List<StructuredOutputError>();
-        // Blank messages say nothing and are dropped before the bound applies, so they can neither
-        // hide a real failure behind them nor count against the limit.
-        var messages = (validator?.Invoke(parsed) ?? [])
-            .Where(message => !string.IsNullOrWhiteSpace(message))
-            .Take(MaxErrors);
+        var inspected = 0;
 
-        foreach (var message in messages)
+        foreach (var message in validator?.Invoke(parsed) ?? [])
         {
+            // Fail closed: a list still going after the inspection bound has an unread tail that may
+            // hold a failure, so the reply is refused rather than accepted on what was read.
+            if (++inspected > MaxInspectedRuleMessages)
+            {
+                errors.Add(new StructuredOutputError(
+                    StructuredOutputErrorKind.BusinessRule, Root, null, null, RuleListTooLongMessage));
+                break;
+            }
+
+            // Blank messages say nothing and are dropped before MaxErrors applies, so they can neither
+            // hide a real failure behind them nor count against that limit.
+            if (string.IsNullOrWhiteSpace(message))
+            {
+                continue;
+            }
+
             // Cut before flattening, so a huge message costs no more than the limit.
             var bounded = message.Length > MaxRuleMessageLength ? message[..MaxRuleMessageLength] : message;
             var text = new string([.. bounded.Select(c => char.IsControl(c) ? ' ' : c)]).Trim();
             errors.Add(new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, Root, null, null, text));
+
+            if (errors.Count == MaxErrors)
+            {
+                break;
+            }
         }
 
         if (errors.Count == 0)

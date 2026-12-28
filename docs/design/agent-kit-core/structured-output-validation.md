@@ -21,15 +21,18 @@ byte column are kept as the reader reports them. That is what makes the result s
 model as a correction. The single exception is the caller's own business-rule message, which is bounded
 but not authored here.
 
-**Bounded.** A reply longer than 1,048,576 characters is refused before it is deserialized, because the cost
-grows with the reply and the provider's output is bounded only when the caller set a token ceiling. Blank
-business-rule messages are dropped first and at most 20 of the others are taken, each message is cut to 200
-characters, and a correction message describes at most 4,000 characters of errors, cut only between errors.
+**Bounded.** A reply longer than 1,048,576 characters is refused before it is deserialized, because the cost grows with
+the reply and the provider's output is bounded only when the caller set a token ceiling. Blank business-rule messages
+are dropped first and at most 20 of the others are taken, each message is cut to 200 characters, at most 1,000 raw
+entries of the rule list are inspected (a list still going after that is refused, never accepted on the entries that
+were read), and a correction message describes at most 4,000 characters of errors, cut only between errors.
 
 ### Data Model
 
 - **`MaxErrors`** (`const int`, 20) — the most non-blank rule messages taken for one reply, and the most errors a
   correction message describes.
+- **`MaxInspectedRuleMessages`** (`const int`, 1,000) — the most raw entries, blank or not, read from the rule list
+  for one reply.
 - **`MaxRuleMessageLength`** (`const int`, 200) — the longest a business-rule message may be.
 - **`MaxCorrectionDetailLength`** (`const int`, 4,000) — the most characters of error description a
   correction message carries.
@@ -68,11 +71,17 @@ default. No error holds text from the reply. The returned list is read-only.
 
 #### Rule messages (within Validate)
 
-**Algorithm:** Drop null and blank messages first, then take at most `MaxErrors` of the rest, so blank
-entries can neither hide a real failure behind them nor count against the limit. Cut each to
-`MaxRuleMessageLength` characters before any other processing, so a huge message costs no
-more than the limit; replace every control character with a space, trim, and add each as a `BusinessRule`
-error at `$` with no location. A validator that yields only blank messages adds no error.
+**Algorithm:** Read the rule list one entry at a time. Drop null and blank messages, and stop once `MaxErrors`
+non-blank messages are taken, so blank entries can neither hide a real failure behind them nor count against
+that limit. Cut each taken message to `MaxRuleMessageLength` characters before any other processing, so a huge
+message costs no more than the limit; replace every control character with a space, trim, and add each as a
+`BusinessRule` error at `$` with no location. A validator that yields only blank messages adds no error.
+
+Reading is bounded by `MaxInspectedRuleMessages` raw entries. When an entry past that bound exists, the unread
+tail could hold a failure, so the reply fails closed: one more `BusinessRule` error at `$` carries the fixed
+message "The validator reported more than 1,000 entries, which is more than are inspected." and nothing from
+the caller, and `value` is the default. A list of exactly the bound's worth of entries that then ends is fully
+inspected and treated as any other.
 
 #### CorrectionMessage(IReadOnlyList&lt;StructuredOutputError&gt; errors)
 

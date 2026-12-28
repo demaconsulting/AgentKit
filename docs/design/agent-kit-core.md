@@ -407,7 +407,8 @@ fixed message `Your reply was not valid: <errors>. Reply with only JSON matching
 the input or the reply said travels round the loop; the only exception is a message the caller's own
 rule returns, which is the caller's responsibility. Validation work and the correction are bounded: a
 reply over 1,048,576 characters is refused before it is deserialized, blank rule messages are dropped and at
-most 20 of the others are taken, and the correction describes at most 4,000 characters of errors. When the
+most 20 of the others are taken from at most 1,000 inspected entries (a longer list is refused), and the
+correction describes at most 4,000 characters of errors. When the
 attempts run out a
 `StructuredOutputException` carries every attempt for audit. A type that is not a JSON object, an explicit
 invalid schema name, or a member the contract cannot use is refused before anything is sent.

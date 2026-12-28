@@ -53,7 +53,8 @@ explicitly asserted. A valid reply that yields errors, or an invalid reply that 
 an unknown member, a missing member, a wrong type or a null that is accepted; a path that carries a name the
 contract does not declare, or a line or byte column that is not one-based or counts characters; a reply over
 the length limit that is deserialized; a business rule that runs on an invalid reply, or whose messages are
-not flattened, capped in length and count, and filtered of blanks, or whose exception is swallowed; a
+not flattened, capped in length and count, and filtered of blanks, or that is read past its inspection bound or
+accepted when it is not fully inspected, or whose exception is swallowed; a
 returned list that can be mutated; a correction whose described part exceeds its bound, that is cut mid-error
 or that is not exactly the template; or any error or correction that contains text from the reply, including
 an unexpected property's name, an offending value, the text of a syntax error or the framework exception's
@@ -127,6 +128,8 @@ text, with no value, and the rule is not called for it.
 `StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded`,
 `StructuredOutputValidation_Validate_CallerRules_BlankMessagesDoNotHideARealFailure`,
 `StructuredOutputValidation_Validate_CallerRules_OnlyBlankMessages_Pass`,
+`StructuredOutputValidation_Validate_CallerRules_EndlessBlankMessages_FailClosed`,
+`StructuredOutputValidation_Validate_CallerRules_InspectionBound_IsExact`,
 `StructuredOutputValidation_Validate_Rules_AcceptOrPropagate`
 
 Normal operation and boundary. A rule counted across an invalid reply and a valid one runs once, only for
@@ -135,8 +138,12 @@ enumeration that begins with a two-line message, a 500-character message and a b
 twenty non-blank messages are taken, producing twenty errors: the lines flattened to one, the long message
 cut to 200 characters, the blank dropped and not counted. Twenty-one blank messages followed by one real
 message fail with that real message as the only error. A rule that yields only blank messages finds nothing
-and the value is returned. A rule that finds nothing yields the value; a rule that throws propagates its
-exception.
+and the value is returned. An endless lazy run of blank messages is read for exactly 1,001 entries (the bound
+plus the one that proves the list goes on) and yields one `BusinessRule` error with the fixed "more than 1,000
+entries" message and no value, so the unread tail is never treated as passed. At the bound itself, 999 blanks
+followed by a real message report that message; 1,000 blanks followed by a real message report only the fixed
+bound error; and a finite list of exactly 1,000 blanks passes with the value. A rule that finds nothing yields
+the value; a rule that throws propagates its exception.
 
 #### AgentKitCore-StructuredOutputValidation-NullElementsAreACallerRule: A Null Collection Element Is the Caller's Rule
 

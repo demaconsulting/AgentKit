@@ -69,8 +69,9 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   one sanitized `InvalidReply` error with a one-based line and UTF-8 `ByteColumn`; `StructuredOutputErrorKind` is
   `InvalidReply` or `BusinessRule`. A non-object root, extension data, a serialization-only member and an invalid
   explicit schema name are refused before a session is created. A reply longer than 1,048,576 characters is refused
-  before it is parsed, the caller's rules yield at most 20 non-blank problems of 200 characters, and the correction
-  sent to the model describes at most 4,000 characters of them.
+  before it is parsed, the caller's rules yield at most 20 non-blank problems of 200 characters from at most 1,000
+  inspected entries (a longer list is refused), and the correction sent to the model describes at most 4,000 characters
+  of them.
 - **Native structured output over an OpenAI-compatible client is strict.** The JSON-schema response format is sent
   with `strict`, and wire tests assert `strict`, the output-token ceiling, and that no `tools` are sent.
 - **`ProviderTurn` carries metadata.** The constructor gains an optional `metadata` parameter, which is

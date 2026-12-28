@@ -336,7 +336,7 @@ public class StructuredOutputValidationTests
 
     /// <summary>
     ///     Proves the caller's rule output is bounded: blank messages are dropped first and at most 20
-    ///     of the others are taken (an endless enumeration stops), each message is cut at 200
+    ///     of the others are taken (an endless run of real messages stops), each message is cut at 200
     ///     characters before it is processed, and control characters are replaced.
     /// </summary>
     [Fact]
@@ -403,6 +403,69 @@ public class StructuredOutputValidationTests
         // Assert
         Assert.Empty(errors);
         Assert.Equal("A1", value!.Id);
+    }
+
+    /// <summary>
+    ///     Proves an endless run of blank messages terminates at the inspection bound and fails
+    ///     closed: the unread tail is not treated as passed, and the one error quotes no caller text.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_EndlessBlankMessages_FailClosed()
+    {
+        // Arrange: a lazy validator that is effectively endless and yields only blank strings
+        var inspected = 0;
+        IEnumerable<string> Rules(Order order)
+        {
+            foreach (var _ in Enumerable.Range(0, int.MaxValue))
+            {
+                inspected++;
+                yield return " ";
+            }
+        }
+
+        // Act
+        var errors = Run(ValidOrder, out var value, Rules);
+
+        // Assert: one bound plus the entry that proved the list continues was read; the reply is refused
+        Assert.Equal(StructuredOutputValidation.MaxInspectedRuleMessages + 1, inspected);
+        Assert.Null(value);
+        var error = Assert.Single(errors);
+        Assert.Equal(StructuredOutputErrorKind.BusinessRule, error.Kind);
+        Assert.Equal(
+            "The validator reported more than 1,000 entries, which is more than are inspected.",
+            error.Message);
+    }
+
+    /// <summary>
+    ///     Proves the inspection bound is exact: a real failure that is the last inspected entry is
+    ///     reported as itself, one entry later the list is refused for its length, and a finite list of
+    ///     exactly the bound's worth of blanks passes.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_InspectionBound_IsExact()
+    {
+        // Arrange: blanks followed by a real failure, and a finite list of blanks only
+        var bound = StructuredOutputValidation.MaxInspectedRuleMessages;
+        IEnumerable<string> LastInspected(Order order) =>
+            [.. Enumerable.Repeat(" ", bound - 1), "real failure"];
+        IEnumerable<string> FirstBeyond(Order order) =>
+            [.. Enumerable.Repeat(" ", bound), "real failure"];
+        IEnumerable<string> OnlyBlanks(Order order) => [.. Enumerable.Repeat(" ", bound)];
+
+        // Act
+        var lastInspected = Run(ValidOrder, out var lastValue, LastInspected);
+        var firstBeyond = Run(ValidOrder, out var beyondValue, FirstBeyond);
+        var onlyBlanks = Run(ValidOrder, out var blanksValue, OnlyBlanks);
+
+        // Assert
+        Assert.Null(lastValue);
+        Assert.Equal("real failure", Assert.Single(lastInspected).Message);
+        Assert.Null(beyondValue);
+        Assert.Equal(
+            "The validator reported more than 1,000 entries, which is more than are inspected.",
+            Assert.Single(firstBeyond).Message);
+        Assert.Empty(onlyBlanks);
+        Assert.Equal("A1", blanksValue!.Id);
     }
 
     /// <summary>
