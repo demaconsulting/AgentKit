@@ -278,4 +278,5 @@ public class PromptSizeRecordingChatClientTests
         {
             // Nothing is held.
         }
-    }}
+    }
+}

@@ -298,9 +298,8 @@ public sealed record ProviderCallOptions
     /// <exception cref="ArgumentOutOfRangeException">
     ///     A numeric option is outside its range: <see cref="MaxOutputTokens"/> not positive,
     ///     <see cref="Temperature"/> negative or not finite, <see cref="MaxToolTurns"/> below one, or
-    ///     <see cref="MaxAiCredits"/> not positive or not finite.
+    ///     <see cref="MaxAiCredits"/> not positive or not finite, or <see cref="ResponseFormat"/> is null.
     /// </exception>
-    
     public void Validate()
     {
         if (ResponseFormat is null)

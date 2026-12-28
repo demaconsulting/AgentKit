@@ -261,4 +261,5 @@ public class InMemoryProviderSessionTests
         await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
             () => session.SendAsync("hi", new ProviderCallOptions { MaxOutputTokens = 5 }, TestContext.Current.CancellationToken));
         Assert.Equal(0, ((InMemoryProviderSession)session).TurnCount);
-    }}
+    }
+}
