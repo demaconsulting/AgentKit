@@ -120,11 +120,6 @@ public sealed class CopilotProviderSession : IProviderSession
     private readonly string? _runtimeVersion;
 
     /// <summary>
-    ///     The model the host asked for, reported on the call's metadata only when the runtime named none.
-    /// </summary>
-    private readonly string? _requestedModel;
-
-    /// <summary>
     ///     The clock that times each call.
     /// </summary>
     private readonly TimeProvider _timeProvider;
@@ -175,7 +170,6 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     <see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>). When <see langword="false"/> the
     ///     <see cref="ProviderCallOption.MaxToolTurns"/> option is refused before anything is sent.
     /// </param>
-    /// <param name="requestedModel">The model the host asked for, if any.</param>
     /// <param name="timeProvider">The clock timing each call, or <see langword="null"/> for the system clock.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="channel"/> or <paramref name="observer"/> is <see langword="null"/>.
@@ -188,7 +182,6 @@ public sealed class CopilotProviderSession : IProviderSession
         CopilotSignInPlan? signIn = null,
         string? runtimeVersion = null,
         bool honorsMaxToolTurns = false,
-        string? requestedModel = null,
         TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
@@ -201,7 +194,6 @@ public sealed class CopilotProviderSession : IProviderSession
         _historyPreamble = historyPreamble;
         _signIn = signIn;
         _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
-        _requestedModel = string.IsNullOrWhiteSpace(requestedModel) ? null : requestedModel;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _capabilities = CapabilitiesFor(honorsMaxToolTurns);
     }
@@ -483,7 +475,9 @@ public sealed class CopilotProviderSession : IProviderSession
     private ProviderCallMetadata BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration)
     {
         var call = _observer.CurrentCall;
-        var modelId = call.Model ?? _observer.StartedModel ?? _requestedModel;
+        // Only what the runtime reported: the model the host asked for is a request, not a fact, and
+        // the runtime may serve another, so it is never recorded as the model that answered.
+        var modelId = call.Model ?? _observer.StartedModel;
         var (finish, rawFinish) = MapFinishReason(call.FinishReason, call.ContentFilterTriggered);
 
         return new ProviderCallMetadata

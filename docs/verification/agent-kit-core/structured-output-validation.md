@@ -166,6 +166,13 @@ order, and no value is returned.
 Error path. An integer too large for the target type passes the walk and fails in the serializer, and is
 a `WrongType` error at `$.Items[0].Qty` whose display text does not contain the number.
 
+**Test**: `StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_IsAnIntegerForTheWalk`
+
+Boundary. The largest unsigned 64-bit number, which no signed 64-bit integer holds, is an integer for the
+schema walk: a reply carrying it in a property of an unsigned 64-bit type validates with no errors and the
+value is read exactly, while the same number in a 32-bit property is refused by the serializer gate, not
+reported as "Expected integer but found number", and its display text does not contain the number.
+
 #### AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply: A Syntax Error Does Not Echo
 
 **Test**: `StructuredOutputValidation_Validate_SyntaxError_ReportsLineAndPositionNotText`

@@ -135,7 +135,7 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     /// <param name="options">The caller's options, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The wrapped client's response, with the digest stamped when it was found.</returns>
-    /// <exception cref="NotSupportedException">The seed does not fit Ollama's 32-bit seed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The seed does not fit Ollama's 32-bit seed.</exception>
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -163,7 +163,7 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     /// <param name="options">The caller's options, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The wrapped client's updates, unchanged.</returns>
-    /// <exception cref="NotSupportedException">The seed does not fit Ollama's 32-bit seed.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The seed does not fit Ollama's 32-bit seed.</exception>
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
@@ -178,14 +178,18 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     ///     Refuses a seed that would be silently changed on its way to Ollama.
     /// </summary>
     /// <param name="options">The request options, or <see langword="null"/>.</param>
-    /// <exception cref="NotSupportedException">The seed is outside the 32-bit integer range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The seed is outside the 32-bit integer range.</exception>
     private static void RefuseUnrepresentableSeed(ChatOptions? options)
     {
         if (options?.Seed is { } seed && (seed < int.MinValue || seed > int.MaxValue))
         {
-            throw new NotSupportedException(
-                "Ollama carries a seed only within the 32-bit integer range; a larger seed would be "
-                + "silently changed on the way. Nothing was sent; use a seed that fits.");
+            // The same exception, parameter and wording the session factory's declared range raises
+            // (ProviderOptionLimits), so a host sees one contract whichever layer refuses first.
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                seed,
+                $"The provider 'ollama' accepts a Seed from {int.MinValue} to {int.MaxValue}. "
+                + "Nothing was sent; the seed is refused, never narrowed.");
         }
     }
 

@@ -95,8 +95,10 @@ forwarded.
 **Purpose:** Refuse a seed that would be silently changed on its way to Ollama.
 
 **Algorithm:** When the options carry a seed below `int.MinValue` or above `int.MaxValue`, throw
-`NotSupportedException` stating that Ollama carries a seed only within the 32-bit range and that
-nothing was sent. The bounds themselves are accepted, so the refusal is no wider than the fault.
+`ArgumentOutOfRangeException` — the exception, parameter (`options`) and wording the chat-client session
+factory's declared range raises, so the option contract is one whichever layer refuses first — stating
+the accepted range and that nothing was sent. The bounds themselves are accepted, so the refusal is no
+wider than the fault.
 
 #### FindDigestAsync(string model, CancellationToken cancellationToken)
 
@@ -118,7 +120,7 @@ carry, and an entry with no digest all yield no digest, and nothing is cached.
 | Null inner client | `ArgumentNullException` from the delegating base, at composition |
 | Null `api` | `ArgumentNullException`, at composition |
 | Digest lifetime of zero or less | `ArgumentOutOfRangeException`, at composition |
-| Seed outside the 32-bit range | `NotSupportedException` before anything is forwarded (defense in depth) |
+| Seed outside the 32-bit range | `ArgumentOutOfRangeException` before anything is forwarded (defense in depth) |
 | Listing fails, or the model is not listed or has no digest | Version not reported; the call succeeds; nothing cached |
 | Cancellation during the lookup | `OperationCanceledException` propagates |
 | The wrapped client fails the request | Propagates unchanged |

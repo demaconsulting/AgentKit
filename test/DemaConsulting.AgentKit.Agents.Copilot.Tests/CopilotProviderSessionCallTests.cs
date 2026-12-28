@@ -416,8 +416,8 @@ public class CopilotProviderSessionCallTests
 
     /// <summary>
     ///     Proves what the runtime did not report is recorded as not reported — never as zero and never
-    ///     estimated — and that the model falls back to the one the session started with, then to the one
-    ///     the host asked for.
+    ///     estimated — and that the model falls back to the one the session started with, the only
+    ///     other model the runtime itself reported.
     /// </summary>
     [Fact]
     public async Task CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel()
@@ -442,12 +442,12 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves the model falls back to the one the host asked for when the runtime named none, and the
-    ///     runtime version falls back to the one the runtime states at session start when the host's
-    ///     runtime reported none.
+    ///     Proves the model the host asked for is never recorded as the model that answered: when the
+    ///     runtime names none, the model is not reported, and the runtime version falls back to the one
+    ///     the runtime states at session start when the host's runtime reported none.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_NothingNamed_FallsBackToTheRequestedModelAndTheStartVersion()
+    public async Task CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart()
     {
         // Arrange
         var runtime = Runtime(Turn(
@@ -460,7 +460,7 @@ public class CopilotProviderSessionCallTests
         var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("asked-model", turn.Metadata.ModelId);
+        Assert.Null(turn.Metadata.ModelId);
         Assert.Equal("9.9.9", turn.Metadata.RuntimeVersion);
     }
 

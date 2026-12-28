@@ -194,9 +194,8 @@ internal static class StructuredOutputValidation
         var described = new StringBuilder();
         var omitted = errors.Count > MaxErrors;
 
-        foreach (var error in errors.Take(MaxErrors))
+        foreach (var text in errors.Take(MaxErrors).Select(error => error.ToDisplayString()))
         {
-            var text = error.ToDisplayString();
             var separator = described.Length == 0 ? 0 : ErrorSeparator.Length;
 
             if (described.Length + separator + text.Length > MaxCorrectionDetailLength)
@@ -395,7 +394,8 @@ internal static class StructuredOutputValidation
             "string" => element.ValueKind == JsonValueKind.String,
             "boolean" => element.ValueKind is JsonValueKind.True or JsonValueKind.False,
             "number" => element.ValueKind == JsonValueKind.Number,
-            "integer" => element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out _),
+            "integer" => element.ValueKind == JsonValueKind.Number
+                && (element.TryGetInt64(out _) || element.TryGetUInt64(out _)),
             _ => false,
         });
 
@@ -605,15 +605,15 @@ internal static class StructuredOutputValidation
     /// <param name="errors">Where errors are recorded.</param>
     private static void AddRuleErrors(IEnumerable<string>? messages, List<StructuredOutputError> errors)
     {
-        foreach (var message in (messages ?? []).Where(message => !string.IsNullOrWhiteSpace(message)).Take(MaxErrors))
-        {
-            var flat = new string([.. message.Trim().Select(c => char.IsControl(c) ? ' ' : c)]).Trim();
-            if (flat.Length > MaxRuleMessageLength)
-            {
-                flat = flat[..MaxRuleMessageLength];
-            }
+        var flattened = (messages ?? [])
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .Take(MaxErrors)
+            .Select(message => new string([.. message.Trim().Select(c => char.IsControl(c) ? ' ' : c)]).Trim())
+            .Select(flat => flat.Length > MaxRuleMessageLength ? flat[..MaxRuleMessageLength] : flat);
 
-            errors.Add(new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, Root, null, null, flat));
+        foreach (var text in flattened)
+        {
+            errors.Add(new StructuredOutputError(StructuredOutputErrorKind.BusinessRule, Root, null, null, text));
         }
     }
 

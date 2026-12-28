@@ -73,8 +73,8 @@ tool-calling loop above it emits tool calls nothing answers — so it is not off
 - **`_tools`** (`AITool[]?`) — The seeded tools every turn offers. Null when the seed carried none,
   so a session offering nothing places no tool definition, not even an empty list, on any request.
 - **`_settings`** (`ChatClientSessionSettings`) — What the factory resolved for this session: the
-  declared `ProviderCapabilities`, whether usage is required, the provider name, the model the
-  selection asks for, the client's default model identifier, the selection's output ceiling and the
+  declared `ProviderCapabilities`, whether usage is required, the provider name, the selection's output
+  ceiling and the
   clock that times each call. An internal record, shared by every session one factory creates.
 - **`_messages`** (`List<ChatMessage>`) — The whole conversation, resent on every turn because the
   provider holds none of it. Invariant: it holds the seeded system message and history from
@@ -216,8 +216,9 @@ tools.
 
 **Algorithm:** Set the provider from the settings, which took it from the client's metadata or
 "unknown". Take the model identifier from the recorder's last raw response, then the final response,
-then the model the selection asked for, then the client's default, leaving it unreported when none
-names one. Take the model version from the recorder's stamp, then the response's own
+leaving it unreported when neither names one: the model the selection asks for and the client's default
+are requests, not facts (a routing or fallback provider may serve another), so neither is recorded as
+the model that answered. Take the model version from the recorder's stamp, then the response's own
 `agentkit.model_version` property. Record the input and output token counts the response carried, each
 explicitly absent when not given. Map the finish reason — stop, length, content filter, tool calls and
 error to the library's reasons, any other to "other" with the provider's own string kept, and none to

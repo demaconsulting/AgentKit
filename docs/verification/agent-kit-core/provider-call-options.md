@@ -70,11 +70,15 @@ set lists them in declaration order, with the schema response among them; a plai
 - `ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption`
 - `ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid`
 - `ProviderCallOptions_Validate_NullResponseFormat_Throws`
+- `ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws`
 
 Error path and boundary. A zero token ceiling, a negative, not-a-number or infinite temperature, a zero
 tool-turn ceiling, and a zero or infinite credit ceiling are each refused with `ArgumentOutOfRangeException`
 naming the option. A temperature of zero and a seed of zero validate and are listed as requested. A
-`with` expression that forces the response format to null is refused.
+`with` expression that forces the response format to null is refused. A schema format built without the
+factory method — through the public record constructor with a blank or null name, an array schema or a default
+(undefined) schema, or by a `with` expression that blanks the name — is refused by `Validate` with
+`ArgumentOutOfRangeException` naming the response format, while a well-formed one built the same way validates.
 
 #### AgentKitCore-ProviderCallOptions-ClosedResponseFormats: The Schema Shape Is Built Only From Valid Parts
 

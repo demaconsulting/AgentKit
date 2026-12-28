@@ -24,6 +24,9 @@ asks a factory for replacements.
   ending with the answer exactly once.
 - **`Metadata`** (`ProviderCallMetadata`) — What the call did, for audit; never null. A turn whose
   adapter supplied none carries `ProviderCallMetadata.Unreported()`.
+- **`MetadataSupplied`** (`bool`, internal) — Whether the constructor was given metadata rather than
+  defaulting it. Metadata compares by value, so the default and an explicitly supplied unreported
+  record cannot be told apart by comparison; the in-memory session reads this instead.
 
 `IProviderSession` is one live provider conversation and inherits `IAsyncDisposable`. It answers
 `CurrentUsage` — how much of its provider's window it occupies and out of how much —
@@ -65,7 +68,8 @@ read-only storage, and store instructions.
 **Algorithm:** Require `responseText`, reject null supplied entries, and inspect the final supplied
 entry. If it is an assistant entry whose text equals the response, reuse the supplied entries;
 otherwise append an assistant entry carrying the response. Keep the supplied metadata, or
-`ProviderCallMetadata.Unreported()` when none was supplied.
+`ProviderCallMetadata.Unreported()` when none was supplied, remembering which of the two happened
+(`MetadataSupplied`).
 
 **Preconditions:** `responseText` is not null; supplied entries contain no null entries. Both
 `entries` and `metadata` are optional.

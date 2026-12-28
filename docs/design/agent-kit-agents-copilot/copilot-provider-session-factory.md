@@ -259,7 +259,7 @@ same kind, never the SDK's own exception; a clean cancellation passes unchanged.
 guard, check cancellation once more and
 construct the provider session, handing it the composed history preamble so the first message it
 sends carries the record, the sign-in its refusals redact with, and the runtime version, tool-turn
-verdict, requested model (the selection's, else the named one) and clock its call metadata and
+verdict and clock its call metadata and
 capabilities need; on any failure, release the
 session that was opened and rethrow.
 

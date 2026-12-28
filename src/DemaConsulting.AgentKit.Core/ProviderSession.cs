@@ -169,6 +169,7 @@ public sealed class ProviderTurn
 
         ResponseText = responseText;
         Metadata = metadata ?? ProviderCallMetadata.Unreported();
+        MetadataSupplied = metadata is not null;
 
         // Copy into storage this turn owns, exposed only as a read-only view, for the same reason
         // the seed does: the entries are what the engine records as history, and a turn is
@@ -198,6 +199,17 @@ public sealed class ProviderTurn
     /// </remarks>
     public ProviderCallMetadata Metadata { get; }
 
+    /// <summary>
+    ///     Gets a value indicating whether the constructor was given metadata, as opposed to
+    ///     defaulting it to <see cref="ProviderCallMetadata.Unreported"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Metadata compares by value, so a default and an explicitly supplied
+    ///     <see cref="ProviderCallMetadata.Unreported"/> cannot be told apart by comparison. The
+    ///     in-memory session needs the difference: it describes a turn whose responder supplied
+    ///     nothing, and must keep what a responder did supply, even a record that is itself unreported.
+    /// </remarks>
+    internal bool MetadataSupplied { get; }
     /// <summary>
     ///     Builds the entries this turn records, ending with the answer exactly once.
     /// </summary>

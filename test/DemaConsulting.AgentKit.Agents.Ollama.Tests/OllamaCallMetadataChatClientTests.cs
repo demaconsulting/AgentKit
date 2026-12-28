@@ -156,12 +156,14 @@ public sealed class OllamaCallMetadataChatClientTests
         }
         else
         {
-            await Assert.ThrowsAsync<NotSupportedException>(
+            var refused = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
                 () => client.GetResponseAsync("hi", options, TestContext.Current.CancellationToken));
+            Assert.Equal("options", refused.ParamName);
+            Assert.Equal(seed, refused.ActualValue);
             Assert.Empty(inner.Requests);
 
             // The streaming path refuses it too, before anything is forwarded
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<ArgumentOutOfRangeException>(
                 () => client.GetStreamingResponseAsync("hi", options, TestContext.Current.CancellationToken));
             Assert.Empty(inner.Requests);
         }
@@ -207,6 +209,10 @@ public sealed class OllamaCallMetadataChatClientTests
         private readonly string _body;
 
         /// <summary>
+        ///     The responses handed out, disposed with the handler.
+        /// </summary>
+        private readonly List<HttpResponseMessage> _responses = [];
+        /// <summary>
         ///     Initializes a new instance of the <see cref="TagsHandler"/> class.
         /// </summary>
         /// <param name="models">The model names and their digests.</param>
@@ -235,13 +241,41 @@ public sealed class OllamaCallMetadataChatClientTests
             if (FailNextListings > 0)
             {
                 FailNextListings--;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                return Task.FromResult(Track(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
             }
 
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return Task.FromResult(Track(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(_body, Encoding.UTF8, "application/json"),
-            });
+            }));
+        }
+
+        /// <inheritdoc/>
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in _responses)
+                {
+                    response.Dispose();
+                }
+
+                _responses.Clear();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        ///     Remembers a response so it is disposed with the handler, which the HTTP client that
+        ///     owns the handler disposes at the end of each test.
+        /// </summary>
+        /// <param name="response">The response about to be returned.</param>
+        /// <returns>The same response.</returns>
+        private HttpResponseMessage Track(HttpResponseMessage response)
+        {
+            _responses.Add(response);
+            return response;
         }
     }
 

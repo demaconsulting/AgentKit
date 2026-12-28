@@ -76,8 +76,6 @@ session's event handler would answer turns and report no occupancy at all. See
 - **`_runtimeVersion`** (`string?`) — The runtime's version as it reported, recorded on every call's
   metadata; null when it reported none, in which case the version the runtime states at session start
   is used.
-- **`_requestedModel`** (`string?`) — The model the host asked for, the last fallback for the metadata's
-  model.
 - **`_timeProvider`** (`TimeProvider`) — The clock timing each call; the system clock outside a test.
 - **`MinimumAiCredits`** (`const double`, 30) — The smallest credit limit the SDK documents accepting,
   declared as the `MinAiCredits` limit of the capabilities rather than checked inside `SendAsync`.
@@ -96,7 +94,7 @@ seed produced until the first turn carries it.
 **Algorithm:** Reject a null channel and a null observer, and record both, along with the window
 ceiling where the host stated one, the composed history preamble where the seed carried history, and
 the runtime's sign-in, whose tokens the session's refusals redact, the runtime's version, whether that
-version is verified to honor a per-request tool-turn limit, the model the host asked for and the clock;
+version is verified to honor a per-request tool-turn limit and the clock;
 the capabilities are derived from the last of the gate through `CapabilitiesFor`.
 There is nothing else to do: the confinement and the instructions were settled when the session was
 created, so a constructed session is ready to take its first turn.
@@ -182,7 +180,8 @@ longer be used, its message redacted with `CopilotSignIn.Redact(signIn, text)`.
 
 **Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for
 this turn (`BuildMetadata`): the provider `copilot`; the model from the turn's last model call, else the
-model the session started with, else the one the host asked for; the provider's returned model
+model the session started with, else not reported — the model the host asked for is a request, not a
+fact, and the runtime may serve another, so it is never recorded as the model that answered; the provider's returned model
 identifier as the model version when it differs from the model (a dated or versioned name — Copilot
 publishes no digest); the runtime's version; the tokens summed over the turn's model calls (or not
 reported — never zero); the finish reason of the last call, mapped from the runtime's OpenAI-style

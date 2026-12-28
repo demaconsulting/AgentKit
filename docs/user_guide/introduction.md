@@ -2132,7 +2132,9 @@ options existed inherits defaults that declare nothing and refuse every option, 
 
 Every `ProviderTurn` carries `Metadata`, and `CompletionResult` returns it. It records:
 
-- **`Provider`**, **`ModelId`** and **`ModelVersion`** — the model that answered, and a version or digest
+- **`Provider`**, **`ModelId`** and **`ModelVersion`** — the model that answered, as the provider reported it
+  (`ModelId` is `null` when the provider named none; the model you asked for or a client's default is never
+  substituted, because a routing or fallback provider may serve another), and a version or digest
   where the provider reveals one. Over Ollama, wrap the client in `OllamaCallMetadataChatClient` and the
   version is the digest of the installed model, so "which weights answered" is checkable.
 - **`Usage`** — input and output tokens for the whole turn. A figure the provider did not report is
@@ -2148,7 +2150,8 @@ Nothing is estimated and nothing is defaulted to look plausible: an absent fact 
 record never contains the input or the reply.
 
 On Copilot, the provider is `copilot` and the facts come from what the runtime reported: the model from its
-usage events (falling back to the model the session started with, then the one you asked for), the tokens
+usage events (falling back to the model the session started with; the model you asked for is a request, not a
+fact, so it is never reported as the model that answered), the tokens
 **summed over the turn's model calls**, the finish reason of the last call, and the **runtime's version** in
 `RuntimeVersion`. Copilot publishes no model digest, so `ModelVersion` is only the model identifier the provider
 returned when it names more than the model you asked for, and is otherwise absent; the runtime version is what

@@ -326,6 +326,36 @@ public class StructuredOutputValidationTests
     }
 
     /// <summary>
+    ///     Proves an integer above the signed 64-bit maximum is accepted by the schema walk, so a target
+    ///     that can hold it (an unsigned 64-bit property) reads it, and one that cannot is refused by the
+    ///     serializer gate rather than reported as "not an integer".
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_IsAnIntegerForTheWalk()
+    {
+        // Arrange: ulong.MaxValue, which no Int64 holds
+        const string Big = "18446744073709551615";
+        var counterSchema = StructuredOutputSchema.Create(typeof(Counter), Strict, null);
+
+        // Act
+        var accepted = StructuredOutputValidation.Validate(
+            $$"""{"Total":{{Big}}}""",
+            counterSchema.ToNode(),
+            Strict,
+            (Func<Counter, IEnumerable<string>>?)null,
+            out Counter? counter);
+        var refused = Assert.Single(Run($$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{"Name":"b","Qty":{{Big}}}]}""", out _));
+
+        // Assert: a ulong target reads it; an Int32 target is refused by the serializer gate, not the walk
+        Assert.Empty(accepted);
+        Assert.Equal(ulong.MaxValue, counter!.Total);
+        Assert.Equal(StructuredOutputErrorKind.WrongType, refused.Kind);
+        Assert.Equal("$.Items[0].Qty", refused.Path);
+        Assert.NotEqual("Expected integer but found number", refused.Message);
+        Assert.DoesNotContain(Big, refused.ToDisplayString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves the business rule runs only on a structurally valid reply, with its messages
     ///     flattened, trimmed in length and bounded in number, and blank ones dropped.
     /// </summary>
@@ -632,6 +662,10 @@ public class StructuredOutputValidationTests
     /// <param name="Name">The item name.</param>
     /// <param name="Qty">The quantity.</param>
     public sealed record Item(string Name, int Qty);
+
+    /// <summary>A counter holding an unsigned 64-bit total.</summary>
+    /// <param name="Total">The total.</param>
+    public sealed record Counter(ulong Total);
 
     /// <summary>An order.</summary>
     public sealed record Order

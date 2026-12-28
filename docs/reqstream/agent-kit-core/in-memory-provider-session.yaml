@@ -94,10 +94,14 @@ sections:
 
           - id: AgentKitCore-InMemoryProviderSession-KeepsScriptedMetadata
             title: >-
-              The unit shall keep metadata a responder supplied, unchanged, on the turn it returns.
+              The unit shall keep metadata a responder supplied, unchanged, on the turn it returns,
+              including a supplied record that equals the unreported default.
             justification: |
               A test of how an application reads an audit record needs to script exactly what the
               auditor would read: a provider name, a model and token counts. Replacing a scripted record
               with the in-memory description would make the shipped fake unable to exercise that path.
+              Whether metadata was supplied is what decides, not whether it equals the default, so a
+              responder that explicitly supplies the unreported record (provider unknown) is kept too.
             tests:
               - InMemoryProviderSession_Send_ResponderMetadata_IsKept
+              - InMemoryProviderSession_Send_ExplicitUnreportedMetadata_IsKept

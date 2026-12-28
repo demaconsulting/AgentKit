@@ -117,6 +117,40 @@ public class ProviderCallOptionsTests
     }
 
     /// <summary>
+    ///     Proves a JSON-schema format built without the factory method — through the public record
+    ///     constructor, or a <c>with</c> expression — is refused by validation when its name is blank or
+    ///     its schema is not a JSON object, so it fails before any session is created.
+    /// </summary>
+    /// <param name="scenario">Which invariant the format breaks.</param>
+    [Theory]
+    [InlineData("BlankName")]
+    [InlineData("NullName")]
+    [InlineData("ArraySchema")]
+    [InlineData("DefaultSchema")]
+    [InlineData("WithBlankName")]
+    public void ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws(string scenario)
+    {
+        // Arrange: formats that bypass ProviderResponseFormat.JsonSchema
+        var valid = new ProviderResponseFormat.JsonSchemaFormat("shape", Schema(), null, true);
+        ProviderResponseFormat format = scenario switch
+        {
+            "BlankName" => new ProviderResponseFormat.JsonSchemaFormat(" ", Schema(), null, true),
+            "NullName" => new ProviderResponseFormat.JsonSchemaFormat(null!, Schema(), null, true),
+            "ArraySchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", JsonDocument.Parse("[]").RootElement, null, true),
+            "DefaultSchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", default, null, true),
+            _ => valid with { Name = string.Empty },
+        };
+        var options = new ProviderCallOptions { ResponseFormat = format };
+
+        // Act and assert
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
+        Assert.Equal(nameof(ProviderCallOptions.ResponseFormat), thrown.ParamName);
+
+        // A well-formed one built the same way is valid
+        new ProviderCallOptions { ResponseFormat = valid }.Validate();
+    }
+
+    /// <summary>
     ///     Proves the response-format factory validates its inputs and keeps the schema.
     /// </summary>
     [Fact]

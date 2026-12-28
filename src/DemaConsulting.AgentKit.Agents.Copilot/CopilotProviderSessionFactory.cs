@@ -382,7 +382,6 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
                 _signIn,
                 _runtimeVersion,
                 _honorsMaxToolTurns,
-                _selection?.Model.Id ?? _model,
                 _timeProvider);
         }
         catch

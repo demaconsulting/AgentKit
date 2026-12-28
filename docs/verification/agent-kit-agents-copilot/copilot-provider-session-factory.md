@@ -224,13 +224,13 @@ figure as a ceiling.
 **Tests**:
 
 - `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
-- `CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession`
+- `CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock`
 
 The first builds a factory stating a runtime version and a verified tool-turn gate, creates a session
 and asserts the call's metadata reports that version and the session declares the tool-turn option.
-The second scripts turns that name no model, so the only way the metadata can name one is the
-fallback the factory handed over: it asserts a named model is reported, that a selection's model is
-reported when none is named, and that a fixed clock handed to the factory is the one that stamps the
+The second scripts turns that name no model and asserts the metadata reports none, whether the host
+named a model or a selection did, because the requested model is not a fact about the call, and that a
+fixed clock handed to the factory is the one that stamps the
 call's start. The facts reach the session through `CreateAsync` for a session seeded with no tools
 exactly as for any other, which is how a tool-free call reports them; the no-tools posture itself
 is verified in *CopilotAgentFactory Unit Verification Design* and the call options in *CopilotProviderSession

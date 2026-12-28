@@ -62,7 +62,8 @@ sections:
 
           - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
             title: >-
-              The unit shall refuse a seed outside the 32-bit integer range with a not-supported error
+              The unit shall refuse a seed outside the 32-bit integer range with an out-of-range
+              argument error, the same the option contract requires for any out-of-limit value,
               before anything is forwarded, on a whole-response and a streamed request alike, and
               shall forward a seed inside the range unchanged.
             justification: |

@@ -298,13 +298,31 @@ public sealed record ProviderCallOptions
     /// <exception cref="ArgumentOutOfRangeException">
     ///     A numeric option is outside its range: <see cref="MaxOutputTokens"/> not positive,
     ///     <see cref="Temperature"/> negative or not finite, <see cref="MaxToolTurns"/> below one, or
-    ///     <see cref="MaxAiCredits"/> not positive or not finite, or <see cref="ResponseFormat"/> is null.
+    ///     <see cref="MaxAiCredits"/> not positive or not finite, <see cref="ResponseFormat"/> is null, or
+    ///     a JSON-schema <see cref="ResponseFormat"/> has a blank name or a schema that is not a JSON
+    ///     object (reachable by constructing <see cref="ProviderResponseFormat.JsonSchemaFormat"/>
+    ///     directly or with a <c>with</c> expression, bypassing <see cref="ProviderResponseFormat.JsonSchema"/>).
     /// </exception>
     public void Validate()
     {
         if (ResponseFormat is null)
         {
             throw OutOfRange(nameof(ResponseFormat), "null", "Must not be null.");
+        }
+
+        // The factory method enforces these, but the concrete record is public and a with expression
+        // bypasses any constructor, so the same invariants are checked here, before any session exists.
+        if (ResponseFormat is ProviderResponseFormat.JsonSchemaFormat schema)
+        {
+            if (string.IsNullOrWhiteSpace(schema.Name))
+            {
+                throw OutOfRange(nameof(ResponseFormat), schema.Name ?? "null", "A JSON schema format needs a name that is not blank.");
+            }
+
+            if (schema.Schema.ValueKind != JsonValueKind.Object)
+            {
+                throw OutOfRange(nameof(ResponseFormat), schema.Schema.ValueKind, "A JSON schema format needs a schema that is a JSON object.");
+            }
         }
 
         if (MaxOutputTokens is { } tokens && tokens <= 0)

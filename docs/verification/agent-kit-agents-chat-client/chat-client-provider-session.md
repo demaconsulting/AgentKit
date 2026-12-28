@@ -237,16 +237,16 @@ nothing sent.
 
 **Tests**:
 
-- `ChatClientProviderSession_Send_ModelId_FallsBackFromResponseToSelectionToClientDefault`
+- `ChatClientProviderSession_Send_ModelId_IsTheProvidersNeverTheRequestedOrDefault`
 - `ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported`
 - `ChatClientProviderSession_Send_StampedModelVersion_IsReported`
 - `ChatClientProviderSession_Send_FinishReason_IsMapped`
 - `ChatClientProviderSession_Send_StartAndDuration_ComeFromTheClock`
 - `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
 
-The first scripts a client publishing a provider and a default model and asserts the model identifier
-is the response's when it names one, the selection's when it does not, and the client's default when
-there is neither. The second is the boundary: a client that names nothing yields the provider
+The first scripts a client publishing a provider and a default model, with and without a selection, and
+asserts the model identifier is the response's when it names one and not reported when it does not —
+neither the selection's model nor the client's default is substituted. The second is the boundary: a client that names nothing yields the provider
 "unknown" and an unreported model identifier and version rather than an invented one. The third scripts
 a response carrying the documented version key and asserts it is reported. The fourth is a theory
 over the finish reasons — absent, stop, length, content filter, tool calls, error and one the library

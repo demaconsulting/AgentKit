@@ -27,19 +27,24 @@ sections:
 
           - id: AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
             title: >-
-              The unit shall refuse, when validated, a numeric option outside its defined range or a null
-              response format, naming the offending option, and shall accept zero as a temperature and as
+              The unit shall refuse, when validated, a numeric option outside its defined range, a null
+              response format, or a JSON-schema format with a blank name or a schema that is not a JSON
+              object however it was built, naming the offending option, and shall accept zero as a
+              temperature and as
               a seed.
             justification: |
               A record's with expression bypasses any check on the property, so range checking is done on
               demand and an adapter validates on every call. A value that no provider could honor, such as
               a zero token ceiling or a negative temperature, would otherwise reach the provider or be
               dropped by it. Zero is a meaningful temperature and seed, so it must read as set rather than
-              as unset.
+              as unset. The schema format is a public record, so it can be built or copied without the
+              factory method that checks it; validation repeats those checks so a malformed format is
+              refused before any session is created rather than failing later in the provider.
             tests:
               - ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption
               - ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid
               - ProviderCallOptions_Validate_NullResponseFormat_Throws
+              - ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws
 
           - id: AgentKitCore-ProviderCallOptions-ClosedResponseFormats
             title: >-

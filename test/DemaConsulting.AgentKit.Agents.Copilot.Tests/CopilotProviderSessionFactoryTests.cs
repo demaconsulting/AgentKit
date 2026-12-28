@@ -341,14 +341,13 @@ public class CopilotProviderSessionFactoryTests
     }
 
     /// <summary>
-    ///     Proves the model the host asked for reaches the session's call metadata as its fallback, the
-    ///     selection's model taking the place of a named one, and that the clock the factory was given
-    ///     times the call.
+    ///     Proves the model the host asked for, or the selection's, is never recorded as the model that
+    ///     answered when the runtime names none, and that the clock the factory was given times the call.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession()
+    public async Task CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock()
     {
-        // Arrange: turns that name no model, so the metadata can only fall back to the requested one
+        // Arrange: turns that name no model, so the only candidate would be the requested one
         var runtime = new FakeCopilotRuntime(_ =>
         [
             new ScriptedTurn([CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")], CopilotEvents.Assistant("ok")),
@@ -368,9 +367,9 @@ public class CopilotProviderSessionFactoryTests
         var selectedTurn = await selectedSession.SendAsync("question", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("named-model", namedTurn.Metadata.ModelId);
+        Assert.Null(namedTurn.Metadata.ModelId);
         Assert.Equal(started, namedTurn.Metadata.StartedAt);
-        Assert.Equal("claude-haiku-5.5", selectedTurn.Metadata.ModelId);
+        Assert.Null(selectedTurn.Metadata.ModelId);
     }
 
     /// <summary>

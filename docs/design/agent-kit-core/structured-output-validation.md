@@ -77,7 +77,9 @@ the default. No error holds text from the reply.
 
 **Algorithm:** Stop when 20 errors are recorded. For a null value, report `NullNotAllowed` unless the
 schema allows null. For a value whose JSON kind is not one the schema declares, report `WrongType`
-("Expected {types} but found {kind}"), where an integer must also fit a 64-bit integer. For a
+("Expected {types} but found {kind}"), where an integer must also fit a signed or an unsigned 64-bit integer, so
+a value such as the largest unsigned 64-bit number is an integer for the walk and the target type decides
+whether it fits. For a
 string whose schema has `enum`, report `NotAllowedValue` listing the allowed values when it is not
 one of them. For an object walk its properties; for an array walk each item under an indexed path,
 checking the cap before each item, so no path or key is built for an item no error will report.

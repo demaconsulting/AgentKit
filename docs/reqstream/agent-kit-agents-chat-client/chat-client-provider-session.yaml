@@ -227,14 +227,16 @@ sections:
             justification: |
               A call that is to be audited has to say which model answered it, how it ended, when and
               for how long, and under what options, without the reader having to infer any of it. The
-              model identifier is taken from the last raw response, then the response, then the
-              selection, then the client's default, because the tool-calling layer merges the
+              model identifier is taken from the last raw response, then the response, and is
+              otherwise not reported: the model the selection asks for and the client's default are
+              requests, not facts, and a routing or fallback provider may serve another. The
+              tool-calling layer merges the
               responses of a turn and the last raw one is the truthful source; the version comes only
               from what a decorator stamped. Nothing is invented: a finish reason with no name in the
               library keeps the provider's own string, and an absent fact is recorded as absent so an
               audit never mistakes silence for an answer.
             tests:
-              - ChatClientProviderSession_Send_ModelId_FallsBackFromResponseToSelectionToClientDefault
+              - ChatClientProviderSession_Send_ModelId_IsTheProvidersNeverTheRequestedOrDefault
               - ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported
               - ChatClientProviderSession_Send_StampedModelVersion_IsReported
               - ChatClientProviderSession_Send_FinishReason_IsMapped

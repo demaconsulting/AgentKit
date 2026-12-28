@@ -73,8 +73,10 @@ adapter uses.
 **Purpose:** Accept a message, produce a provider turn, and append the whole exchange to memory.
 
 **Algorithm:** Reject null message, disposed state and cancellation. Note the start time and a timestamp.
-Run the responder before editing history. Check cancellation again. When the responder's turn carries no
-metadata — its metadata equals the unreported record — replace the turn with one carrying the same answer
+Run the responder before editing history. Check cancellation again. When the responder's turn was constructed
+with no metadata — judged by whether metadata was supplied, not by comparing the value, so a responder that
+explicitly supplies the unreported record is not mistaken for one that supplied none — replace the turn with
+one carrying the same answer
 and entries and a metadata record naming the provider `in-memory`, with the real start time and the elapsed
 duration, and every other fact not reported; a turn whose responder supplied metadata is kept as it is.
 Append the user message and turn entries together, then increment `TurnCount`.

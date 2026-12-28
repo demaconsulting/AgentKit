@@ -316,8 +316,10 @@ sections:
             justification: |
               A call that is to be audited must say which model answered, which runtime ran it, how it
               ended, when and for how long, and under what options. The model comes from the runtime's
-              usage events, falling back to the model the session started with and then to the one the
-              host asked for, so the record is as specific as the runtime allows. Tokens are the sum
+              usage events, falling back to the model the session started with and no further: the
+              model the host asked for is a request, not a fact, so a runtime that names none leaves
+              the model not reported rather than assert a model that may not have served the call.
+              Tokens are the sum
               over the turn's model calls, and the finish reason is the last call's in the library's
               vocabulary, with a content-filter flag winning. The runtime publishes no digest, so the
               version recorded is the runtime's own and a model identifier the provider returned that
@@ -327,7 +329,7 @@ sections:
             tests:
               - CopilotProviderSession_Send_ReportsTheCallMetadata
               - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel
-              - CopilotProviderSession_Send_NothingNamed_FallsBackToTheRequestedModelAndTheStartVersion
+              - CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart
               - CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts
               - CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted
               - CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary

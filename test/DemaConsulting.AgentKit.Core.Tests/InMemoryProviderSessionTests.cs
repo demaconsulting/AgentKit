@@ -244,6 +244,26 @@ public class InMemoryProviderSessionTests
     }
 
     /// <summary>
+    ///     Proves metadata a responder supplies is kept even when it equals the unreported default, so a
+    ///     responder that scripts <c>Unreported()</c> (provider "unknown") is not rewritten as in-memory.
+    /// </summary>
+    [Fact]
+    public async Task InMemoryProviderSession_Send_ExplicitUnreportedMetadata_IsKept()
+    {
+        // Arrange: a responder that explicitly supplies the unreported record, equal by value to the default
+        var scripted = ProviderCallMetadata.Unreported();
+        var seed = new ProviderSessionSeed(null, [], []);
+        await using var session = new InMemoryProviderSession(seed, _ => new ProviderTurn("x", null, scripted), 1000);
+
+        // Act
+        var turn = await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Assert: the supplied record, not the in-memory description
+        Assert.Same(scripted, turn.Metadata);
+        Assert.Equal("unknown", turn.Metadata.Provider);
+    }
+
+    /// <summary>
     ///     Proves the in-memory session declares no option, so an option is refused rather than ignored.
     /// </summary>
     [Fact]

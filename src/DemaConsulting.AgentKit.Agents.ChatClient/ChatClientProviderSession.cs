@@ -392,7 +392,9 @@ public sealed class ChatClientProviderSession : IProviderSession
         return new ProviderCallMetadata
         {
             Provider = _settings.ProviderName,
-            ModelId = _recorder.LastModelId ?? response.ModelId ?? _settings.RequestedModelId ?? _settings.DefaultModelId,
+            // Only what the provider returned: the model the selection asked for or the client's
+            // default is a request, not a fact, since a routing or fallback provider may serve another.
+            ModelId = _recorder.LastModelId ?? response.ModelId,
             ModelVersion = _recorder.LastModelVersion ?? ReadVersion(response),
             Usage = new ProviderTokenUsage(response.Usage?.InputTokenCount, response.Usage?.OutputTokenCount),
             FinishReason = finish,
@@ -577,15 +579,11 @@ public sealed class ChatClientProviderSession : IProviderSession
 /// <param name="Capabilities">The per-call options the session's client is declared to honor.</param>
 /// <param name="RequireUsage">Whether a turn that reports no usage is refused.</param>
 /// <param name="ProviderName">The provider's name, for the call metadata.</param>
-/// <param name="RequestedModelId">The model the selection asks for, or <see langword="null"/>.</param>
-/// <param name="DefaultModelId">The client's default model identifier, or <see langword="null"/>.</param>
 /// <param name="SelectionMaxOutputTokens">The selection's output ceiling, or <see langword="null"/>.</param>
 /// <param name="TimeProvider">The clock timing each call.</param>
 internal sealed record ChatClientSessionSettings(
     ProviderCapabilities Capabilities,
     bool RequireUsage,
     string ProviderName,
-    string? RequestedModelId,
-    string? DefaultModelId,
     int? SelectionMaxOutputTokens,
     TimeProvider TimeProvider);

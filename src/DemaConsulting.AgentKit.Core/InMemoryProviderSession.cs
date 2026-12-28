@@ -229,9 +229,11 @@ public sealed class InMemoryProviderSession : IProviderSession
 
         // A responder that supplied no metadata is described the way a session that contacts
         // nothing can be: the provider is in-memory, the timings are real, and every other fact is
-        // explicitly not reported. A responder that did supply metadata keeps it, so a test can
-        // script exactly what an auditor would read.
-        if (turn.Metadata == ProviderCallMetadata.Unreported())
+        // explicitly not reported. A responder that did supply metadata keeps it - judged by whether
+        // the turn was given any, not by comparing the value, so even a supplied record equal to the
+        // unreported default (provider "unknown") is kept - letting a test script exactly what an
+        // auditor would read.
+        if (!turn.MetadataSupplied)
         {
             turn = new ProviderTurn(
                 turn.ResponseText,

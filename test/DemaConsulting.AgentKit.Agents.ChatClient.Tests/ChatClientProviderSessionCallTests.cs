@@ -395,12 +395,13 @@ public class ChatClientProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves the metadata names the provider and the model, falling back from what the response
-    ///     says, to what the selection asked for, to the client's own default.
+    ///     Proves the metadata names the model only when the provider's response does: a model the
+    ///     selection asked for, or the client's own default, is a request and is never reported as
+    ///     the model that served the call.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task ChatClientProviderSession_Send_ModelId_FallsBackFromResponseToSelectionToClientDefault()
+    public async Task ChatClientProviderSession_Send_ModelId_IsTheProvidersNeverTheRequestedOrDefault()
     {
         // Arrange: a client publishing a provider and a default model, and an answer that names none
         var metadata = new ChatClientMetadata("acme", null, "acme-default");
@@ -419,7 +420,7 @@ public class ChatClientProviderSessionCallTests
         var served = await withSelection.SendAsync("one", TestContext.Current.CancellationToken);
         var requested = await withSelection.SendAsync("two", TestContext.Current.CancellationToken);
 
-        // The default applies when there is no selection either
+        // The client's default is not reported when there is no selection either
         var plainClient = new RecordingChatClient { Metadata = metadata }.Queue(RecordingChatClient.Answer("c", 1));
         await using var plain = await new ChatClientProviderSessionFactory(plainClient, Window)
             .CreateAsync(Seed(), TestContext.Current.CancellationToken);
@@ -428,8 +429,8 @@ public class ChatClientProviderSessionCallTests
         // Assert
         Assert.Equal("acme", served.Metadata.Provider);
         Assert.Equal("acme-served", served.Metadata.ModelId);
-        Assert.Equal("vision-large", requested.Metadata.ModelId);
-        Assert.Equal("acme-default", defaulted.Metadata.ModelId);
+        Assert.Null(requested.Metadata.ModelId);
+        Assert.Null(defaulted.Metadata.ModelId);
     }
 
     /// <summary>

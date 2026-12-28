@@ -86,7 +86,7 @@ session's own.
   Implements `IProviderSessionFactory.Capabilities`, so it is read without a session, and the sessions
   declare exactly the same.
 - **Session settings** — the provider name (from the client's `ChatClientMetadata`, or "unknown"), the
-  model the selection asks for, the client's default model identifier, the selection's output ceiling,
+  selection's output ceiling,
   whether usage is required (resolved from `requireUsage`, or from whether a window was given), and the
   clock (`TimeProvider.System` unless one was given). Resolved once and handed to every session as one
   internal record.
@@ -107,7 +107,7 @@ session will carry, and apply the user's model selection to that client when one
 given and the selection carries `ContextWindowTokens` that differs from it, refuse the selection with
 `ArgumentException` naming `selection` ("The selection's ContextWindowTokens ({window}) differs from
 windowTokens ({windowTokens}); a session must account against the window the provider runs at.").
-Read the client's `ChatClientMetadata` for the provider name and default model. Build the capabilities from
+Read the client's `ChatClientMetadata` for the provider name. Build the capabilities from
 `supportedOptions` (or the default set), adding the seed range `int.MinValue` to `int.MaxValue` when the
 provider name is `ollama`, and resolve whether usage is required as `requireUsage ?? windowTokens is not
 null`. When `selection` is

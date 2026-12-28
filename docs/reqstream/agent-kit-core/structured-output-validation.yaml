@@ -70,9 +70,13 @@ sections:
               A schema cannot express every rule a type has, and the serializer is what defines the
               type. Making it the authoritative gate means a reply is accepted only when it can
               really be read as the type, and reporting its failure by schema path alone keeps its
-              message, which can quote the offending text, out of the correction.
+              message, which can quote the offending text, out of the correction. An integer is
+              judged by the walk against the whole 64-bit range, signed and unsigned, so a valid
+              unsigned value above the signed maximum is not refused before the type it targets has
+              had its say.
             tests:
               - StructuredOutputValidation_Validate_NumberOutOfRange_IsReportedByTheSerializerGate
+              - StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_IsAnIntegerForTheWalk
 
           - id: AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply
             title: >-

@@ -386,7 +386,7 @@ failure of the send. A limit failure quoting a known secret reaches the caller w
 
 - `CopilotProviderSession_Send_ReportsTheCallMetadata`
 - `CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel`
-- `CopilotProviderSession_Send_NothingNamed_FallsBackToTheRequestedModelAndTheStartVersion`
+- `CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart`
 - `CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts`
 - `CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted`
 - `CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary`
@@ -396,8 +396,8 @@ the last call's model, the returned model identifier recorded as the version bec
 runtime version, tokens summed over both calls, the last call's finish reason, a start time and a
 duration read from a stepping clock, the options as requested, and structured output `None`. The second
 and third show the fallbacks and the absences: no usage event leaves the tokens and the finish reason
-not reported — not zero — and the model falls back to the session-start event's, then to the one the host
-asked for, and the runtime version to the one the start event states. The fourth runs two turns and shows
+not reported — not zero — and the model falls back to the session-start event's, never to the one the host
+asked for (the model is then not reported), and the runtime version to the one the start event states. The fourth runs two turns and shows
 the second inherits nothing. The fifth shows a nested agent's usage neither adds tokens nor names the
 model. The sixth is a table: the runtime's vocabulary maps to the library's, an unnamed reason keeps its
 raw string, a content-filter flag wins, and a blank reason is not reported.

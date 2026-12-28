@@ -74,10 +74,15 @@ usage is not reported and the finish reason is not reported.
 
 #### AgentKitCore-InMemoryProviderSession-KeepsScriptedMetadata: A Responder's Metadata Is Not Replaced
 
-**Test**: `InMemoryProviderSession_Send_ResponderMetadata_IsKept`
+**Tests**:
 
-A responder that returns a turn with its own metadata, naming a provider, a model and token counts, yields
-a turn carrying that same instance.
+- `InMemoryProviderSession_Send_ResponderMetadata_IsKept`
+- `InMemoryProviderSession_Send_ExplicitUnreportedMetadata_IsKept`
+
+The first: a responder that returns a turn with its own metadata, naming a provider, a model and token
+counts, yields a turn carrying that same instance. The second: a responder that explicitly supplies
+`ProviderCallMetadata.Unreported()` — equal by value to the default a bare turn receives — also yields a
+turn carrying that same instance, provider `unknown`, not the in-memory description.
 
 #### AgentKitCore-InMemoryProviderSession-RecordsRotationEvidence: Disposal and Creation Are Both Observable
 

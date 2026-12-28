@@ -170,19 +170,22 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession
             title: >-
               The factory shall hand every session it creates the runtime's version, whether that
-              version is verified to honor a per-request tool-turn limit, the model the host asked
-              for — the selection's, else the named one — and the clock that times each call.
+              version is verified to honor a per-request tool-turn limit and the clock that times
+              each call, and shall not hand it the model the host asked for as though it were a
+              fact about the call.
             justification: |
               A session reports what it ran on in every call's metadata and declares which per-call
               options it honors, and it can do neither from what a seed carries. The runtime's
-              version and the verdict on it are known where the factory is built, and the requested
-              model is the fallback when the runtime names none, so each is carried onto every
-              session a rotation or a tool-free call creates rather than rediscovered. A session
+              version and the verdict on it are known where the factory is built, so each is carried
+              onto every session a rotation or a tool-free call creates rather than rediscovered.
+              The model the host asked for is a request: the runtime may serve another, so it is
+              not carried as the model that answered, and a runtime that names none leaves the
+              model not reported. A session
               seeded with no tools is the no-tools posture and receives these facts through the same
               path, so a tool-free call reports the same metadata as any other.
             tests:
               - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
-              - CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession
+              - CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock
 
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
             title: >-

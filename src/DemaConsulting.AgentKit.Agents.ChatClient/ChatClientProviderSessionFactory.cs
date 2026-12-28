@@ -74,16 +74,6 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     private readonly string _providerName;
 
     /// <summary>
-    ///     The model the selection asks for, if a selection was supplied.
-    /// </summary>
-    private readonly string? _requestedModelId;
-
-    /// <summary>
-    ///     The client's own default model identifier, if it publishes one.
-    /// </summary>
-    private readonly string? _defaultModelId;
-
-    /// <summary>
     ///     The selection's output-token ceiling, if a selection was supplied and carries one.
     /// </summary>
     private readonly int? _selectionMaxOutputTokens;
@@ -221,7 +211,7 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         }
 
         // Resolved once, from the client as the host gave it, so every session reports the same
-        // provider and every call records the model the selection asked for.
+        // provider.
         var metadata = client.GetService<ChatClientMetadata>();
 
         // Wrapped once here rather than per session: the decorator holds no per-conversation state,
@@ -229,8 +219,6 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         _client = selection is null ? client : new ModelSettingsChatClient(client, selection);
         WindowTokens = windowTokens;
         _providerName = string.IsNullOrWhiteSpace(metadata?.ProviderName) ? "unknown" : metadata.ProviderName;
-        _defaultModelId = metadata?.DefaultModelId;
-        _requestedModelId = selection?.Model.Id;
         _selectionMaxOutputTokens = selection?.Settings.MaxOutputTokens;
         _capabilities = new ProviderCapabilities(
             _providerName,
@@ -313,8 +301,6 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
                     _capabilities,
                     _requireUsage,
                     _providerName,
-                    _requestedModelId,
-                    _defaultModelId,
                     _selectionMaxOutputTokens,
                     _timeProvider)));
     }
