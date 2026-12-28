@@ -524,31 +524,112 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves the figures are those of the turn: a second turn that reported nothing does not inherit
-    ///     the first turn's tokens, model or finish reason.
+    ///     Proves an event the runtime dispatches while no call is in flight is not reported on the next
+    ///     call: the facts a call reports are those of the events between its own send and its own end.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts()
+    public async Task CopilotProviderSession_Send_EventBetweenCalls_IsNotReportedOnTheNextCall()
     {
-        // Arrange
+        // Arrange: two calls, the second reporting nothing, and a stray model call between them
         var runtime = Runtime(
-            Turn(
-                CopilotEvents.Usage(100, 8000),
-                CopilotEvents.AssistantUsage(100, 10, model: "first-model", finishReason: "length"),
-                CopilotEvents.Assistant("one")),
+            Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")),
             Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")));
         await using var session = await OpenAsync(runtime);
+        await session.SendAsync("one", TestContext.Current.CancellationToken);
+        var onEvent = runtime.Configs[0].Events.OnEvent!;
+
+        // Act: a late event from the runtime, then the next call
+        onEvent(CopilotEvents.AssistantUsage(900, 90, model: "stray-model", finishReason: "length"));
+        onEvent(CopilotEvents.Error("stray error"));
+        var second = await session.SendAsync("two", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(second.Metadata.ModelId);
+        Assert.False(second.Metadata.Usage.IsReported);
+        Assert.Null(second.Metadata.FinishReason);
+    }
+
+    /// <summary>
+    ///     Proves the invariant of the call metadata: call N's metadata contains only facts from call N,
+    ///     including when call N reports nothing. The first call reports a tool loop's model calls,
+    ///     usage and finish reason; the second reports nothing, so it names no model (never the session's
+    ///     selected one), reports no usage and no finish reason, and inherits nothing from the first.
+    /// </summary>
+    /// <remarks>
+    ///     The model and runtime version the session started with are session-level facts, so they are
+    ///     the same on both calls and reported only in their own fields.
+    /// </remarks>
+    [Fact]
+    public async Task CopilotProviderSession_Send_CallN_ReportsOnlyCallNsFacts_EvenWhenCallNReportsNothing()
+    {
+        // Arrange: a session that started on a named model; a first call of two model calls, a second of none
+        var runtime = Runtime(
+            Turn(
+                CopilotEvents.SessionStart("started-model", "9.9.9"),
+                CopilotEvents.Usage(100, 8000),
+                CopilotEvents.AssistantUsage(100, 10, model: "first-model", finishReason: "tool_calls"),
+                CopilotEvents.AssistantUsage(150, 20, model: "first-model", responseModel: "first-model-dated", finishReason: "length"),
+                CopilotEvents.Assistant("one")),
+            Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")));
+        await using var session = await OpenAsync(runtime, requestedModel: "asked-model");
 
         // Act
         var first = await session.SendAsync("one", TestContext.Current.CancellationToken);
         var second = await session.SendAsync("two", TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: the first call's own facts
+        Assert.Equal("first-model-dated", first.Metadata.ModelId);
+        Assert.Equal(new ProviderTokenUsage(250, 30), first.Metadata.Usage);
         Assert.Equal(ChatFinishReason.Length, first.Metadata.FinishReason);
-        Assert.Equal("first-model", first.Metadata.ModelId);
+
+        // Assert: the second call reported nothing, so its metadata states nothing of the first
+        Assert.Null(second.Metadata.ModelId);
+        Assert.Null(second.Metadata.ModelVersion);
         Assert.False(second.Metadata.Usage.IsReported);
         Assert.Null(second.Metadata.FinishReason);
-        Assert.Null(second.Metadata.ModelId);
+
+        // Assert: session-level facts and the request are the same on both calls, in their own fields
+        Assert.All(
+            new[] { first, second },
+            turn =>
+            {
+                Assert.Equal("started-model", turn.Metadata.SessionSelectedModelId);
+                Assert.Equal("asked-model", turn.Metadata.RequestedModelId);
+                Assert.Equal(RuntimeVersion, turn.Metadata.RuntimeVersion);
+            });
+    }
+
+    /// <summary>
+    ///     Proves the same invariant on a tool-free session driven through a typed call's correction loop:
+    ///     the reply that is finally accepted carries the metadata of its own turn, not the rejected
+    ///     reply's model, usage or finish reason, when its turn reports none.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_OnCopilot_CorrectedReply_CarriesOnlyItsOwnTurnsFacts()
+    {
+        // Arrange: a rejected reply whose turn reports a model, usage and finish reason, then a
+        // corrected reply whose turn reports none of them
+        var runtime = Runtime(
+            Turn(
+                CopilotEvents.Usage(100, 8000),
+                CopilotEvents.AssistantUsage(100, 10, model: "first-model", finishReason: "length"),
+                CopilotEvents.Assistant("not json")),
+            Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("""{"Label":"positive"}""")));
+        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, runtimeVersion: RuntimeVersion);
+
+        // Act
+        var result = await factory.CompleteAsync<Verdict>(
+            "Classify the text.",
+            "I love it.",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: both turns ran on the one session, and the accepted turn inherits nothing
+        Assert.Equal("positive", result.Value.Label);
+        Assert.Equal(2, Assert.Single(runtime.Channels).Prompts.Count);
+        Assert.Null(result.Metadata.ModelId);
+        Assert.False(result.Metadata.Usage.IsReported);
+        Assert.Null(result.Metadata.FinishReason);
+        Assert.Equal(StructuredOutputMode.Prompt, result.Metadata.StructuredOutput);
     }
 
     /// <summary>

@@ -50,9 +50,9 @@ session's event handler would answer turns and report no occupancy at all. See
 - **`_channel`** (`ICopilotTurnChannel`) — The runtime session this instance owns. Invariant: the
   same session the observer beside it was registered on. Released by `DisposeAsync` and by nothing
   else. See *CopilotTurnChannel Unit Design*.
-- **`_observer`** (`CopilotSessionObserver`) — Watches the runtime's event stream and holds the
-  occupancy reading and the current turn's entries. Invariant: registered on `_channel`'s session
-  before that session was created. See *CopilotSessionObserver Unit Design*.
+- **`_observer`** (`CopilotSessionObserver`) — Watches the runtime's event stream, holds the session's
+  occupancy reading, and returns each turn's own record when the turn ends. Invariant: registered on
+  `_channel`'s session before that session was created. See *CopilotSessionObserver Unit Design*.
 - **`_maxWindowTokens`** (`int?`) — The ceiling a host stated on the window this session accounts
   against, or null for none. Invariant: it only ever lowers — the effective window is the smaller of
   this and the runtime's reported limit.
@@ -172,21 +172,20 @@ carry and refusing the rest.
 **Algorithm:** Reject a null message and a released session. Prepare the options against `Capabilities`
 (`ProviderCapabilities.Prepare`) — an invalid value throws `ArgumentOutOfRangeException` and an option not declared
 throws `ProviderOptionNotSupportedException` naming it, **before anything is asked of the runtime**; the prepared
-snapshot is what the rest of the call uses. Then reject
-a session already found unusable and a canceled token. Tell the observer a turn is starting, which discards anything the
-last one left behind, and take the start time. Then, under a guard: take the text to send — the caller's message,
-preceded by the seeded record where one is still pending — send it through the channel as the prompt of a
-`MessageOptions` carrying no attachments and, where the call asked for one, the tool-turn limit, and wait for the
+snapshot is what the rest of the call uses. Then reject a session already found unusable and a canceled token. Open the
+turn's capture on the observer (`BeginTurn`), and take the start time. Then, under a guard: take the text to send — the
+caller's message, preceded by the seeded record where one is still pending — send it through the channel as the prompt
+of a `MessageOptions` carrying no attachments and, where the call asked for one, the tool-turn limit, and wait for the
 session to become idle. A failure of the send is relayed through `CopilotSignIn.RedactRelayed(failure, signIn)`: a new
 exception of the same kind with a redacted message and the failure's redacted copy as its cause, never the SDK's own
 exception, whose message, chain or RPC data can quote a token; a cancellation carrying nothing to redact passes
-unchanged. Then, under a second guard, hand what came back to `CompleteTurn`, which in order refuses three conditions
-and, only if none holds, builds the turn from the runtime's answer and the entries the observer collected; its refusals
-are composed from text already redacted and are rethrown unchanged. A failure out of either guard is recorded through
-`MarkUnusable` as the reason this session may no longer be used, its message redacted with
-`CopilotSignIn.Redact(signIn, text)`.
+unchanged. However the send ends, close the capture (`EndTurn`), which yields the turn's record. Then, under a second
+guard, hand what came back to `CompleteTurn`, which in order refuses three conditions and, only if none holds, builds
+the turn from the runtime's answer and the entries in the turn's record; its refusals are composed from text already
+redacted and are rethrown unchanged. A failure out of either guard is recorded through `MarkUnusable` as the reason this
+session may no longer be used, its message redacted with `CopilotSignIn.Redact(signIn, text)`.
 
-**Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for this turn
+**Call metadata.** The turn carries a `ProviderCallMetadata` built from the call facts of the turn's own record
 (`BuildMetadata`): the provider `copilot`; the requested model, which is the model the host selected and is a request
 rather than evidence of what answered; the model that answered, `ModelId`, which is the provider's returned
 identifier for the turn's last model call, else the model the runtime used for that call, else not reported (a dated
@@ -233,8 +232,19 @@ The three refusals are ordered because the first invalidates the others:
    the one thing the engine needs a token count for, and Copilot reports both figures itself — so an
    absent reading means something an application can see and fix.
 
-Every refusal happens **before** anything is recorded, and the observer's entries are drained only
-on the successful path, so a refused turn leaves no half-recorded history behind.
+Every refusal happens **before** anything is recorded, and the turn's entries reach the returned
+turn only on the successful path, so a refused turn leaves no half-recorded history behind.
+
+**A turn's facts come from the turn's own record.** The observer outlives the turn (it must be registered
+before the session exists), but everything per-turn lives in a capture that `SendAsync` opens before the
+send (`BeginTurn`) and closes when the send ends in any outcome (`EndTurn`), and that leaves the observer as
+an immutable `CopilotTurnRecord`. The entries, the runtime's reported error, whether usage was reported and
+the call facts that become the call's metadata are all read from that record, and nowhere else. The
+session keeps no per-call field: nothing a turn reported, or failed to report, can reach the next one. What
+the session does hold across turns is session state, and it is reported as such: the occupancy reading (the
+observer's `LatestUsage`, behind `CurrentUsage`), the model the session started with (reported as
+`SessionSelectedModelId`, never as the answering model), the runtime version, the requested model and the
+configured credit ceiling.
 
 **The guard opens at the send, not after it, and a failure inside it ends the session rather than
 the turn.** Once the prompt has been handed to the runtime this session cannot tell whether it
@@ -247,8 +257,8 @@ the reason is latched and every later turn is refused before it is sent. Cancell
 the prompt is in flight is the same case and is latched the same way. See *A Session the Engine
 Cannot Account For Is Finished* in *AgentKitAgentsCopilot System Design*.
 
-The answer reaches this method twice — as an event the observer collected and as the value the wait
-returned — and is recorded once, because `ProviderTurn` takes a trailing assistant entry whose text
+The answer reaches this method twice — as an event the observer collected into the turn's record and as the value
+the wait returned — and is recorded once, because `ProviderTurn` takes a trailing assistant entry whose text
 is the answer to *be* the answer.
 
 **Preconditions:** `message` is not null; the session is not released and has not been found
@@ -259,12 +269,13 @@ and an occupancy reading the engine can rotate on; and the seeded record, if the
 sent and will not be sent again. On a refusal raised before the send, the session is exactly as it
 was. On a failure of the send or of anything after it, the session is finished and says why.
 
-#### CompleteTurn(AssistantMessageEvent? answer)
+#### CompleteTurn(AssistantMessageEvent? answer, CopilotTurnRecord turn, ProviderCallMetadata metadata)
 
 **Purpose:** Turn what the runtime produced into a recorded turn, or refuse it.
 
-**Algorithm:** Apply the three refusals above in order, then drain the observer's entries and build
-the `ProviderTurn`.
+**Algorithm:** Apply the three refusals above in order, the second naming the error and the third judging
+the usage report from `turn`, the turn's own record, then build the `ProviderTurn` from the answer, the
+turn's entries and the metadata.
 
 Separated from the send so that everything the runtime has already answered sits in one place and
 reads as the three refusals it is. Both are guarded, because both are past the point at which this
@@ -384,7 +395,7 @@ text shaped like a GitHub token, redacted.
 
 - **AgentKitCore** — supplies `IProviderSession`, `ProviderTurn`, `TranscriptEntry` and
   `ContextUsage`; see *ProviderSession Unit Design* and *ContextUsage Unit Design*.
-- **CopilotSessionObserver** — holds the occupancy reading and the turn's entries; see
+- **CopilotSessionObserver** — holds the occupancy reading and returns each turn's own record; see
   *CopilotSessionObserver Unit Design*.
 - **CopilotSignIn** — redacts the runtime text a refusal quotes with the runtime's sign-in
   (`Redact(plan, text)`), and relays a turn's runtime or SDK failure redacted

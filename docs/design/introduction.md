@@ -252,8 +252,8 @@ software items, specifically:
   configuring the system message with the application's instructions alone, composing the seeded
   history into a fenced record for the first message to carry, and holding the runtime's own
   compaction clear of the engine's rotation point
-- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, the
-  turn's tool traffic, and any sign the runtime rewrote history itself
+- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, each
+  turn's own record of tool traffic and model calls, and any sign the runtime rewrote history itself
 - **CopilotSummarizer (Unit)** — Consolidates history on a short-lived, tool-free Copilot session,
   out of the session being compacted
 - **CopilotModelCatalog (Unit)** — Describes the models the Copilot service offers the signed-in user,

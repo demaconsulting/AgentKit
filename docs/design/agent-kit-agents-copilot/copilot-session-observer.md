@@ -14,63 +14,72 @@ they are caught. It is handed to the session options as `Events.OnEvent` at crea
 the SDK registers on the session *before* the create request is issued, so the very first turn is
 covered.
 
-**It is the Copilot analogue of the stateless adapter's per-turn capture, with one deliberate
-difference.** That capture is created for every turn, because an `IChatClient` reports a figure
-for one request and a figure left standing would freeze occupancy forever. Copilot's usage event is
-cumulative *session* state, so the latest reading is simply the truth and is **not** cleared per
-turn — a turn that reported none would otherwise be indistinguishable from a session that has never
-reported one, and the session above would refuse a turn it could perfectly well measure. What is
-cleared per turn is the state that really is per-turn: the entry buffer, the last reported error,
-and whether *this* turn reported its usage.
+**It is the Copilot analogue of the ChatClient adapter's per-turn capture, with a structural difference.** That adapter
+creates its capture for each send and passes it down with the request, because it owns the request pipeline. The Copilot
+SDK registers an event handler once, before the session exists, so here the handler is session-long and the per-turn
+capture is attached to it by `BeginTurn` and detached by `EndTurn`. The rule is the same in both: a turn's facts are
+captured for the turn and read from it afterwards, never held as a "last value" that the next turn must remember to
+reset.
+
+**Per-turn facts belong to the turn, not to the observer.** The observer must live as long as the session,
+because the SDK registers its handler before the create request, so it cannot be created per turn. Everything a
+single turn reports therefore lives in a **capture** that `BeginTurn` opens, that only that turn's root-agent events
+are appended to, and that `EndTurn` closes and returns as an immutable `CopilotTurnRecord`. The observer keeps no
+tool entry, error, model, token, finish-reason or usage-reported field of its own, so nothing a turn reported can
+reach the next turn and a turn that reports nothing reports nothing. An event that arrives while no turn is open
+belongs to no turn and is dropped for per-turn purposes.
+
+**What the observer does hold across turns is session state, and nothing else.** The latest usage reading is the
+session's cumulative occupancy: it is true whether or not any one turn re-reported it, so clearing it per turn
+would make a turn that reported none indistinguishable from a session that never has, and the session above would
+refuse a turn it could perfectly well measure. The rewritten-history flag latches, because a rewrite cannot be
+undone. The model and runtime version stated once in the runtime's session-start event describe the session, not a
+call. None of these is evidence of what answered a call, and the session above reports none of them as one.
 
 **Thread safety.** The SDK invokes handlers serially, in arrival order, on a background thread, and
 never concurrently with each other on one session. So no handler can run while another is — but
-the reads happen on the caller's thread while that background thread may be writing, so every field
-is guarded by one lock.
+the reads happen on the caller's thread while that background thread may be writing, so every field, including
+the open capture, is guarded by one lock.
 
 The class is internal: it exists to serve `CopilotProviderSession`, and an application has no use
 for it.
 
 ### Data Model
 
-- **`_gate`** (`object`) — The single lock guarding every field.
-- **`_entries`** (`List<TranscriptEntry>`) — What the current turn produced, in arrival order.
-  Invariant: emptied when a turn begins and when it is drained.
+- **`_gate`** (`object`) — The single lock guarding every field and the open capture.
+- **`_turn`** (`TurnCapture?`) — The capture of the turn now in flight, or null between turns. Invariant: the only
+  place a per-turn fact is held; replaced by a new capture when a turn begins and set to null when it ends, so a
+  capture never outlives its turn.
 - **`_latestUsage`** (`CopilotUsageReading?`) — The most recent reading, or null when the runtime has
   reported none. Invariant: never cleared — it is cumulative session state.
-- **`_usageReportedThisTurn`** (`bool`) — Whether a reading arrived during the turn now in flight.
-  Invariant: set with `_latestUsage` in one action, so a reader never sees a turn that has reported
-  while the reading is still absent; cleared when a turn begins.
 - **`_providerRewroteHistory`** (`bool`) — Whether the runtime has reshaped the session's history
   itself — compacted, truncated, cleared its context or rewound it to a snapshot. Invariant: once
   true, never false again; a rewrite cannot be undone.
-- **`_lastErrorMessage`** (`string?`) — The message of the last session error seen. Invariant:
-  cleared when a turn begins, so a refusal names this turn's cause and not an earlier one's.
-- **The call facts** (`_callInputTokens`, `_callOutputTokens`, `_callInputIncomplete`, `_callOutputIncomplete`,
-  `_callModel`, `_callResponseModel`, `_callFinishReason`, `_callContentFiltered`, `_modelCalls`) — What the runtime
-  reported about the model calls of the turn now in flight, for the call's audit record. Tokens are **summed** over the
-  turn's calls and stay null until a call reports one, so absent is never recorded as zero; a call that omits a counter
-  sets that counter's incomplete flag, and the counter is then reported as null for the turn rather than as a partial
-  subtotal. The model,
-  the model identifier the provider returned and the finish reason are those of the **last** call,
-  the one that produced the answer (the model and returned model are assigned as that call stated them, so a
-  last call that names none leaves them absent rather than keeping an earlier call's).
-  Invariant: all cleared when a turn begins.
 - **`_startedModel`**, **`_startedRuntimeVersion`** (`string?`) — The model and the runtime version the
-  runtime stated in its session-start event. Session state: never cleared between turns.
+  runtime stated in its session-start event. Session state: stated once, never part of a turn's record.
 
-Each field is published by a property of the same name that reads it under the lock: `LatestUsage`,
-`UsageReportedThisTurn`, `ProviderRewroteHistory`, `LastErrorMessage`, `StartedModel`,
-`StartedRuntimeVersion`, and `CurrentCall`, which returns the call facts as one immutable
-`CopilotCallFacts` snapshot (input tokens, output tokens, model, returned model, finish reason,
-content-filter flag, number of model calls); a token figure is null when no call reported it or any call omitted it.
+**`TurnCapture`** (private nested class) holds one turn's facts: its entries in arrival order, whether a usage
+reading arrived, the message of the last session error, and the call facts. Tokens are **summed** over the turn's model
+calls and stay null until a call reports one, so absent is never recorded as zero; a call that omits a counter sets that
+counter's incomplete flag, and the counter is then reported as null for the turn rather than as a partial subtotal. The
+model, the model identifier the provider returned, the finish reason and the content-filter flag are those of the
+**last** call, the one that produced the answer (assigned as that call stated them, so a last call that names none
+leaves them absent rather than keeping an earlier call's). It is not thread-safe by itself: the observer touches it
+only under `_gate`, and its only exit is `ToRecord`, which copies it into an immutable record.
 
-**Why a per-turn flag sits beside the cumulative reading.** The reading is deliberately kept across
-a turn boundary, so a check written against it asks whether the *session* has ever reported. A
-runtime that answered a later turn without reporting would pass such a check on the previous turn's
-figure, leaving occupancy frozen while the conversation kept growing and the engine rotating later
-and later against a number that had stopped moving. That is the defect the ChatClient adapter
-shipped with. The flag is the per-turn question, and `CopilotProviderSession` asks it.
+**`CopilotTurnRecord`** is that immutable record: the entries, a `CopilotCallFacts` (input tokens, output tokens, model,
+returned model, finish reason, content-filter flag, number of model calls; a token figure is null when no call reported
+it or any call omitted it), whether usage was reported in the turn, and the turn's last session error message. It is
+the only way a per-turn fact leaves the observer.
+
+Each session-level field is published by a property that reads it under the lock: `LatestUsage`,
+`ProviderRewroteHistory`, `StartedModel` and `StartedRuntimeVersion`.
+
+**Why the turn's usage report is its own fact.** The reading is deliberately kept across a turn boundary, so a check
+written against it asks whether the *session* has ever reported. A runtime that answered a later turn without reporting
+would pass such a check on the previous turn's figure, leaving occupancy frozen while the conversation kept growing and
+the engine rotating later and later against a number that had stopped moving. That is the defect the ChatClient adapter
+shipped with. The record's `UsageReported` is the per-turn question, and `CopilotProviderSession` asks it.
 
 `CopilotUsageReading` is a small immutable snapshot of one usage event — the occupancy, the limit and
 the conversation's share, in the runtime's own `long` currency. It is a snapshot rather than a
@@ -84,19 +93,18 @@ keeps the wider currency so the narrowing happens in one visible place, in
 
 **Purpose:** Record one event from the session's stream.
 
-**Algorithm:** An event attributed to a sub-agent is skipped before matching. Otherwise, match the event against the
-kinds this adapter has a use for and record the corresponding state change under the lock. A usage event becomes the
-latest reading and marks the turn as having reported, both in one action so the two are never read out of step. A tool
-execution start becomes a tool-call entry rendered by name and arguments; its completion becomes a tool-result entry
-carrying the result's content, or the runtime's error message where the tool failed, or the empty string where it
-reported neither. An assistant message becomes an assistant entry. Any of the six events by which the runtime reports
-reshaping the conversation itself marks the history rewritten: a compaction starting, a compaction summarized, a
-compaction completed, a truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces
-history the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event
-(`AssistantUsageEvent`) adds its token counts to the turn's totals (a counter it omits marks that total incomplete) and
-replaces the last-call facts, including a model
-or returned model it leaves out, which becomes absent rather than keeping an earlier call's; a session-start
-event states the model and runtime version the session started with. Everything else is ignored.
+**Algorithm:** An event attributed to a sub-agent is skipped before matching. Otherwise, under the lock, match the event
+against the kinds this adapter has a use for. A usage event becomes the latest reading, and is noted on the open turn's
+capture, if any, as having been reported; the reading is set first, so a turn never reports usage while the reading is
+absent. A tool execution start becomes a tool-call entry rendered by name and arguments; its completion becomes a
+tool-result entry carrying the result's content, or the runtime's error message where the tool failed, or the empty
+string where it reported neither. An assistant message becomes an assistant entry. A session error becomes the turn's
+error. A model-call usage event (`AssistantUsageEvent`) is folded into the turn's call facts (see `TurnCapture`). Each
+of those four is appended to the open turn's capture, and ignored when no turn is open. Any of the six events by which
+the runtime reports reshaping the conversation itself marks the history rewritten: a compaction starting, a compaction
+summarized, a compaction completed, a truncation, the context window cleared, and a rewind to a snapshot. Each discards
+or replaces history the engine believes it owns, so each is treated alike. A session-start event states the model and
+runtime version the session started with. Everything else is ignored.
 
 **Every event attributed to a sub-agent is skipped, before it is matched.** A nested agent the
 runtime ran on this session's behalf has its own thread of tool traffic and its own messages, and the
@@ -127,33 +135,38 @@ branch either records something well-formed or does nothing.
 
 #### BeginTurn()
 
-**Purpose:** Start a turn, discarding anything the previous one left behind.
+**Purpose:** Open the capture for a turn, so the turn's events have somewhere to go.
 
-**Algorithm:** Clear the three per-turn fields under one lock: the entry buffer, the last reported
-error, and whether this turn has reported its usage. Called before the prompt is sent, so what is
-read afterwards belongs to this turn and no other's. A turn that failed mid-flight leaves entries
-and an error message here; clearing at the start rather than at the end is what stops them being
-attributed to the next turn — and the error matters most, because it is read only to name the cause
-when a turn goes idle without an answer, so a stale one would name the wrong cause in the one
-message whose whole job is to name the right one. The usage *reading* is deliberately not cleared —
-see *Purpose* and *Data Model*.
+**Algorithm:** Under the lock, replace the open capture with a new, empty one. Called before the prompt is sent, so
+what `EndTurn` returns belongs to this turn and no other's. A capture still open from a turn that was never ended is
+discarded rather than inherited, so a turn that failed mid-flight cannot hand its entries, its error or its model calls
+to the next turn. The session-level state is not touched.
 
 **Preconditions:** None.
 
-**Postconditions:** The entry buffer is empty, no error is remembered, this turn has reported no
-usage, and the call facts are cleared; the kept reading, the rewritten-history flag and the
+**Postconditions:** A new empty capture is open; the kept reading, the rewritten-history flag and the
 session-start facts are unchanged.
 
-#### DrainEntries()
+#### EndTurn()
 
-**Purpose:** Take what this turn produced and empty the buffer.
+**Purpose:** Close the turn in flight and return everything it captured.
 
-**Algorithm:** Copy the entries out under the lock and clear them. Draining rather than reading is
-what guarantees a turn's work is recorded exactly once even if a caller asks twice.
+**Algorithm:** Under the lock, take the open capture (an empty one when none is open), clear the open capture, and copy
+the taken capture into an immutable `CopilotTurnRecord`. Called in every outcome of a turn, a failed or canceled one
+included, so a capture never stays open to collect a stray later event; an event arriving after it, while no turn is
+open, is dropped for per-turn purposes. The observer holds nothing of the turn afterwards: the record is the only copy,
+so a second call returns an empty record.
+
+**Correlation.** A turn's events are attributed to it by arrival between `BeginTurn` and `EndTurn`, which is what the
+SDK's serial, in-order dispatch makes sound: the runtime reports a turn's events before the idle that completes the
+wait. An event is not tagged with a turn, so one that was delivered late, after `EndTurn` and before the next
+`BeginTurn`, is dropped rather than carried forward, and the design relies on the wait not returning before the turn's
+events have been dispatched.
 
 **Preconditions:** None.
 
-**Postconditions:** The entries in arrival order; the buffer is empty.
+**Postconditions:** No capture is open. The record holds the turn's entries in arrival order, its call facts, whether
+it reported usage and its last error.
 
 #### DescribeCall(ToolExecutionStartData start) and DescribeResult(ToolExecutionCompleteData complete)
 
@@ -170,17 +183,19 @@ that failed is recorded with its error because the model saw that failure and re
 
 **Postconditions:** One line of transcript text.
 
-#### Record(Action mutation)
+#### TurnCapture
 
-**Purpose:** Apply a state change under the lock.
+**Purpose:** Hold one turn's facts while it runs and freeze them when it ends.
 
-**Algorithm:** Take the lock and invoke the mutation. A named helper rather than a lock statement in
-each branch, so the matching above reads as the mapping it is and no branch can be added that
-forgets to take the lock.
+**Algorithm:** Appends an entry, notes that usage was reported, keeps the last session error, and folds each
+model call into the call facts (summing tokens while every call reports them, taking model, returned model, finish
+reason and content-filter flag from the latest call). `ToRecord` copies the result into a `CopilotTurnRecord`. It is
+private to the observer and reachable only under the observer's lock, so no branch of the matching can forget the lock,
+and a capture that has been closed is unreachable.
 
-**Preconditions:** None.
+**Preconditions:** Used only under the owning observer's lock.
 
-**Postconditions:** The mutation has been applied exclusively.
+**Postconditions:** Holds nothing from any other turn.
 
 ### Error Handling
 
@@ -191,6 +206,7 @@ forgets to take the lock.
 | Assistant message with no text | Skipped; nothing recorded |
 | Event belonging to a nested agent | Skipped before matching; no state changes |
 | Tool reported neither result nor error | Recorded as an empty result |
+| Per-turn event while no turn is open | Dropped; the next turn's record is unaffected |
 
 Nothing here throws, by design. This class runs on the runtime's own dispatch thread, and an
 exception raised there would surface as an SDK fault rather than as an AgentKit one — so every
@@ -206,5 +222,5 @@ is that the runtime's event loop is never destabilized by this library.
 
 ### Callers
 
-`CopilotProviderSessionFactory` constructs one per session and registers its handler on the session
-options; `CopilotProviderSession` reads it on every turn. Nothing else uses it.
+`CopilotProviderSessionFactory` constructs one per session and registers its handler on the session options;
+`CopilotProviderSession` opens and closes each turn on it and reads its session-level state. Nothing else uses it.

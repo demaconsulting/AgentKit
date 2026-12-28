@@ -216,10 +216,10 @@ session with a sign-in that knows a secret of no GitHub token shape, scripts the
 quoting that secret and a `gho_` token, and asserts the refusal reads
 `The runtime reported: refused <redacted> and gho_<redacted>` with neither value in its string form.
 
-That the named cause belongs to *this* turn needs no scenario here: the observer discards the last
-turn's reported error when a turn begins — asserted directly in *CopilotSessionObserver Unit
-Verification Design* — and a turn that failed ends the session outright, so there is no second turn
-on this session that could inherit a stale cause.
+That the named cause belongs to *this* turn needs no scenario here: the cause is read from the turn's own
+record, which holds only errors the observer attributed to that turn — asserted directly in
+*CopilotSessionObserver Unit Verification Design* — and a turn that failed ends the session outright, so there
+is no second turn on this session that could inherit a stale cause.
 
 #### AgentKitAgentsCopilot-CopilotProviderSession-EndsOnATurnItCouldNotRecord: A Turn the Runtime Took Ends the Session
 
@@ -393,7 +393,9 @@ session only reports the creation-time one.
 - `CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel`
 - `CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart`
 - `CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal`
-- `CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts`
+- `CopilotProviderSession_Send_CallN_ReportsOnlyCallNsFacts_EvenWhenCallNReportsNothing`
+- `CopilotProviderSession_Send_EventBetweenCalls_IsNotReportedOnTheNextCall`
+- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_CorrectedReply_CarriesOnlyItsOwnTurnsFacts`
 - `CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne`
 - `CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted`
 - `CopilotProviderSession_Send_FinishReason_IsPassedThrough`
@@ -407,11 +409,23 @@ identifier is never recorded as a version. The third and fourth show the absence
 and the finish reason not reported — not zero — and the model not reported; the model the session selected at start
 appears only as the session-selected model and the model the host asked for only as the requested model, never as
 the one that answered; and the runtime version falls back to the one the start event states. The fifth drives two
-model calls, the second omitting a counter, and asserts that counter is not reported rather than a subtotal. The sixth
-runs two turns and shows the second inherits nothing, and the seventh that a final call naming no model does not
-inherit an earlier call's. The eighth shows a nested agent's usage neither adds tokens nor names the model. The ninth
-is a table: the runtime's finish reason is passed through as a `ChatFinishReason` (an unknown reason is kept, a
-content-filter flag wins, and a blank reason is not reported).
+model calls, the second omitting a counter, and asserts that counter is not reported rather than a subtotal.
+
+**The invariant: call N's metadata contains only facts from call N, including when call N reports nothing.** The
+sixth scripts a session that started on a named model and runs two calls: the first reports a tool loop of two model
+calls (a model, a provider-returned model, usage, a finish reason), the second reports only the session's occupancy.
+It asserts the first call's own facts, then that the second call names no model (never the session-selected one, and
+never the first call's), reports no usage, no finish reason and no model version, while the session-selected model,
+the requested model and the runtime version are the same on both calls in their own fields. The seventh runs two
+calls and, between them, dispatches a stray model-call event and a stray error through the session's own registered
+handler, as a late runtime event would arrive: the second call reports nothing of it. The eighth drives a typed
+call on a tool-free session through its correction loop (a rejected reply whose turn reports a model, usage and a
+finish reason, then a corrected reply whose turn reports none) and asserts both turns ran on one session and the
+accepted reply's metadata carries none of the rejected turn's facts.
+
+The ninth shows a final call naming no model does not inherit an earlier call's. The tenth shows a nested agent's usage
+neither adds tokens nor names the model. The eleventh is a table: the runtime's finish reason is passed through as a
+`ChatFinishReason` (an unknown reason is kept, a content-filter flag wins, and a blank reason is not reported).
 
 The same facts are measured on the real runtime by the opt-in live suite (T3): the provider, the model
 that answered where the call-level evidence names one (and the requested and session-selected models, reported

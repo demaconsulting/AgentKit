@@ -228,15 +228,16 @@ line. A structured reply on Copilot runs in prompt mode: the schema is stated in
 validated afterwards, and a native structured-output preference is refused because the profile declares no schema
 mode; the metadata says which mode ran.
 
-**The call is auditable from what the runtime reported.** `CopilotSessionObserver` reads each model
-call's usage event (model, tokens, finish reason, the provider's returned model identifier) and the
-session-start event (model, runtime version); `CopilotProviderSession` assembles them into the
-`ProviderCallMetadata` on the turn. The model that answered is the provider's returned identifier, else the model the
-runtime used for the call, and is kept apart from the model the host requested and from the model the session was
-selected with at start. Tokens are summed over a turn's model calls only while every call reports them; anything the
-runtime did not state, or reported for only some calls, is recorded as not reported, never as zero, a partial subtotal
-or an estimate. The finish reason is passed through as a `ChatFinishReason`. Copilot publishes no model revision, so no
-model version is recorded.
+**The call is auditable from what the runtime reported.** `CopilotSessionObserver` captures each model call's usage
+event (model, tokens, finish reason, the provider's returned model identifier) in a capture that belongs to one turn and
+leaves the observer as that turn's immutable record, and holds the session-start event (model, runtime version) as
+session state; `CopilotProviderSession` assembles the turn's record into the `ProviderCallMetadata` on the turn. A
+call's metadata contains only facts from that call, including when the call reports nothing: no per-call fact is held
+between turns. The model that answered is the provider's returned identifier, else the model the runtime used for the
+call, and is kept apart from the model the host requested and from the model the session was selected with at start.
+Tokens are summed over a turn's model calls only while every call reports them; anything the runtime did not state, or
+reported for only some calls, is recorded as not reported, never as zero, a partial subtotal or an estimate. The finish
+reason is passed through as a `ChatFinishReason`. Copilot publishes no model revision, so no model version is recorded.
 
 ## Confinement Is Applied to Every Session, on One Path
 
@@ -576,8 +577,9 @@ runtime, and the model catalog.
   labeled record for the first message to carry, reuses the one confinement path, carries the host's
   working directory, holds the runtime's compaction clear of the engine's rotation point, registers
   the observer before the session is created, and guards the ownership window.
-- **CopilotSessionObserver (Unit)** — watches the runtime's event stream and holds the latest usage
-  reading, the current turn's entries, and whether the runtime rewrote history.
+- **CopilotSessionObserver (Unit)** — watches the runtime's event stream, holds the latest usage
+  reading and whether the runtime rewrote history, and returns each turn's own record (entries, call
+  facts, error, whether usage was reported).
 - **CopilotSummarizer (Unit)** — an `ISummarizer` on a short-lived, tool-free Copilot session, using
   Core's consolidation prompt and releasing its session on every path.
 - **CopilotModelCatalog (Unit)** — Core's `IModelCatalog` over the service's model listing for the

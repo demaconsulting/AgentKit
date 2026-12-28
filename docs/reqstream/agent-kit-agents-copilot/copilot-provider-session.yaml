@@ -330,8 +330,12 @@ sections:
               over the turn's model calls, and are not reported when any call omitted a counter,
               because a partial sum would read as a complete figure. The finish reason is the last
               call's as the runtime reported it, with a content-filter flag winning. Nothing is
-              estimated and nothing absent is recorded as zero. The figures are the turn's alone, so
-              a second turn never inherits the first's. Copilot enforces no output format, so a plain
+              estimated and nothing absent is recorded as zero. The metadata of call N holds only facts
+              from call N, including when call N reports nothing, so a call never inherits an earlier
+              call's model, usage or finish reason, nor an event the runtime dispatched between calls,
+              nor the rejected reply that a correction replaced; the model and
+              runtime version the session started with are session facts, stay in their own field and
+              are never offered in place of a call fact. Copilot enforces no output format, so a plain
               call records none.
             tests:
               - CopilotProviderSession_Send_ReportsTheCallMetadata
@@ -339,7 +343,9 @@ sections:
               - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel
               - CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart
               - CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal
-              - CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts
+              - CopilotProviderSession_Send_CallN_ReportsOnlyCallNsFacts_EvenWhenCallNReportsNothing
+              - CopilotProviderSession_Send_EventBetweenCalls_IsNotReportedOnTheNextCall
+              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_CorrectedReply_CarriesOnlyItsOwnTurnsFacts
               - CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne
               - CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted
               - CopilotProviderSession_Send_FinishReason_IsPassedThrough

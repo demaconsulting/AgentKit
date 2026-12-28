@@ -52,9 +52,32 @@ internal sealed record CopilotCallFacts(
     int ModelCalls);
 
 /// <summary>
+///     Everything one turn produced, as it stood when the turn ended.
+/// </summary>
+/// <remarks>
+///     Built once, when the turn ends, from a capture that only that turn's events were appended to,
+///     and never changed afterwards. It is the only way a per-turn fact leaves the observer, so a fact
+///     the turn did not report is absent here and cannot be supplied by an earlier turn.
+/// </remarks>
+/// <param name="Entries">
+///     The tool calls, tool results and assistant messages the turn produced, in arrival order.
+/// </param>
+/// <param name="Call">What the runtime reported about the turn's model calls.</param>
+/// <param name="UsageReported">Whether a session usage reading arrived during the turn.</param>
+/// <param name="ErrorMessage">
+///     The message of the last session error the turn reported, or <see langword="null"/> when it
+///     reported none.
+/// </param>
+internal sealed record CopilotTurnRecord(
+    IReadOnlyList<TranscriptEntry> Entries,
+    CopilotCallFacts Call,
+    bool UsageReported,
+    string? ErrorMessage);
+
+/// <summary>
 ///     Watches one Copilot session's event stream, holding what the adapter above it cannot
-///     otherwise see: how full the session is, what the current turn did, and whether the runtime
-///     rewrote history behind AgentKit's back.
+///     otherwise see: how full the session is, what each turn did, and whether the runtime rewrote
+///     history behind AgentKit's back.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -62,48 +85,49 @@ internal sealed record CopilotCallFacts(
 ///     returns only the final assistant message; the tool calls and results, and the session's occupancy
 ///     and window, arrive as <c>session.usage_info</c>, <c>tool.execution_start</c> and
 ///     <c>tool.execution_complete</c> events. This class is handed to <c>SessionEventOptions.OnEvent</c>,
-///     which the SDK registers <em>before</em> the create RPC, so the very first turn is covered.
+///     which the SDK registers <em>before</em> the create RPC, so the very first turn is covered. The
+///     observer therefore lives as long as the session, and cannot be created per turn.
 ///     </para>
 ///     <para>
-///     It is the Copilot analogue of the ChatClient adapter's per-turn capture, with one difference:
-///     <c>usage_info</c> is cumulative session state, so the latest reading is the truth and is
-///     <em>not</em> cleared per turn (a turn that reported none would otherwise look like a session that
-///     never has). <see cref="BeginTurn"/> clears only the per-turn buffers.
+///     <b>Per-turn facts belong to the turn, not to the observer.</b> <see cref="BeginTurn"/> opens a
+///     capture that only that turn's root-agent events append to, and <see cref="EndTurn"/> closes it
+///     and returns an immutable <see cref="CopilotTurnRecord"/>. The observer keeps no tool entry, error,
+///     model, token, finish-reason or usage-reported field of its own, so nothing a turn reported can
+///     reach the next one, and a turn that reports nothing reports nothing. An event that arrives
+///     while no turn is open is dropped, because no turn owns it.
+///     </para>
+///     <para>
+///     <b>What is held across turns is session state, and nothing else.</b> The latest
+///     <c>usage_info</c> reading, because it is the session's cumulative occupancy and is true whether
+///     or not any one turn re-reported it; the rewritten-history latch, because a rewrite cannot be
+///     undone; and the model and runtime version the runtime stated once, when the session started.
+///     None of these is evidence of what answered a call, so the session above reports none of them as
+///     one.
 ///     </para>
 ///     <para>
 ///     <b>Thread safety.</b> The SDK invokes handlers serially on a background thread while reads happen on
-///     the caller's, so every field is guarded by one lock.
+///     the caller's, so every field, including the open capture, is guarded by one lock.
 ///     </para>
 /// </remarks>
 internal sealed class CopilotSessionObserver
 {
     /// <summary>
-    ///     Guards every field: events arrive on a background thread, reads happen on the caller's.
+    ///     Guards every field, and the open capture: events arrive on a background thread, reads happen
+    ///     on the caller's.
     /// </summary>
     private readonly object _gate = new();
 
     /// <summary>
-    ///     What the current turn produced, in arrival order, drained when the turn is recorded.
+    ///     The capture of the turn now in flight, or <see langword="null"/> between turns. The only
+    ///     place a per-turn fact is held, and discarded wholesale when the turn ends.
     /// </summary>
-    private readonly List<TranscriptEntry> _entries = [];
+    private TurnCapture? _turn;
 
     /// <summary>
     ///     The most recent usage reading, or <see langword="null"/> when the runtime has reported
-    ///     none. Deliberately never cleared: it is cumulative session state, not a per-turn figure.
+    ///     none. Session state: it is the session's cumulative occupancy, not a per-turn figure.
     /// </summary>
     private CopilotUsageReading? _latestUsage;
-
-    /// <summary>
-    ///     Whether a usage reading arrived during the turn now in flight.
-    /// </summary>
-    /// <remarks>
-    ///     Separate from <see cref="_latestUsage"/>, which is deliberately cumulative so occupancy
-    ///     does not go blank between readings. A turn that answered without reporting usage would
-    ///     otherwise pass a check written against the cumulative field, using the figure a previous
-    ///     turn left there - so occupancy would sit frozen while the conversation kept growing, and
-    ///     the engine would rotate later and later against a number that stopped moving.
-    /// </remarks>
-    private bool _usageReportedThisTurn;
 
     /// <summary>
     ///     Whether the runtime has compacted, truncated, cleared or rewound this session's history.
@@ -111,87 +135,15 @@ internal sealed class CopilotSessionObserver
     private bool _providerRewroteHistory;
 
     /// <summary>
-    ///     The message of the last session error seen, for a refusal that would otherwise name no
-    ///     cause.
-    /// </summary>
-    private string? _lastErrorMessage;
-
-    /// <summary>
-    ///     The input tokens the current turn's model calls reported, or <see langword="null"/> when none did.
-    /// </summary>
-    private long? _callInputTokens;
-
-    /// <summary>
-    ///     The output tokens the current turn's model calls reported, or <see langword="null"/> when none did.
-    /// </summary>
-    private long? _callOutputTokens;
-
-    /// <summary>
-    ///     Whether any model call of the current turn reported no input tokens.
-    /// </summary>
-    private bool _callInputIncomplete;
-
-    /// <summary>
-    ///     Whether any model call of the current turn reported no output tokens.
-    /// </summary>
-    private bool _callOutputIncomplete;
-
-    /// <summary>
-    ///     The model the current turn's last call used.
-    /// </summary>
-    private string? _callModel;
-
-    /// <summary>
-    ///     The model identifier the provider returned for the current turn's last call.
-    /// </summary>
-    private string? _callResponseModel;
-
-    /// <summary>
-    ///     The finish reason of the current turn's last call.
-    /// </summary>
-    private string? _callFinishReason;
-
-    /// <summary>
-    ///     Whether the current turn's last call reported being cut by content filtering.
-    /// </summary>
-    private bool _callContentFiltered;
-
-    /// <summary>
-    ///     How many model calls the current turn reported.
-    /// </summary>
-    private int _modelCalls;
-
-    /// <summary>
-    ///     The model the session was started with, as the runtime reported at session start. Session state:
-    ///     never cleared between turns.
+    ///     The model the session was started with, as the runtime reported at session start. Session
+    ///     state, stated once.
     /// </summary>
     private string? _startedModel;
 
     /// <summary>
-    ///     The runtime's own version, as it reported at session start. Session state.
+    ///     The runtime's own version, as it reported at session start. Session state, stated once.
     /// </summary>
     private string? _startedRuntimeVersion;
-
-    /// <summary>
-    ///     Gets what the runtime reported about the current turn's model calls.
-    /// </summary>
-    internal CopilotCallFacts CurrentCall
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return new CopilotCallFacts(
-                    _callInputIncomplete ? null : _callInputTokens,
-                    _callOutputIncomplete ? null : _callOutputTokens,
-                    _callModel,
-                    _callResponseModel,
-                    _callFinishReason,
-                    _callContentFiltered,
-                    _modelCalls);
-            }
-        }
-    }
 
     /// <summary>
     ///     Gets the model the runtime reported the session started with, or <see langword="null"/> when it
@@ -238,20 +190,6 @@ internal sealed class CopilotSessionObserver
     }
 
     /// <summary>
-    ///     Gets a value indicating whether the turn now in flight reported its usage.
-    /// </summary>
-    internal bool UsageReportedThisTurn
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _usageReportedThisTurn;
-            }
-        }
-    }
-
-    /// <summary>
     ///     Gets a value indicating whether the runtime has rewritten this session's history.
     /// </summary>
     /// <remarks>
@@ -269,21 +207,6 @@ internal sealed class CopilotSessionObserver
             lock (_gate)
             {
                 return _providerRewroteHistory;
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Gets the message of the last session error seen, or <see langword="null"/> when none has
-    ///     been reported.
-    /// </summary>
-    internal string? LastErrorMessage
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _lastErrorMessage;
             }
         }
     }
@@ -327,103 +250,67 @@ internal sealed class CopilotSessionObserver
             return;
         }
 
-        switch (sessionEvent)
+        // One lock for the whole match, so no branch can be added that forgets it, and so a usage
+        // reading and the open turn's report of it become visible together: a reader never sees a
+        // turn that has reported while the reading is still absent.
+        lock (_gate)
         {
-            case SessionUsageInfoEvent { Data: { } usage }:
-
-                // One action, so the flag and the reading become visible together. Split across two
-                // the reader can catch the gap: a turn would look as though it had reported while
-                // the reading was still absent, so the refusal would pass and occupancy would answer
-                // with the provisional figure for a turn that had genuinely reported.
-                Record(() =>
-                {
-                    _usageReportedThisTurn = true;
+            switch (sessionEvent)
+            {
+                case SessionUsageInfoEvent { Data: { } usage }:
                     _latestUsage = new CopilotUsageReading(
                         usage.CurrentTokens,
                         usage.TokenLimit,
                         usage.ConversationTokens);
-                });
-                break;
+                    _turn?.ReportUsage();
+                    break;
 
-            case ToolExecutionStartEvent { Data: { ToolCallId: { } callId } start }
-                when !string.IsNullOrWhiteSpace(callId):
-                Record(() => _entries.Add(TranscriptEntry.ToolCall(callId, DescribeCall(start))));
-                break;
+                case ToolExecutionStartEvent { Data: { ToolCallId: { } callId } start }
+                    when !string.IsNullOrWhiteSpace(callId):
+                    _turn?.Add(TranscriptEntry.ToolCall(callId, DescribeCall(start)));
+                    break;
 
-            case ToolExecutionCompleteEvent { Data: { ToolCallId: { } resultId } complete }
-                when !string.IsNullOrWhiteSpace(resultId):
-                Record(() => _entries.Add(TranscriptEntry.ToolResult(resultId, DescribeResult(complete))));
-                break;
+                case ToolExecutionCompleteEvent { Data: { ToolCallId: { } resultId } complete }
+                    when !string.IsNullOrWhiteSpace(resultId):
+                    _turn?.Add(TranscriptEntry.ToolResult(resultId, DescribeResult(complete)));
+                    break;
 
-            case AssistantMessageEvent { Data: { Content: { Length: > 0 } content } }:
-                Record(() => _entries.Add(TranscriptEntry.Assistant(content)));
-                break;
+                case AssistantMessageEvent { Data: { Content: { Length: > 0 } content } }:
+                    _turn?.Add(TranscriptEntry.Assistant(content));
+                    break;
 
-            // Any of these means the runtime reshaped the conversation itself, on a session its
-            // own engine compacts and whose compaction threshold AgentKit raised to keep it out:
-            // compacting (started, summarized or completed), truncating, clearing the context
-            // window, or rewinding to a snapshot. Each discards history the engine believes it owns.
-            case SessionCompactionStartEvent:
-            case SessionCompactionCompleteEvent:
-            case SessionCompactionSummarizedEvent:
-            case SessionTruncationEvent:
-            case SessionContextClearedEvent:
-            case SessionSnapshotRewindEvent:
-                Record(() => _providerRewroteHistory = true);
-                break;
+                // Any of these means the runtime reshaped the conversation itself, on a session its
+                // own engine compacts and whose compaction threshold AgentKit raised to keep it out:
+                // compacting (started, summarized or completed), truncating, clearing the context
+                // window, or rewinding to a snapshot. Each discards history the engine believes it owns.
+                case SessionCompactionStartEvent:
+                case SessionCompactionCompleteEvent:
+                case SessionCompactionSummarizedEvent:
+                case SessionTruncationEvent:
+                case SessionContextClearedEvent:
+                case SessionSnapshotRewindEvent:
+                    _providerRewroteHistory = true;
+                    break;
 
-            case SessionErrorEvent { Data: { } error }:
-                Record(() => _lastErrorMessage = error.Message);
-                break;
+                case SessionErrorEvent { Data: { } error }:
+                    _turn?.ReportError(error.Message);
+                    break;
 
-            // One model call the runtime made for this session's own agent. Tokens are summed over the
-            // turn's calls; the model, the provider's returned model and the finish reason are the last
-            // call's. Nothing is estimated: a figure the runtime left out stays absent.
-            case AssistantUsageEvent { Data: { } call }:
-                Record(() =>
-                {
-                    _modelCalls++;
+                // One model call the runtime made for this session's own agent, reported to the open
+                // turn only.
+                case AssistantUsageEvent { Data: { } call }:
+                    _turn?.ReportModelCall(call);
+                    break;
 
-                    // A counter is summed only while every call reports it: one call that omits it
-                    // leaves the turn's figure unknown rather than a partial subtotal.
-                    if (call.InputTokens is { } input)
-                    {
-                        _callInputTokens = (_callInputTokens ?? 0) + input;
-                    }
-                    else
-                    {
-                        _callInputIncomplete = true;
-                    }
-
-                    if (call.OutputTokens is { } output)
-                    {
-                        _callOutputTokens = (_callOutputTokens ?? 0) + output;
-                    }
-                    else
-                    {
-                        _callOutputIncomplete = true;
-                    }
-
-                    // Assigned as the event stated them, so a last call that names no model clears the
-                    // earlier call's rather than letting it stand as the one that answered the turn.
-                    _callModel = NullIfBlank(call.Model);
-                    _callResponseModel = NullIfBlank(call.ResponseModel);
-                    _callFinishReason = NullIfBlank(call.FinishReason);
-                    _callContentFiltered = call.ContentFilterTriggered == true;
-                });
-                break;
-
-            // Session-level facts, stated once when the session starts.
-            case SessionStartEvent { Data: { } start }:
-                Record(() =>
-                {
+                // Session-level facts, stated once when the session starts.
+                case SessionStartEvent { Data: { } start }:
                     _startedModel = NullIfBlank(start.SelectedModel);
                     _startedRuntimeVersion = NullIfBlank(start.CopilotVersion);
-                });
-                break;
+                    break;
 
-            default:
-                break;
+                default:
+                    break;
+            }
         }
     }
 
@@ -435,51 +322,37 @@ internal sealed class CopilotSessionObserver
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>
-    ///     Starts a turn, discarding anything the previous one left behind.
+    ///     Opens the capture for a turn, so the turn's events have somewhere to go.
     /// </summary>
     /// <remarks>
-    ///     Called before the prompt is sent, so <see cref="DrainEntries"/> afterwards returns this
-    ///     turn's work and no other's. A turn that failed mid-flight leaves entries here; clearing
-    ///     at the start rather than the end is what stops them being attributed to the next turn.
-    ///     The last reported error is cleared for the same reason and is the more important of the
-    ///     two: it is read only to name the cause when a turn goes idle without an answer, so an
-    ///     error carried over from a previous turn would name the wrong cause in the one message
-    ///     whose entire job is to name the right one.
+    ///     Called before the prompt is sent. The capture is new and empty, so what <see cref="EndTurn"/>
+    ///     returns belongs to this turn and no other's. A capture still open from a turn that was never
+    ///     ended is discarded rather than inherited.
     /// </remarks>
     internal void BeginTurn()
     {
         lock (_gate)
         {
-            _entries.Clear();
-            _lastErrorMessage = null;
-            _usageReportedThisTurn = false;
-            _callInputTokens = null;
-            _callOutputTokens = null;
-            _callInputIncomplete = false;
-            _callOutputIncomplete = false;
-            _callModel = null;
-            _callResponseModel = null;
-            _callFinishReason = null;
-            _callContentFiltered = false;
-            _modelCalls = 0;
+            _turn = new TurnCapture();
         }
     }
 
     /// <summary>
-    ///     Takes what this turn produced, in arrival order, and empties the buffer.
+    ///     Closes the turn in flight and returns everything it captured.
     /// </summary>
     /// <remarks>
-    ///     Draining rather than reading is what guarantees a turn's work is recorded exactly once
-    ///     even if a caller asks twice.
+    ///     Called in every outcome of a turn, a failed or canceled one included, so a capture never stays
+    ///     open to collect a stray later event. Once it returns, the observer holds nothing of the turn:
+    ///     the record is the only copy, and it is immutable. With no turn in flight the record is empty.
     /// </remarks>
-    /// <returns>The entries the current turn produced, oldest first.</returns>
-    internal IReadOnlyList<TranscriptEntry> DrainEntries()
+    /// <returns>The turn's record.</returns>
+    internal CopilotTurnRecord EndTurn()
     {
         lock (_gate)
         {
-            var drained = _entries.ToArray();
-            _entries.Clear();
-            return drained;
+            var turn = _turn ?? new TurnCapture();
+            _turn = null;
+            return turn.ToRecord();
         }
     }
 
@@ -513,18 +386,153 @@ internal sealed class CopilotSessionObserver
         complete.Result?.Content ?? complete.Error?.Message ?? string.Empty;
 
     /// <summary>
-    ///     Applies a mutation under the lock.
+    ///     What one turn's root-agent events have reported so far.
     /// </summary>
     /// <remarks>
-    ///     A named helper rather than a lock statement in each branch, so the switch above reads as
-    ///     the mapping it is and no branch can be added that forgets to take the lock.
+    ///     <para>
+    ///     Created by <see cref="BeginTurn"/>, appended to by that turn's events, and turned into an
+    ///     immutable <see cref="CopilotTurnRecord"/> by <see cref="EndTurn"/>, after which nothing
+    ///     refers to it. It holds no figure from any other turn, so a fact it was not told is absent.
+    ///     Not thread-safe by itself: the observer touches it only under its own lock.
+    ///     </para>
+    ///     <para>
+    ///     A turn can make several model calls (a tool loop). Tokens are summed over them, a counter
+    ///     only while every call reports it, and the model, the provider's returned model, the finish
+    ///     reason and the content-filter flag are the <em>last</em> call's, the one that produced the
+    ///     answer. Nothing is estimated: a figure the runtime left out stays absent.
+    ///     </para>
     /// </remarks>
-    /// <param name="mutation">The state change to apply.</param>
-    private void Record(Action mutation)
+    private sealed class TurnCapture
     {
-        lock (_gate)
+        /// <summary>
+        ///     What the turn produced, in arrival order.
+        /// </summary>
+        private readonly List<TranscriptEntry> _entries = [];
+
+        /// <summary>
+        ///     Whether a usage reading arrived during the turn.
+        /// </summary>
+        private bool _usageReported;
+
+        /// <summary>
+        ///     The message of the last session error the turn reported.
+        /// </summary>
+        private string? _errorMessage;
+
+        /// <summary>
+        ///     The input tokens the turn's model calls reported, or <see langword="null"/> when none did.
+        /// </summary>
+        private long? _inputTokens;
+
+        /// <summary>
+        ///     The output tokens the turn's model calls reported, or <see langword="null"/> when none did.
+        /// </summary>
+        private long? _outputTokens;
+
+        /// <summary>
+        ///     Whether any model call of the turn reported no input tokens.
+        /// </summary>
+        private bool _inputIncomplete;
+
+        /// <summary>
+        ///     Whether any model call of the turn reported no output tokens.
+        /// </summary>
+        private bool _outputIncomplete;
+
+        /// <summary>
+        ///     The model the turn's last call used.
+        /// </summary>
+        private string? _model;
+
+        /// <summary>
+        ///     The model identifier the provider returned for the turn's last call.
+        /// </summary>
+        private string? _responseModel;
+
+        /// <summary>
+        ///     The finish reason of the turn's last call.
+        /// </summary>
+        private string? _finishReason;
+
+        /// <summary>
+        ///     Whether the turn's last call reported being cut by content filtering.
+        /// </summary>
+        private bool _contentFiltered;
+
+        /// <summary>
+        ///     How many model calls the turn reported.
+        /// </summary>
+        private int _modelCalls;
+
+        /// <summary>
+        ///     Appends one transcript entry.
+        /// </summary>
+        /// <param name="entry">The entry the turn produced.</param>
+        internal void Add(TranscriptEntry entry) => _entries.Add(entry);
+
+        /// <summary>
+        ///     Notes that a usage reading arrived during the turn.
+        /// </summary>
+        internal void ReportUsage() => _usageReported = true;
+
+        /// <summary>
+        ///     Notes a session error the turn reported.
+        /// </summary>
+        /// <param name="message">The error's message.</param>
+        internal void ReportError(string? message) => _errorMessage = message;
+
+        /// <summary>
+        ///     Folds one model call into the turn's totals and last-call facts.
+        /// </summary>
+        /// <param name="call">What the runtime reported for the call.</param>
+        internal void ReportModelCall(AssistantUsageData call)
         {
-            mutation();
+            _modelCalls++;
+
+            // A counter is summed only while every call reports it: one call that omits it
+            // leaves the turn's figure unknown rather than a partial subtotal.
+            if (call.InputTokens is { } input)
+            {
+                _inputTokens = (_inputTokens ?? 0) + input;
+            }
+            else
+            {
+                _inputIncomplete = true;
+            }
+
+            if (call.OutputTokens is { } output)
+            {
+                _outputTokens = (_outputTokens ?? 0) + output;
+            }
+            else
+            {
+                _outputIncomplete = true;
+            }
+
+            // Assigned as the event stated them, so a last call that names no model clears the
+            // earlier call's rather than letting it stand as the one that answered the turn.
+            _model = NullIfBlank(call.Model);
+            _responseModel = NullIfBlank(call.ResponseModel);
+            _finishReason = NullIfBlank(call.FinishReason);
+            _contentFiltered = call.ContentFilterTriggered == true;
         }
+
+        /// <summary>
+        ///     Freezes the capture into the turn's record.
+        /// </summary>
+        /// <returns>The immutable record of what the turn reported.</returns>
+        internal CopilotTurnRecord ToRecord() =>
+            new(
+                _entries.ToArray(),
+                new CopilotCallFacts(
+                    _inputIncomplete ? null : _inputTokens,
+                    _outputIncomplete ? null : _outputTokens,
+                    _model,
+                    _responseModel,
+                    _finishReason,
+                    _contentFiltered,
+                    _modelCalls),
+                _usageReported,
+                _errorMessage);
     }
 }

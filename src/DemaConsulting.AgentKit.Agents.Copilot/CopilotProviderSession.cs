@@ -60,7 +60,8 @@ public sealed class CopilotProviderSession : IProviderSession
     private readonly ICopilotTurnChannel _channel;
 
     /// <summary>
-    ///     Watches the runtime's event stream, holding the occupancy and the current turn's work.
+    ///     Watches the runtime's event stream, holding the session's occupancy and handing back each
+    ///     turn's own record when the turn ends.
     /// </summary>
     private readonly CopilotSessionObserver _observer;
 
@@ -294,9 +295,11 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <remarks>
     ///     <para>
     ///     One prompt, one turn. What the turn did along the way arrives as events rather than in
-    ///     the answer, so the observer is told the turn is starting, the prompt is sent, and the
-    ///     entries the observer collected are handed back with the answer. The tool calls and
-    ///     results carry the runtime's own call identifiers, so a rotation keeps each pair together.
+    ///     the answer, so the observer opens a capture for the turn before the prompt is sent and
+    ///     closes it when the send ends, however it ends. Everything read afterwards, the entries, the
+    ///     reported error, whether usage was reported and the call facts, comes from that turn's own
+    ///     record. The tool calls and results carry the runtime's own call identifiers, so a rotation
+    ///     keeps each pair together.
     ///     </para>
     ///     <para>
     ///     The answer is also collected by the observer as the turn's final assistant message, and is
@@ -304,8 +307,9 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     entry whose text is the answer <em>is</em> the answer, and is not recorded twice.
     ///     </para>
     ///     <para>
-    ///     Every refusal below happens before the turn is recorded, and the entries are drained only
-    ///     on the successful path, so a refused turn leaves no half-recorded history behind.
+    ///     Every refusal below happens before the turn is recorded, and the turn's entries reach the
+    ///     returned turn only on the successful path, so a refused turn leaves no half-recorded
+    ///     history behind.
     ///     </para>
     ///     <para>
     ///     The options are prepared against <see cref="Capabilities"/> before anything else happens, so
@@ -357,8 +361,9 @@ public sealed class CopilotProviderSession : IProviderSession
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Discard anything a previous turn left behind before the runtime can produce anything new,
-        // so what is drained below is this turn's work and no other's.
+        // Open the capture this turn's events are appended to before the runtime can produce
+        // anything. It is new and empty, so everything read from it below is this turn's and no
+        // other's, and it is closed in every outcome so a stray later event has nowhere to go.
         _observer.BeginTurn();
 
         var startedAt = _timeProvider.GetUtcNow();
@@ -373,6 +378,7 @@ public sealed class CopilotProviderSession : IProviderSession
         // session it cannot account for is to seed a replacement from the transcript, which is the
         // state known to be good.
         AssistantMessageEvent? answer;
+        CopilotTurnRecord turnRecord;
         try
         {
             answer = await _channel
@@ -400,12 +406,16 @@ public sealed class CopilotProviderSession : IProviderSession
 
             throw relayed;
         }
+        finally
+        {
+            turnRecord = _observer.EndTurn();
+        }
 
         var duration = _timeProvider.GetElapsedTime(timestamp);
 
         try
         {
-            return CompleteTurn(answer, BuildMetadata(prepared, startedAt, duration));
+            return CompleteTurn(answer, turnRecord, BuildMetadata(prepared, turnRecord.Call, startedAt, duration));
         }
         catch (Exception failure)
         {
@@ -418,14 +428,23 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <summary>
     ///     Describes one finished call for audit, reporting only what the runtime revealed.
     /// </summary>
+    /// <remarks>
+    ///     Built from the turn's own record, so a fact the turn did not report is explicitly absent
+    ///     however an earlier turn went. The two session-level facts read here, the model the session
+    ///     started with and the runtime version, are fixed once the session has started and are
+    ///     reported as such, never as evidence of what answered.
+    /// </remarks>
     /// <param name="options">The options the call was made with.</param>
+    /// <param name="call">What the runtime reported about this turn's model calls.</param>
     /// <param name="startedAt">When the call started.</param>
     /// <param name="duration">How long the call took.</param>
     /// <returns>The call's metadata; every fact the runtime did not report is explicitly absent.</returns>
-    private ProviderCallMetadata BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration)
+    private ProviderCallMetadata BuildMetadata(
+        ProviderCallOptions options,
+        CopilotCallFacts call,
+        DateTimeOffset startedAt,
+        TimeSpan duration)
     {
-        var call = _observer.CurrentCall;
-
         // As the runtime reported it. A call it flagged as cut by content filtering is a
         // content-filter finish whatever string accompanied it.
         ChatFinishReason? finish = call.FinishReason is { } reason ? new ChatFinishReason(reason) : null;
@@ -480,13 +499,14 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     session rather than the end of a turn.
     /// </remarks>
     /// <param name="answer">What the runtime answered with, which may be nothing.</param>
+    /// <param name="turn">What this turn's own events reported.</param>
     /// <param name="metadata">The call's metadata, recorded on the turn once it is accepted.</param>
     /// <returns>The recorded turn.</returns>
     /// <exception cref="InvalidOperationException">
     ///     The runtime rewrote this session's history, went idle without answering, or answered
     ///     without reporting its occupancy.
     /// </exception>
-    private ProviderTurn CompleteTurn(AssistantMessageEvent? answer, ProviderCallMetadata metadata)
+    private ProviderTurn CompleteTurn(AssistantMessageEvent? answer, CopilotTurnRecord turn, ProviderCallMetadata metadata)
     {
         // Checked first, because it invalidates everything else. AgentKit raises the runtime's
         // compaction threshold clear of the engine's rotation point on a session its own engine
@@ -505,7 +525,7 @@ public sealed class CopilotProviderSession : IProviderSession
         // redacted of every token the runtime's sign-in knows.
         if (answer?.Data is not { Content: { Length: > 0 } content })
         {
-            var reported = _observer.LastErrorMessage;
+            var reported = turn.ErrorMessage;
             throw new InvalidOperationException(
                 reported is null
                     ? "The Copilot session went idle without producing an assistant message, and "
@@ -517,11 +537,10 @@ public sealed class CopilotProviderSession : IProviderSession
         // Knowing when the window is filling is the one thing the session engine needs a token count
         // for, and Copilot reports both figures itself - so an absent reading means something is
         // wrong that an application can see and fix, rather than a number to be estimated around.
-        // Asked of this turn rather than of the session: the reading is kept between turns so
-        // occupancy does not go blank, and a check against the kept figure would pass on a previous
-        // turn's number - leaving occupancy frozen while the conversation grew, which is the shape
-        // of the defect this adapter's ChatClient sibling already had.
-        if (!_observer.UsageReportedThisTurn)
+        // Asked of this turn rather than of the session: the session's reading is kept between
+        // turns so occupancy does not go blank, and a check against it would pass on a previous
+        // turn's number, leaving occupancy frozen while the conversation grew.
+        if (!turn.UsageReported)
         {
             throw new InvalidOperationException(
                 "The Copilot session answered without reporting its token usage, so this session "
@@ -530,7 +549,7 @@ public sealed class CopilotProviderSession : IProviderSession
                 + "be compacted.");
         }
 
-        return new ProviderTurn(content, _observer.DrainEntries(), metadata);
+        return new ProviderTurn(content, turn.Entries, metadata);
     }
 
     /// <inheritdoc/>
