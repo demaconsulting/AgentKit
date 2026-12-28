@@ -28,7 +28,8 @@ sections:
           - id: AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
             title: >-
               The unit shall refuse, when validated, a numeric option outside its defined range, a null
-              response format, or a JSON-schema format with a blank name or a schema that is not a JSON
+              response format, or a JSON-schema format with a blank name, a name outside the provider
+              alphabet [A-Za-z0-9_-] or longer than 64 characters, or a schema that is not a JSON
               object however it was built, naming the offending option, and shall accept zero as a
               temperature and as
               a seed.
@@ -39,17 +40,21 @@ sections:
               dropped by it. Zero is a meaningful temperature and seed, so it must read as set rather than
               as unset. The schema format is a public record, so it can be built or copied without the
               factory method that checks it; validation repeats those checks so a malformed format is
-              refused before any session is created rather than failing later in the provider.
+              refused before any session is created rather than failing later in the provider. Providers
+              constrain the schema name to letters, digits, underscores and hyphens, at most 64 characters,
+              so a name outside that is refused here rather than by the provider after the session exists.
             tests:
               - ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption
               - ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid
               - ProviderCallOptions_Validate_NullResponseFormat_Throws
               - ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws
+              - ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused
 
           - id: AgentKitCore-ProviderCallOptions-ClosedResponseFormats
             title: >-
               The unit shall offer exactly three reply shapes, free text, plain JSON and JSON matching a
-              schema, and shall build the schema shape only from a non-blank name and a JSON object.
+              schema, and shall build the schema shape only from a valid name (letters, digits,
+              underscores and hyphens, 1 to 64 characters) and a JSON object.
             justification: |
               The set of shapes is closed so an adapter can handle every one of them. A schema that is
               not a JSON object, or has no name, is not something any provider accepts, and refusing it
@@ -57,6 +62,7 @@ sections:
               is attributed to the adapter.
             tests:
               - ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema
+              - ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused
 
           - id: AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored
             title: >-

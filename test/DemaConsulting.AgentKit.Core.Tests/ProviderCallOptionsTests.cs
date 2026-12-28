@@ -118,8 +118,9 @@ public class ProviderCallOptionsTests
 
     /// <summary>
     ///     Proves a JSON-schema format built without the factory method — through the public record
-    ///     constructor, or a <c>with</c> expression — is refused by validation when its name is blank or
-    ///     its schema is not a JSON object, so it fails before any session is created.
+    ///     constructor, or a <c>with</c> expression — is refused by validation when its name is blank, has
+    ///     a character outside <c>[A-Za-z0-9_-]</c> or is longer than 64 characters, or its schema is not a
+    ///     JSON object, so it fails before any session is created.
     /// </summary>
     /// <param name="scenario">Which invariant the format breaks.</param>
     [Theory]
@@ -128,6 +129,10 @@ public class ProviderCallOptionsTests
     [InlineData("ArraySchema")]
     [InlineData("DefaultSchema")]
     [InlineData("WithBlankName")]
+    [InlineData("BadCharacters")]
+    [InlineData("TooLong")]
+    [InlineData("WithBadCharacters")]
+    [InlineData("WithTooLong")]
     public void ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws(string scenario)
     {
         // Arrange: formats that bypass ProviderResponseFormat.JsonSchema
@@ -138,6 +143,10 @@ public class ProviderCallOptionsTests
             "NullName" => new ProviderResponseFormat.JsonSchemaFormat(null!, Schema(), null, true),
             "ArraySchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", JsonDocument.Parse("[]").RootElement, null, true),
             "DefaultSchema" => new ProviderResponseFormat.JsonSchemaFormat("shape", default, null, true),
+            "BadCharacters" => new ProviderResponseFormat.JsonSchemaFormat("bad name!", Schema(), null, true),
+            "TooLong" => new ProviderResponseFormat.JsonSchemaFormat(new string('a', 65), Schema(), null, true),
+            "WithBadCharacters" => valid with { Name = "bad.name" },
+            "WithTooLong" => valid with { Name = new string('a', 65) },
             _ => valid with { Name = string.Empty },
         };
         var options = new ProviderCallOptions { ResponseFormat = format };
@@ -148,6 +157,34 @@ public class ProviderCallOptionsTests
 
         // A well-formed one built the same way is valid
         new ProviderCallOptions { ResponseFormat = valid }.Validate();
+    }
+
+    /// <summary>
+    ///     Proves the schema-name alphabet and length boundaries: a 64-character name and every allowed
+    ///     character are valid, through validation and through the factory, while 65 characters and a
+    ///     disallowed character are refused by both.
+    /// </summary>
+    [Fact]
+    public void ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused()
+    {
+        // Arrange: the longest valid name, and one using the whole alphabet
+        var longest = new string('a', 64);
+        const string Alphabet = "Az_-09";
+
+        // Act and assert: both are valid, however the format is built
+        new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(longest, Schema(), null, true) }.Validate();
+        new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(Alphabet, Schema(), null, true) }.Validate();
+        new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.JsonSchema(longest, Schema()) }.Validate();
+        new ProviderCallOptions { ResponseFormat = ProviderResponseFormat.JsonSchema(Alphabet, Schema()) }.Validate();
+
+        // One character too long, and a name with a space or non-ASCII letter, are refused
+        foreach (var bad in new[] { longest + "a", "bad name", "bad!", "naïve", "a.b" })
+        {
+            var options = new ProviderCallOptions { ResponseFormat = new ProviderResponseFormat.JsonSchemaFormat(bad, Schema(), null, true) };
+            var thrown = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
+            Assert.Equal(nameof(ProviderCallOptions.ResponseFormat), thrown.ParamName);
+            Assert.Throws<ArgumentException>(() => ProviderResponseFormat.JsonSchema(bad, Schema()));
+        }
     }
 
     /// <summary>

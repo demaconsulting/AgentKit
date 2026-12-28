@@ -24,7 +24,7 @@ reported, which is true, rather than carrying an invented one.
 **A seed outside the 32-bit range is refused.** The Ollama client this library uses (OllamaSharp
 5.5.2) narrows the provider-neutral 64-bit seed to a 32-bit integer without a range check, which would
 silently run the call with a different seed than the one recorded. A seed that does not fit is refused
-with `NotSupportedException` before anything is forwarded, honoring the rule that an option is honored
+with `ArgumentOutOfRangeException` before anything is forwarded, honoring the rule that an option is honored
 or refused, never changed.
 
 **This guard is defense in depth.** `ChatClientProviderSessionFactory` (in AgentKitAgentsChatClient) declares the

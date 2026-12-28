@@ -43,7 +43,8 @@ Unit tests reside in `ProviderCallOptionsTests.cs`, within the `DemaConsulting.A
 A unit test run passes when all six scenarios below pass without error or exception beyond those explicitly
 asserted. Any default instance that asks for an option; any set option that is missing from the list, listed
 out of declaration order, or any free-text format listed as an option; any out-of-range value that is
-accepted, or a zero temperature or seed that is refused; any schema format built from a blank name or a
+accepted, or a zero temperature or seed that is refused; any schema format built from a blank or provider-invalid
+name (outside letters, digits, underscore and hyphen, or over 64 characters) or a
 non-object schema; any declaration that reports an honored option as unsupported, or an unhonored one as
 supported; any seed or credit ceiling outside a declared limit that is accepted, narrowed or reported after an
 undeclared option, any bound that is refused, or contradictory limits that are accepted; and any refusal that
@@ -71,21 +72,30 @@ set lists them in declaration order, with the schema response among them; a plai
 - `ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid`
 - `ProviderCallOptions_Validate_NullResponseFormat_Throws`
 - `ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws`
+- `ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused`
 
 Error path and boundary. A zero token ceiling, a negative, not-a-number or infinite temperature, a zero
 tool-turn ceiling, and a zero or infinite credit ceiling are each refused with `ArgumentOutOfRangeException`
 naming the option. A temperature of zero and a seed of zero validate and are listed as requested. A
 `with` expression that forces the response format to null is refused. A schema format built without the
-factory method — through the public record constructor with a blank or null name, an array schema or a default
-(undefined) schema, or by a `with` expression that blanks the name — is refused by `Validate` with
+factory method — through the public record constructor with a blank or null name, a name with a character outside
+`[A-Za-z0-9_-]` or longer than 64 characters, an array schema or a default
+(undefined) schema, or by a `with` expression that blanks the name, gives it a bad character or makes it 65
+characters long — is refused by `Validate` with
 `ArgumentOutOfRangeException` naming the response format, while a well-formed one built the same way validates.
+A name of exactly 64 characters and one using every allowed character validate, whether built by the factory or
+directly, and 65 characters, a space, an exclamation mark, a dot and a non-ASCII letter are each refused by
+both the factory and `Validate`.
 
 #### AgentKitCore-ProviderCallOptions-ClosedResponseFormats: The Schema Shape Is Built Only From Valid Parts
 
-**Test**: `ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema`
+**Tests**:
+
+- `ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema`
+- `ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused`
 
 A schema format carries its name, description, strictness and a JSON object schema, with the kind
-`JsonSchema`. A blank name and a schema that is a JSON array are each refused with `ArgumentException`. The
+`JsonSchema`. A blank name, a name outside the provider alphabet or over 64 characters, and a schema that is a JSON array are each refused with `ArgumentException`. The
 free-text format is a single shared instance and the plain-JSON format has the kind `Json`.
 
 #### AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored: A Declaration Says What an Adapter Does

@@ -54,6 +54,10 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   `ArgumentOutOfRangeException`. `ChatClientProviderSessionFactory` declares the 32-bit seed range for a client that
   reports the provider `ollama`, so an out-of-range Ollama seed is refused on every path before anything is sent;
   `OllamaCallMetadataChatClient` keeps its own refusal as a second line.
+- **A JSON-schema response name is checked against the provider alphabet.** `ProviderResponseFormat.JsonSchema` and
+  `ProviderCallOptions.Validate` (which covers a format built directly or with a `with` expression) refuse a name
+  that is blank, longer than 64 characters or outside `[A-Za-z0-9_-]`, so a provider-invalid schema name fails before
+  any session is created. `ProviderCompletion` already sanitizes the name it derives.
 - **Behavior change: native structured output over an OpenAI-compatible client is now strict.** AgentKit set the
   wrong `ChatOptions` key (`strictJsonSchema`), so the OpenAI mapping silently sent the JSON-schema response format
   without `strict`. The key is now `strict`, and wire tests assert `strict` and the output-token ceiling on the

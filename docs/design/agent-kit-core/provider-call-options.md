@@ -96,7 +96,8 @@ or seed counts as set.
 **Algorithm:** Throw `ArgumentOutOfRangeException` naming the option when the response format is null, the
 output token ceiling is not positive, the temperature is negative or not finite, the tool-turn ceiling is
 below one, the AI-credit ceiling is not positive or not finite, or when a JSON-schema response
-format has a blank name or a schema that is not a JSON object. The format is public, so it can be built
+format has a blank name, a name outside `[A-Za-z0-9_-]` or longer than 64 characters, or a schema that is not a
+JSON object. The format is public, so it can be built
 without `JsonSchema` (its constructor, or a `with` expression), and the factory method's checks are
 repeated here so such a format is refused before any session is created. A zero temperature and a zero seed
 are valid.
@@ -110,7 +111,9 @@ and the completion API call this on every call rather than relying on constructi
 
 **Purpose:** Build the schema reply shape.
 
-**Algorithm:** Reject a blank name, reject a schema that is not a JSON object, and return a
+**Algorithm:** Reject a blank name and a name that is longer than 64 characters or has a character outside
+`[A-Za-z0-9_-]` (the alphabet and length `StructuredOutputSchema` sanitizes to), reject a schema that is not a JSON
+object, and return a
 `JsonSchemaFormat` holding a clone of the schema so it does not depend on the caller's document.
 
 **Postconditions:** A format whose `Kind` is `JsonSchema`.
@@ -156,7 +159,7 @@ appears in the message.
 | Condition | Handling |
 | --- | --- |
 | A numeric option out of range, or a null or bad response format | `ArgumentOutOfRangeException` from `Validate` |
-| A blank schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
+| A blank or invalid schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
 | Limits with a minimum seed above the maximum, or a bad credit minimum | `ArgumentOutOfRangeException` |
 | An empty option list given to the exception | `ArgumentException` from the constructor |

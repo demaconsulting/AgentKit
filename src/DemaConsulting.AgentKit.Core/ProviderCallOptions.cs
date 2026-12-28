@@ -100,6 +100,17 @@ public abstract record ProviderResponseFormat
     private static readonly ProviderResponseFormat JsonFormat = new PlainFormat(ProviderResponseFormatKind.Json);
 
     /// <summary>
+    ///     The longest schema name providers accept, in characters.
+    /// </summary>
+    internal const int MaxSchemaNameLength = 64;
+
+    /// <summary>
+    ///     The rule a schema name must satisfy, stated for the exception that refuses one.
+    /// </summary>
+    internal const string SchemaNameRule =
+        "A JSON schema format needs a name of 1 to 64 characters from letters, digits, underscores and hyphens ([A-Za-z0-9_-]).";
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ProviderResponseFormat"/> class.
     /// </summary>
     /// <remarks>
@@ -128,15 +139,18 @@ public abstract record ProviderResponseFormat
     ///     Creates a format asking the provider to constrain the reply to a JSON schema.
     /// </summary>
     /// <param name="name">
-    ///     The schema name. Must not be blank; providers accept letters, digits, underscores and
-    ///     hyphens.
+    ///     The schema name. Must not be blank, and must be 1 to 64
+    ///     characters of letters, digits, underscores and hyphens (<c>[A-Za-z0-9_-]</c>), the alphabet
+    ///     and length providers accept.
     /// </param>
     /// <param name="schema">The JSON schema. Must be a JSON object.</param>
     /// <param name="description">What the schema describes, or <see langword="null"/>.</param>
     /// <param name="strict">Whether the provider should enforce the schema strictly.</param>
     /// <returns>The format.</returns>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="name"/> is blank, or <paramref name="schema"/> is not a JSON object.
+    ///     <paramref name="name"/> is blank, contains a character outside <c>[A-Za-z0-9_-]</c> or is
+    ///     longer than 64 characters, or <paramref name="schema"/> is not a
+    ///     JSON object.
     /// </exception>
     public static ProviderResponseFormat JsonSchema(
         string name,
@@ -146,12 +160,41 @@ public abstract record ProviderResponseFormat
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
+        if (!IsValidSchemaName(name))
+        {
+            throw new ArgumentException(SchemaNameRule, nameof(name));
+        }
+
         if (schema.ValueKind != JsonValueKind.Object)
         {
             throw new ArgumentException("The schema must be a JSON object.", nameof(schema));
         }
 
         return new JsonSchemaFormat(name, schema.Clone(), description, strict);
+    }
+
+    /// <summary>
+    ///     Reports whether a schema name is one providers accept: 1 to 64 characters, each an ASCII letter,
+    ///     digit, underscore or hyphen, the same alphabet and length <c>StructuredOutputSchema</c> sanitizes to.
+    /// </summary>
+    /// <param name="name">The name, or <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the name is acceptable.</returns>
+    internal static bool IsValidSchemaName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > MaxSchemaNameLength)
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -306,7 +349,8 @@ public sealed record ProviderCallOptions
     ///     A numeric option is outside its range: <see cref="MaxOutputTokens"/> not positive,
     ///     <see cref="Temperature"/> negative or not finite, <see cref="MaxToolTurns"/> below one, or
     ///     <see cref="MaxAiCredits"/> not positive or not finite, <see cref="ResponseFormat"/> is null, or
-    ///     a JSON-schema <see cref="ResponseFormat"/> has a blank name or a schema that is not a JSON
+    ///     a JSON-schema <see cref="ResponseFormat"/> has a blank name, a name outside the provider alphabet
+    ///     <c>[A-Za-z0-9_-]</c> or longer than 64 characters, or a schema that is not a JSON
     ///     object (reachable by constructing <see cref="ProviderResponseFormat.JsonSchemaFormat"/>
     ///     directly or with a <c>with</c> expression, bypassing <see cref="ProviderResponseFormat.JsonSchema"/>).
     /// </exception>
@@ -324,6 +368,13 @@ public sealed record ProviderCallOptions
             if (string.IsNullOrWhiteSpace(schema.Name))
             {
                 throw OutOfRange(nameof(ResponseFormat), schema.Name ?? "null", "A JSON schema format needs a name that is not blank.");
+            }
+
+            if (!ProviderResponseFormat.IsValidSchemaName(schema.Name))
+            {
+                throw OutOfRange(nameof(ResponseFormat), schema.Name ?? "null", string.IsNullOrWhiteSpace(schema.Name)
+                    ? "A JSON schema format needs a name that is not blank."
+                    : ProviderResponseFormat.SchemaNameRule);
             }
 
             if (schema.Schema.ValueKind != JsonValueKind.Object)

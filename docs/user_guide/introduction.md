@@ -2084,7 +2084,8 @@ or one narrower than its factory, refuses too.
 A declaration can also carry **limits** on the values of the options it honors, as a `ProviderOptionLimits`
 (`MinSeed`, `MaxSeed` and `MinAiCredits`). A value outside a limit throws `ArgumentOutOfRangeException` at
 the same point, before a session is created and with nothing sent. A value is refused, never narrowed to
-fit.
+fit. A `JsonSchema` name is held to the alphabet and length providers accept (1 to 64 characters of letters,
+digits, underscores and hyphens), however the format was built, and a name outside it is refused the same way.
 
 | Adapter | Honors |
 | --- | --- |
