@@ -27,7 +27,9 @@ response that reports no model gets no lookup and no observation.
 **A missing observation is "not reported", never a failed call.** The observation is audit detail, and a
 failure to read it must not fail the call it describes. If the lookup fails, or the listing does not
 carry the model, nothing is stamped and the call goes on; the audit record then says nothing was
-observed, which is true, rather than carrying an invented one.
+observed, which is true, rather than carrying an invented one. A caller's cancellation during the lookup
+is likewise not a failed call once the model call has completed: the completed response is returned
+without the observation, because an exception here would make the session repeat a turn that already ran.
 
 **A seed outside the 32-bit range is refused.** The Ollama client this library uses (OllamaSharp
 5.5.2) narrows the provider-neutral 64-bit seed to a 32-bit integer without a range check, which would
@@ -88,11 +90,13 @@ base defines, and has performed no I/O.
 2. Forward the request and await the response.
 3. Take the model the response reports. When it names none, stamp nothing and make no lookup.
 4. Observe that model (see `ObserveAsync`). When an observation is found, create the response's
-   additional properties if absent and set the catalog-observation key to it.
+   additional properties if absent and set the catalog-observation key to it. When the caller cancels
+   during this optional lookup, the model call has already completed, so catch that cancellation, stamp
+   nothing and return the completed response.
 5. Return the response.
 
 **Postconditions:** The response is the wrapped client's own, with the observation added when it was
-found, and the model-version key untouched.
+found, and the model-version key untouched. Cancellation of the model call itself propagates.
 
 #### GetStreamingResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
@@ -151,12 +155,17 @@ over a raw client or one wrapped in this decorator.
 | Digest lifetime of zero or less | `ArgumentOutOfRangeException`, at composition |
 | Seed outside the 32-bit range | `ArgumentOutOfRangeException` before anything is forwarded (defense in depth) |
 | Listing fails, or the model is not listed or has no digest | No observation; the call succeeds; nothing cached |
-| Cancellation during the lookup | `OperationCanceledException` propagates |
+| Cancellation during the model call | `OperationCanceledException` propagates |
+| Cancellation of the optional lookup, after the model call | Completed response returned, unstamped; nothing cached |
 | The wrapped client fails the request | Propagates unchanged |
 | `Create` given no option set, or a limit out of range | `ArgumentNullException` or `ArgumentOutOfRangeException` |
 
 The lookup failure is the one condition deliberately swallowed, because the observation describes the
-call and must not fail it. Cancellation is not a failure of the lookup and is never swallowed.
+call and must not fail it. Cancellation of the model call is never swallowed. Cancellation of the optional
+lookup is absorbed only in `GetResponseAsync`, after the model call has completed: the caller's session would
+otherwise see an exception for a turn that already ran and might repeat it, so the completed response is
+returned without the observation. `ObserveAsync` itself still propagates cancellation, and the streaming path
+has no optional observation to absorb.
 
 ### Dependencies
 

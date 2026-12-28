@@ -170,13 +170,15 @@ client the host built, because none of the runtime's guarantees could hold on on
 
 **Throws:** `ArgumentNullException` when `runtime` or `tools` is null, or a tool is null;
 `ObjectDisposedException` when `runtime` has been disposed;
-`ArgumentException` when two tools share a name, a tool carries a reserved built-in name, or
+`ArgumentException` when two tools share a name, a tool carries a reserved built-in name,
+`tools` is empty and `onPermissionRequest` is supplied, or
 `selection` is ambiguous, names another provider's model, or carries a context
 window or an output limit.
 
 **An empty tool list** is the deliberate **no-tools posture**, not an error: the agent offers the
 model nothing to call. `ApplyConfinement` then derives an empty allow-list, excludes every reserved
-built-in tool by name, and installs a handler that approves nothing; the production channel refuses
+built-in tool by name, and installs a handler that approves nothing (a host handler supplied with an
+empty list is refused, so this is always the default-deny one); the production channel refuses
 the session unless the runtime's own tool listing shows it exposes none (see *CopilotTurnChannel
 Unit Design*). The user guide states what this does and does not guarantee.
 
@@ -207,7 +209,9 @@ scripted runtime, and everything else is shared.
 **Algorithm:**
 
 1. Validate `tools` (see `ValidateTools`), so a malformed tool list fails at composition time rather
-   than on the first run.
+   than on the first run, and refuse a host permission handler supplied with an empty list (the
+   no-tools posture always uses the default-deny handler) with `ArgumentException` naming
+   `onPermissionRequest`.
 2. Snapshot the tool list, so a later change to the host's list can neither widen nor narrow sessions
    the agent opens afterwards: every run is confined to the tools validated here.
 3. Construct a `CopilotAgent` with two builder delegates — one calling `BuildSessionConfig`, one
@@ -292,6 +296,8 @@ and a resumed session share.
    configure the system message to remove the host environment context.
 3. Pin `Permissions.Mode` to `PermissionMode.Manual`.
 4. Install the supplied handler, or the default-deny one from `CreateDefaultPermissionHandler`.
+   Before any of this, refuse a supplied handler when the collection is empty (`ArgumentException`
+   naming `onPermissionRequest`): the no-tools posture always uses the default-deny handler.
 
 **Why the qualifier.** Measured against the live runtime, and re-verified by the opt-in live suite, a
 bare-name allow-list also admits a built-in tool whose name matches — the runtime's `view` or
@@ -440,6 +446,8 @@ can express. Three layers, in this order, because the SDK does not say what the 
 
 The permission handler approves nothing in this posture (it approves only supplied tool names, and
 there are none), and the environment context is removed from the system prompt as on every session.
+The handler is always the default-deny one: a host handler supplied with an empty list is refused with
+`ArgumentException` rather than installed or ignored, since it could approve a custom-tool request.
 Measured on the live runtime (the installed CLI and the runtime bundled with the SDK), an empty
 allow-list alone already lists no tool; the second and third layers are there so the claim does not
 depend on that staying true. What the posture cannot do — the runtime's default system prompt remains,
@@ -505,7 +513,12 @@ received. This absence is intentional and must not be "corrected".
 **Default-deny permission handling with host override.** When no handler is supplied the factory
 installs the default-deny handler. When one is supplied it is installed unchanged and **replaces** the
 default: it is not composed with it, so a host that supplies a handler forfeits default-deny unless
-its handler reproduces it. The pinned manual mode applies either way.
+its handler reproduces it. The pinned manual mode applies either way. **The no-tools posture is the
+exception:** with an empty tool list a supplied handler is **refused** with `ArgumentException`
+(parameter `onPermissionRequest`), never installed and never silently ignored, because a handler
+could approve a custom-tool request and so contradict the guarantee that a no-tools session approves
+nothing. The refusal is raised by `CreateAgent`, so `Create` fails at creation, and again by
+`ApplyConfinement`, so no builder can be reached with an empty list and a handler.
 
 **Only a runtime AgentKit owns.** `Create` takes a `CopilotRuntime`, which AgentKit started in Empty
 mode, as a child process with the host's `COPILOT_`/`GITHUB_COPILOT_` variables withheld apart from an
@@ -534,7 +547,8 @@ incentive to bypass it.
 | Disposed `runtime` | `ObjectDisposedException` propagates |
 | `runtime` disposed after the agent was built | `ObjectDisposedException` on the next run; nothing started |
 | Null `tools`, or a null tool entry | `ArgumentNullException` propagates |
-| Empty `tools` on the agent path | `ArgumentException` propagates |
+| Empty `tools` on the agent path | Accepted: the no-tools posture |
+| Empty `tools` with a host `onPermissionRequest` handler | `ArgumentException` naming the handler, at creation |
 | Two tools sharing a name | `ArgumentException` propagates |
 | A tool named like a runtime built-in | `ArgumentException` naming the tool propagates |
 | A request the default handler does not approve | Rejected with a message naming the tool or kind |

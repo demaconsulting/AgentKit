@@ -90,7 +90,8 @@ sections:
           and rejects everything else, including every built-in tool, none of which is one of the
           supplied custom tools. A host that has its own policy may supply a handler, which the
           library installs unchanged — replacing the default rather than composing with it, so a host
-          that supplies one takes on default-deny itself. Default-safe with host override keeps the
+          that supplies one takes on default-deny itself. A no-tools session is the exception: a handler
+          supplied with an empty tool list is refused, because it could approve a custom-tool request. Default-safe with host override keeps the
           untrained-user case correct while leaving a capable host in control. The runtime has modes
           that approve requests without asking any handler, so every session is pinned to the mode
           that asks; otherwise ambient configuration could bypass the handler without anything the
@@ -98,6 +99,7 @@ sections:
         children:
           - AgentKitAgentsCopilot-CopilotAgentFactory-DefaultPermissionHandler
           - AgentKitAgentsCopilot-CopilotAgentFactory-HostHandlerOverride
+          - AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler
           - AgentKitAgentsCopilot-CopilotAgentFactory-PinsManualPermissionMode
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DefaultSafePermissions
         tests:

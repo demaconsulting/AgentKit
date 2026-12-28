@@ -59,13 +59,15 @@ sections:
               response, so a decorator that read only responses would record nothing for a streamed
               answer and leave a session unable to tell when its window was filling. The model,
               finish reason, revision and catalog facts are recorded for whole responses only, so a
-              streamed answer is never given identity facts the stream did not state. Passing the
+              streamed answer is never given identity facts the stream did not state, and a streamed
+              request clears every earlier request's facts when it starts rather than reporting them. Passing the
               updates through untouched is the other half of the same obligation: this unit observes
               a conversation rather than participating in it, and one that consumed what it read
               would leave its caller with an answer missing its content.
             tests:
               - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsTheStreamedUsageAndPassesUpdatesThrough
               - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsOccupancyOnly
+              - PromptSizeRecordingChatClient_GetStreamingResponse_AfterAResponse_ClearsEveryEarlierIdentityFact
 
           - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
             title: >-

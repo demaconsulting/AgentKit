@@ -2028,8 +2028,10 @@ an empty tool list, AgentKit:
 1. creates the session with an **empty allow-list** (`AvailableTools = []`);
 2. **excludes every built-in tool it knows by name** (`ExcludedTools`), in case the runtime read an empty
    allow-list as no allow-list;
-3. installs a permission handler that **approves nothing**, and pins the permission mode so every request
-   reaches it;
+3. installs the **default-deny** permission handler, which **approves nothing**, and pins the permission mode
+   so every request reaches it. A permission handler of your own cannot be combined with an empty tool list:
+   `CopilotAgentFactory.Create` refuses it with `ArgumentException` (parameter `onPermissionRequest`) rather than
+   installing it or ignoring it, because a handler could approve a custom-tool request;
 4. disables the built-in GitHub MCP server by name, every MCP server the runtime discovers before the session
    exists, and clears the session's installed plugins, as on every Copilot session;
 5. removes the host environment context from the system prompt, and keeps skills, hooks, memory, sub-agents,

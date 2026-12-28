@@ -237,7 +237,10 @@ public static class CopilotAgentFactory
     ///     The permission handler. When <see langword="null"/>, a default-deny handler is installed
     ///     that approves exactly the supplied tools by name, one call at a time, and rejects
     ///     everything else. A supplied handler replaces that default rather than being composed with
-    ///     it, so it must reproduce default-deny itself if the host wants it.
+    ///     it, so it must reproduce default-deny itself if the host wants it. Must be
+    ///     <see langword="null"/> when <paramref name="tools"/> is empty: the no-tools posture always
+    ///     uses the default-deny handler, which approves nothing, so a supplied handler is refused
+    ///     rather than ignored.
     /// </param>
     /// <param name="name">
     ///     The name of the agent, if any. When <see langword="null"/> or blank the agent reports
@@ -284,7 +287,8 @@ public static class CopilotAgentFactory
     ///     Two tools carry the same name, or a tool carries the
     ///     name of one of the Copilot runtime's built-in tools — <c>view</c>, <c>powershell</c>,
     ///     <c>bash</c> and the like, compared case-insensitively. Rename such a tool. Also thrown when
-    ///     both <paramref name="model"/> and <paramref name="selection"/> are passed, or the
+    ///     both <paramref name="model"/> and <paramref name="selection"/> are passed, or
+    ///     <paramref name="tools"/> is empty and <paramref name="onPermissionRequest"/> is supplied, or the
     ///     selection names another provider's model, or it carries a context window or an output
     ///     limit, neither of which this agent can apply.
     /// </exception>
@@ -405,7 +409,8 @@ public static class CopilotAgentFactory
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     Two tools carry the same name, or a tool carries a built-in tool's name.
+    ///     Two tools carry the same name, or a tool carries a built-in tool's name, or
+    ///     <paramref name="tools"/> is empty and <paramref name="onPermissionRequest"/> is supplied.
     /// </exception>
     internal static CopilotAgent CreateAgent(
         IList<AIFunction> tools,
@@ -421,6 +426,7 @@ public static class CopilotAgentFactory
         CopilotSignInPlan? signIn = null)
     {
         ValidateTools(tools);
+        RefuseHandlerWithoutTools(tools, onPermissionRequest);
 
         // A snapshot of the host's list, so a later change to it cannot widen or narrow sessions the
         // agent opens after construction: every run is confined to the tools validated here.
@@ -910,6 +916,10 @@ public static class CopilotAgentFactory
         IList<AIFunction> tools,
         Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>>? onPermissionRequest)
     {
+        // Every builder ends here, so a supplied handler is refused for the no-tools posture on every
+        // path, whether or not the agent factory already refused it at creation.
+        RefuseHandlerWithoutTools(tools, onPermissionRequest);
+
         // Definitions and AvailableTools are both derived from the same collection so the tool set
         // and its allow-list cannot drift apart. This is the suppression the package exists for.
         //
@@ -1012,6 +1022,32 @@ public static class CopilotAgentFactory
         // keeps the handler the only authority, whatever mode ambient configuration would choose.
         config.Permissions.Mode = PermissionMode.Manual;
         config.Permissions.OnRequest = onPermissionRequest ?? CreateDefaultPermissionHandler(tools);
+    }
+
+    /// <summary>
+    ///     Refuses a host-supplied permission handler for the no-tools posture.
+    /// </summary>
+    /// <remarks>
+    ///     A no-tools session's permission handler must approve nothing. A supplied handler replaces the
+    ///     default-deny handler and could approve a custom-tool request, so it is refused rather than
+    ///     silently ignored: the host learns its handler is not in effect.
+    /// </remarks>
+    /// <param name="tools">The tools the session is confined to.</param>
+    /// <param name="onPermissionRequest">The host's permission handler, or <see langword="null"/>.</param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="tools"/> is empty and <paramref name="onPermissionRequest"/> is not <see langword="null"/>.
+    /// </exception>
+    private static void RefuseHandlerWithoutTools(
+        IList<AIFunction> tools,
+        Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>>? onPermissionRequest)
+    {
+        if (tools.Count == 0 && onPermissionRequest is not null)
+        {
+            throw new ArgumentException(
+                "A permission handler cannot be supplied for the no-tools posture (an empty tool list): " +
+                "a no-tools session always uses the default-deny handler, which approves nothing.",
+                nameof(onPermissionRequest));
+        }
     }
 
     /// <summary>

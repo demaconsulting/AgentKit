@@ -271,6 +271,46 @@ public class PromptSizeRecordingChatClientTests
     }
 
     /// <summary>
+    ///     Proves a streamed request clears every last-request fact when it starts, so it never reports
+    ///     the model, finish reason, revision or catalog observation of an earlier response.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetStreamingResponse_AfterAResponse_ClearsEveryEarlierIdentityFact()
+    {
+        // Arrange: a response carrying every fact, then a stream that carries none
+        var observation = new DemaConsulting.AgentKit.Core.ProviderCatalogObservation("m:latest", "sha256:feed", DateTimeOffset.UnixEpoch, false);
+        var response = RecordingChatClient.Answer("a", inputTokens: 5);
+        response.ModelId = "earlier-model";
+        response.FinishReason = ChatFinishReason.Length;
+        response.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [DemaConsulting.AgentKit.Core.ProviderCallMetadata.ModelVersionKey] = "sha256:beef",
+            [DemaConsulting.AgentKit.Core.ProviderCallMetadata.CatalogObservationKey] = observation,
+        };
+        using var recorder = new PromptSizeRecordingChatClient(new SwitchingChatClient(
+            new RecordingChatClient().Queue(response),
+            new StreamingChatClient(new ChatResponseUpdate(ChatRole.Assistant, "hi"))));
+
+        await recorder.GetResponseAsync([new ChatMessage(ChatRole.User, "one")], cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("earlier-model", recorder.LastModelId);
+
+        // Act
+        await foreach (var unused in recorder.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "two")],
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.NotNull(unused);
+        }
+
+        // Assert
+        Assert.Null(recorder.LastPromptTokens);
+        Assert.Null(recorder.LastModelId);
+        Assert.Null(recorder.LastFinishReason);
+        Assert.Null(recorder.LastModelVersion);
+        Assert.Null(recorder.LastCatalogObservation);
+    }
+
+    /// <summary>
     ///     Proves a catalog observation a decorator stamped is captured from the last response, and a
     ///     later response without one clears it.
     /// </summary>
@@ -317,6 +357,38 @@ public class PromptSizeRecordingChatClientTests
         // Forgotten with the rest
         recorder.Forget();
         Assert.False(recorder.TurnUsage.IsReported);
+    }
+
+    /// <summary>
+    ///     A chat client that answers a response request from one client and a streaming request from another.
+    /// </summary>
+    /// <param name="responder">The client that answers a response request.</param>
+    /// <param name="streamer">The client that answers a streaming request.</param>
+    private sealed class SwitchingChatClient(IChatClient responder, IChatClient streamer) : IChatClient
+    {
+        /// <inheritdoc/>
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            responder.GetResponseAsync(messages, options, cancellationToken);
+
+        /// <inheritdoc/>
+        public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            streamer.GetStreamingResponseAsync(messages, options, cancellationToken);
+
+        /// <inheritdoc/>
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            responder.Dispose();
+            streamer.Dispose();
+        }
     }
 
     /// <summary>

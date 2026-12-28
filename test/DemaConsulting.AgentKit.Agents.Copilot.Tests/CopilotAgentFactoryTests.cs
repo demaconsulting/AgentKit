@@ -166,6 +166,87 @@ public class CopilotAgentFactoryTests
     }
 
     /// <summary>
+    ///     Proves a permission handler supplied with an empty tool list is refused on every path -
+    ///     creating an agent, building a created-session configuration and building a resumed-session
+    ///     configuration - rather than installed or silently ignored, because the no-tools posture's
+    ///     handler must approve nothing.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath()
+    {
+        // Arrange
+        Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>> handler =
+            (_, _) => Task.FromResult(PermissionDecision.ApproveOnce());
+        var runtime = new FakeCopilotRuntime();
+
+        // Act
+        var create = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.CreateAgent(
+                [],
+                instructions: null,
+                onPermissionRequest: handler,
+                name: null,
+                model: null,
+                workingDirectory: null,
+                runtime.Opener,
+                runtime.Resumer));
+        var created = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: handler));
+        var resumed = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.BuildResumeSessionConfig([], instructions: null, onPermissionRequest: handler));
+
+        // Assert: each names the parameter and the posture
+        foreach (var exception in new[] { create, created, resumed })
+        {
+            Assert.Equal("onPermissionRequest", exception.ParamName);
+            Assert.Contains("no-tools", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("default-deny", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Proves a no-tools session built without a handler is given the default-deny handler, which
+    ///     approves nothing - not even a custom-tool request - on both the created and resumed paths.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing()
+    {
+        // Act
+        var created = CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: null);
+        var resumed = CopilotAgentFactory.BuildResumeSessionConfig([], instructions: null, onPermissionRequest: null);
+
+        // Assert
+        foreach (var handler in new[] { created.Permissions.OnRequest!, resumed.Permissions.OnRequest! })
+        {
+            var decision = await handler(
+                new PermissionRequestCustomTool { ToolName = "doc_read", ToolDescription = "reads a document" },
+                new PermissionInvocation());
+            Assert.NotEqual(PermissionDecision.ApproveOnce().Kind, decision.Kind);
+        }
+    }
+
+    /// <summary>
+    ///     Proves a host handler supplied with a non-empty tool list still replaces the default on the
+    ///     created and resumed paths, so refusing it for the no-tools posture changed nothing else.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume()
+    {
+        // Arrange
+        var tools = new List<AIFunction> { MakeTool("doc_read") };
+        Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>> handler =
+            (_, _) => Task.FromResult(PermissionDecision.ApproveOnce());
+
+        // Act
+        var created = CopilotAgentFactory.BuildSessionConfig(tools, instructions: null, onPermissionRequest: handler);
+        var resumed = CopilotAgentFactory.BuildResumeSessionConfig(tools, instructions: null, onPermissionRequest: handler);
+
+        // Assert
+        Assert.Same(handler, created.Permissions.OnRequest);
+        Assert.Same(handler, resumed.Permissions.OnRequest);
+    }
+
+    /// <summary>
     ///     Proves supplied instructions are carried as the content of the session's system message,
     ///     and that a session built without instructions carries no system-message content.
     /// </summary>

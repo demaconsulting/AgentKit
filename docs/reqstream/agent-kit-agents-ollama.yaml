@@ -153,7 +153,8 @@ sections:
           the catalog observation. A listing proves only that, when observed, the installed name had
           that digest, and a cached one is weaker still and says so, so it is never reported as the
           model's version. The observation is audit detail, so a server that cannot supply it leaves
-          it recorded as not reported and the call is delivered rather than failed, and it is cached
+          it recorded as not reported and the call is delivered rather than failed - including when the
+          caller cancels only that optional lookup after the model call completed - and it is cached
           for a bounded time so a busy host does not list the models on every call. The same package
           states Ollama's wire limits once, as a capability profile whose seed range is 32 bits, and
           refuses a seed Ollama cannot carry: the client library narrows a 64-bit seed to 32 bits
@@ -168,6 +169,7 @@ sections:
           - AgentKitAgentsOllama-OllamaCallMetadataChatClient-MakesNoLookupWithoutAReportedModel
           - AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheObservationForALifetime
           - AgentKitAgentsOllama-OllamaCallMetadataChatClient-MissingObservationIsNotReported
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-CancelledLookupKeepsTheCompletedResponse
           - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
           - AgentKitAgentsOllama-OllamaCallCapabilities-DeclaresTheWireLimits
           - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments

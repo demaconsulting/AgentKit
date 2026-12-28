@@ -53,7 +53,8 @@ merges the responses of a turn and the last raw one is the truthful source for t
 turn reports. Unlike the prompt size, each is overwritten by every response — including with nothing
 — so the facts describe one request and never a mixture of two, and each is cleared by `Forget()`
 along with the prompt size so a turn can never report a fact left behind by the one before it. They
-are recorded for whole responses only; a streamed response records the prompt size and nothing else.
+are recorded for whole responses only; a streamed response records the prompt size and nothing else,
+and a streamed request clears all of them when it starts.
 The turn usage is summed here, beneath the loop, because the loop treats a counter a request omitted as
 zero and so cannot tell a total from a subtotal.
 
@@ -108,11 +109,13 @@ this answer, and the turn usage includes it.
 
 **Purpose:** Do the same for a streamed answer, which reports usage differently, recording occupancy only.
 
-**Algorithm:** Forward the request and yield every update through unchanged. Clear the recorded prompt
-size when the request starts, then, where an update carries
+**Algorithm:** Forward the request and yield every update through unchanged. Clear every last-request
+fact (`LastPromptTokens`, `LastModelId`, `LastFinishReason`, `LastModelVersion` and
+`LastCatalogObservation`) when the request starts, then, where an update carries
 usage content holding an input-token count, record it as the most recent prompt size. Nothing else is
 recorded: the model, finish reason, revision, catalog observation and turn usage are facts of a whole
-response, and a stream is not given any it did not state.
+response, and a stream is not given any it did not state, so a streamed request never reports an
+earlier request's identity facts.
 
 A streaming provider reports usage as one more update in the sequence rather than on a response, so
 the figure has to be taken from the stream. The updates are yielded on rather than collected, because

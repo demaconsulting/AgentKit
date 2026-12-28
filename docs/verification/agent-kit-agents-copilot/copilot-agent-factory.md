@@ -160,7 +160,22 @@ Error path: an agent with no runtime to run on cannot be built, so a null runtim
 Verifies that a host-supplied permission handler is the exact delegate installed on the session, so a
 host with its own policy governs the session itself rather than layering over the default. A host
 handler replaces the default rather than composing with it, so a host that supplies one takes on the
-default-deny policy it replaces.
+default-deny policy it replaces. Another test,
+`CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume`, asserts the same
+for the created and the resumed options of an agent that has tools.
+
+#### AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler: A No-Tools Session Approves Nothing
+
+**Tests**: `CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath`,
+`CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing`
+
+The first supplies a handler that approves everything together with an empty tool list, and asserts
+`ArgumentException` naming `onPermissionRequest` from agent creation, from the created-session builder
+and from the resumed-session builder, each message naming the no-tools posture and the default-deny
+handler: the handler is refused rather than installed or ignored, and no path is left that could carry
+both. The second supplies no handler with an empty list and asserts the handler installed on the
+created and on the resumed options rejects a custom-tool request, so a no-tools session approves
+nothing.
 
 #### AgentKitAgentsCopilot-CopilotAgentFactory-CarriesInstructions: Instructions Are Carried Onto the System Message
 

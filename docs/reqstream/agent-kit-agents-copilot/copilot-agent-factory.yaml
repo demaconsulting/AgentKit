@@ -52,13 +52,35 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-HostHandlerOverride
             title: >-
               The factory shall install a host-supplied permission handler unchanged in place of the
-              default.
+              default, when the agent has tools.
             justification: |
               A host with its own permission policy must be able to govern the session itself. When
-              a handler is supplied it is the one installed on the session, so the host's policy
-              replaces the safe default rather than layering over it.
+              a handler is supplied for an agent that has tools it is the one installed on the
+              session, on the created and the resumed path alike, so the host's policy replaces the
+              safe default rather than layering over it. The no-tools posture is the exception,
+              covered by its own requirement.
             tests:
               - CopilotAgentFactory_BuildSessionConfig_HostHandler_IsInstalled
+              - CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume
+
+          - id: AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler
+            title: >-
+              The factory shall refuse a host-supplied permission handler when the tool list is
+              empty, with an argument error naming the handler parameter, on agent creation and on
+              the created-session and resumed-session builders, and shall give a no-tools session the
+              default-deny handler, which approves nothing.
+            justification: |
+              A supplied handler replaces the default-deny handler, so one supplied for a no-tools
+              session could approve a custom-tool request and contradict the guarantee that a
+              no-tools session approves nothing - the guarantee an application relies on when it
+              feeds untrusted text to a model that must be unable to act. The handler is refused
+              rather than silently ignored, so the host learns its policy is not in effect, and the
+              refusal is made where creation fails and again where every builder ends, so no path can
+              carry an empty tool list together with a handler. The no-tools posture is new in 0.3.0
+              (an empty list used to be refused), so this changes no released behavior.
+            tests:
+              - CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath
+              - CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing
 
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-WithholdsInjectedCapability
             title: >-

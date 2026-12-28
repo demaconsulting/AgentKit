@@ -100,6 +100,13 @@ content, and no assertion about the recorded figure would notice.
 Streams an update naming a model and a finish reason and asserts neither was recorded: identity facts
 belong to whole responses, and a stream is not given any it did not state as one.
 
+**Test**: `PromptSizeRecordingChatClient_GetStreamingResponse_AfterAResponse_ClearsEveryEarlierIdentityFact`
+
+Makes a whole request whose response carries a model, finish reason, stamped version and catalog
+observation, asserts they were recorded, then starts a streamed request on the same recorder that
+states none of them, and asserts the prompt size, model, finish reason, version and catalog observation
+are all null: a streamed request never reports an earlier request's identity facts.
+
 #### AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts: The Last Response, Not a Mixture
 
 **Tests**:

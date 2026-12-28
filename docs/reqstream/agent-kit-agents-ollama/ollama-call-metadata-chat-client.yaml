@@ -78,6 +78,23 @@ sections:
               - OllamaCallMetadataChatClient_GetResponse_LookupFails_IsNotReportedAndRetriedNextCall
               - OllamaCallMetadataChatClient_GetResponse_ModelNotListed_IsNotReported
 
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-CancelledLookupKeepsTheCompletedResponse
+            title: >-
+              The unit shall return the completed response, without a catalog observation, when the
+              caller cancels during the optional catalog lookup after the model call completed, and
+              shall still propagate a cancellation of the model call itself.
+            justification: |
+              The lookup runs after the model call has already completed. If the caller's cancellation
+              during that optional lookup propagated, the chat-client session would see an exception
+              instead of a completed response and might repeat a turn that already ran, with its
+              side effects. The observation is audit detail, so losing it is the smaller harm: the
+              response is returned unstamped and nothing is cached from the cancelled lookup. Only the
+              optional lookup's cancellation is absorbed; a cancellation before or during the model
+              call is the caller's real request to stop and propagates.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_CancelledDuringTheLookup_ReturnsTheResponseWithoutAnObservation
+              - OllamaCallMetadataChatClient_GetResponse_CancelledBeforeOrDuringTheModelCall_Propagates
+
           - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
             title: >-
               The unit shall refuse a seed outside the 32-bit integer range with the same out-of-range

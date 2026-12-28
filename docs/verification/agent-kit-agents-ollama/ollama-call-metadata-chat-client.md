@@ -105,6 +105,20 @@ answer with no observation, then that the next call — having found nothing cac
 and stamped the observation, for two listings in all. The second wraps a client answering as a model the
 server does not list and asserts no observation is added, rather than a guess.
 
+#### AgentKitAgentsOllama-OllamaCallMetadataChatClient-CancelledLookupKeepsTheCompletedResponse: A Completed Turn Is Not Thrown Away
+
+**Tests**:
+
+- `OllamaCallMetadataChatClient_GetResponse_CancelledDuringTheLookup_ReturnsTheResponseWithoutAnObservation`
+- `OllamaCallMetadataChatClient_GetResponse_CancelledBeforeOrDuringTheModelCall_Propagates`
+
+Error paths on cancellation. The first has the server's listing cancel the caller's token while the lookup
+runs, and asserts the call returned the completed answer with neither a catalog observation nor a model
+version stamped, after one listing, and that nothing was cached from the cancelled lookup: the next call
+listed again and stamped a fresh, not-cached observation. The second asserts cancellation that is already
+requested before the call, and cancellation requested while the wrapped client is answering, both still
+propagate `OperationCanceledException`, and that no listing was made for a call that never completed.
+
 #### AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry: A Seed That Would Change Is Refused
 
 **Tests**:

@@ -166,6 +166,61 @@ public sealed class OllamaCallMetadataChatClientTests
     }
 
     /// <summary>
+    ///     Proves a caller's cancellation during the optional catalog lookup, after the model call has
+    ///     completed, returns the completed response without an observation instead of throwing, and
+    ///     stamps and caches nothing, so a session never sees an exception for a turn that already ran.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task OllamaCallMetadataChatClient_GetResponse_CancelledDuringTheLookup_ReturnsTheResponseWithoutAnObservation()
+    {
+        // Arrange: the caller cancels while the catalog listing is being fetched
+        using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"));
+        using var cancellation = new CancellationTokenSource();
+        handler.OnListing = cancellation.Cancel;
+        using var client = new OllamaCallMetadataChatClient(new StubChatClient("qwen3:8b"), new OllamaApiClient(http, "qwen3:8b"));
+
+        // Act
+        var response = await client.GetResponseAsync("hi", cancellationToken: cancellation.Token);
+
+        // Assert: the completed response comes back, unstamped
+        Assert.Equal("ok", response.Text);
+        Assert.Equal(1, handler.ListCalls);
+        Assert.True(response.AdditionalProperties is null || !response.AdditionalProperties.ContainsKey(ProviderCallMetadata.CatalogObservationKey));
+        Assert.True(response.AdditionalProperties is null || !response.AdditionalProperties.ContainsKey(ProviderCallMetadata.ModelVersionKey));
+
+        // Assert: nothing was cached from the cancelled lookup, so the next call reads the catalog
+        handler.OnListing = null;
+        var next = await client.GetResponseAsync("again", cancellationToken: TestContext.Current.CancellationToken);
+        Assert.False(Observation(next).FromCache);
+        Assert.Equal(2, handler.ListCalls);
+    }
+
+    /// <summary>
+    ///     Proves a cancellation before, or during, the model call itself still propagates: only the
+    ///     optional lookup's cancellation is absorbed, and no lookup is made for a call that did not complete.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task OllamaCallMetadataChatClient_GetResponse_CancelledBeforeOrDuringTheModelCall_Propagates()
+    {
+        // Arrange
+        using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"));
+        using var before = new CancellationTokenSource();
+        await before.CancelAsync();
+        using var during = new CancellationTokenSource();
+        var inner = new StubChatClient("qwen3:8b") { OnRequest = during.Cancel };
+        using var client = new OllamaCallMetadataChatClient(inner, new OllamaApiClient(http, "qwen3:8b"));
+
+        // Act and assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.GetResponseAsync("hi", cancellationToken: before.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.GetResponseAsync("hi", cancellationToken: during.Token));
+        Assert.Equal(0, handler.ListCalls);
+    }
+
+    /// <summary>
     ///     Proves a seed outside the 32-bit range is refused before the request is forwarded, and a
     ///     seed inside it passes through unchanged.
     /// </summary>
@@ -332,10 +387,17 @@ public sealed class OllamaCallMetadataChatClientTests
         /// </summary>
         public int FailNextListings { get; set; }
 
+        /// <summary>
+        ///     Gets or sets an action run when a listing is requested, before it is answered.
+        /// </summary>
+        public Action? OnListing { get; set; }
+
         /// <inheritdoc/>
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             ListCalls++;
+            OnListing?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (FailNextListings > 0)
             {
@@ -389,6 +451,11 @@ public sealed class OllamaCallMetadataChatClientTests
         /// </summary>
         public List<ChatOptions> Requests { get; } = [];
 
+        /// <summary>
+        ///     Gets or sets an action run when a non-streaming request arrives, before it is answered.
+        /// </summary>
+        public Action? OnRequest { get; set; }
+
         /// <inheritdoc/>
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
@@ -396,6 +463,8 @@ public sealed class OllamaCallMetadataChatClientTests
             CancellationToken cancellationToken = default)
         {
             Requests.Add(options ?? new ChatOptions());
+            OnRequest?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")) { ModelId = modelId });
         }
 

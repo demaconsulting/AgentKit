@@ -66,7 +66,9 @@ public static class OllamaCallCapabilities
 ///     <para>
 ///     A missing observation is "not reported", never a failed call: a failed lookup is not cached, and a
 ///     found digest is cached per model name (five minutes by default). A bare name and its <c>latest</c>
-///     tag are the same model. Only non-streaming responses are stamped.
+///     tag are the same model. Only non-streaming responses are stamped. A caller's cancellation during
+///     the model call propagates, but cancellation during the optional lookup, after the model call
+///     completed, returns the completed response without an observation.
 ///     </para>
 ///     <para>
 ///     <b>A seed outside the 32-bit range is refused</b> before anything is sent, with the same exception
@@ -166,8 +168,25 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
 
         var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
 
-        if (!string.IsNullOrWhiteSpace(response.ModelId)
-            && await ObserveAsync(response.ModelId, cancellationToken).ConfigureAwait(false) is { } observation)
+        if (string.IsNullOrWhiteSpace(response.ModelId))
+        {
+            return response;
+        }
+
+        ProviderCatalogObservation? observation;
+        try
+        {
+            observation = await ObserveAsync(response.ModelId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The model call already completed. Canceling only the optional lookup must not discard
+            // that response - the caller would see an exception for a turn that already ran and might
+            // repeat it - so the response is returned without an observation.
+            return response;
+        }
+
+        if (observation is not null)
         {
             response.AdditionalProperties ??= [];
             response.AdditionalProperties[ProviderCallMetadata.CatalogObservationKey] = observation;
@@ -212,7 +231,8 @@ public sealed class OllamaCallMetadataChatClient : DelegatingChatClient
     /// </summary>
     /// <remarks>
     ///     Any failure other than cancellation yields <see langword="null"/>: the observation is audit
-    ///     detail, and a failure to read it must not fail the call it describes.
+    ///     detail, and a failure to read it must not fail the call it describes. Cancellation propagates
+    ///     from here; the caller treats it as "no observation" because the model call already completed.
     /// </remarks>
     /// <param name="model">The model name the response reported, tagged or bare.</param>
     /// <param name="cancellationToken">Cancels the lookup.</param>

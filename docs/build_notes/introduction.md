@@ -83,7 +83,8 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   are unchanged. The SDK adds the per-request tool-turn limit that the Copilot per-call option needs.
 - **The Copilot adapter accepts an empty tool list as the no-tools posture** (issue 76). `CopilotAgentFactory.Create`
   no longer throws `ArgumentException` for one. Every Copilot session created with an empty allow-list, the
-  summarizer's included, also excludes every reserved built-in tool by name.
+  summarizer's included, also excludes every reserved built-in tool by name. A permission handler supplied with an
+  empty list is refused with `ArgumentException`, so a no-tools session always uses the default-deny handler.
 - **A Copilot no-tools session is refused if the runtime lists a tool, or no tool listing.** The production seal reads
   the runtime's own tool listing after the MCP servers are disabled, and refuses a session that exposes a tool. The
   user guide states what the SDK can and cannot guarantee, including that managed-catalog and account MCP servers are

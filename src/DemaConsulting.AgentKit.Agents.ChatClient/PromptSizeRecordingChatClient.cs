@@ -35,7 +35,9 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///         </item>
 ///     </list>
 ///     <para>
-///     Only non-streaming responses are recorded in full; a streaming request records occupancy only.
+///     Only non-streaming responses are recorded in full; a streaming request records occupancy only,
+///     and clears every other last-request fact when it starts, so it never reports an earlier request's
+///     identity.
 ///     </para>
 /// </remarks>
 /// <param name="innerClient">The client each request is passed to.</param>
@@ -179,8 +181,12 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
         ChatOptions? options = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // This request's prompt is unknown until it reports one; an earlier request's is not it.
+        // This request's facts are unknown until it reports them; an earlier request's are not it.
         LastPromptTokens = null;
+        LastModelId = null;
+        LastFinishReason = null;
+        LastModelVersion = null;
+        LastCatalogObservation = null;
 
         await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken)
             .ConfigureAwait(false))
