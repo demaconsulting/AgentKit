@@ -257,7 +257,7 @@ public class StructuredOutputContractTests
     private static string Reply(Dictionary<string, string> members) =>
         "{" + string.Join(",", members.Select(pair => $"\"{pair.Key}\":{pair.Value}")) + "}";
 
-    /// <summary>A colour.</summary>
+    /// <summary>A color.</summary>
     public enum Color
     {
         /// <summary>Red.</summary>
@@ -277,7 +277,7 @@ public class StructuredOutputContractTests
         /// <summary>Gets an optional label.</summary>
         public string? Label { get; init; }
 
-        /// <summary>Gets the colour.</summary>
+        /// <summary>Gets the color.</summary>
         public Color Color { get; init; }
     }
 

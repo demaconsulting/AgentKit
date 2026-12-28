@@ -341,8 +341,9 @@ public class CopilotProviderSessionFactoryTests
     }
 
     /// <summary>
-    ///     Proves the model the host asked for, or the selection's, is never recorded as the model that
-    ///     answered when the runtime names none, and that the clock the factory was given times the call.
+    ///     Proves the model the host asked for, or the selection's, is reported as the requested model and
+    ///     never as the model that answered when the runtime names none, and that the clock the factory was
+    ///     given times the call.
     /// </summary>
     [Fact]
     public async Task CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock()
@@ -370,6 +371,10 @@ public class CopilotProviderSessionFactoryTests
         Assert.Null(namedTurn.Metadata.ModelId);
         Assert.Equal(started, namedTurn.Metadata.StartedAt);
         Assert.Null(selectedTurn.Metadata.ModelId);
+
+        // The host's choice is reported as the request, whether named directly or through a selection
+        Assert.Equal("named-model", namedTurn.Metadata.RequestedModelId);
+        Assert.Equal("claude-haiku-5.5", selectedTurn.Metadata.RequestedModelId);
     }
 
     /// <summary>

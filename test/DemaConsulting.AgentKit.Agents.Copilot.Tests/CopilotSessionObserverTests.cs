@@ -539,6 +539,35 @@ public class CopilotSessionObserverTests
     }
 
     /// <summary>
+    ///     Proves a counter that some of a turn's model calls omit is not reported as a partial subtotal,
+    ///     and that the next turn starts complete again.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_CounterOmittedByAnyCall_IsReportedAbsentNotAsASubtotal()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act: the second call omits the output tokens, the third omits the input tokens
+        observer.OnEvent(new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 70, OutputTokens = 5 } });
+        observer.OnEvent(new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 30 } });
+        var partial = observer.CurrentCall;
+        observer.OnEvent(new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", OutputTokens = 9 } });
+        var both = observer.CurrentCall;
+        observer.BeginTurn();
+        observer.OnEvent(new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 11, OutputTokens = 2 } });
+        var next = observer.CurrentCall;
+
+        // Assert
+        Assert.Equal(100, partial.InputTokens);
+        Assert.Null(partial.OutputTokens);
+        Assert.Null(both.InputTokens);
+        Assert.Null(both.OutputTokens);
+        Assert.Equal(11, next.InputTokens);
+        Assert.Equal(2, next.OutputTokens);
+    }
+
+    /// <summary>
     ///     Proves a call the runtime flags as cut by content filtering is recorded so the finish reason can
     ///     say so whatever string accompanied it.
     /// </summary>
