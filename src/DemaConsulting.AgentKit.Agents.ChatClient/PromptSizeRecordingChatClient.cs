@@ -28,6 +28,12 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///     results are part of the conversation being sent. So this sits underneath the function-invoking
 ///     layer, sees each request separately, and keeps the most recent figure.
 ///     </para>
+///     <para>
+///     <b>It also keeps the facts about the last raw response</b> - the model that answered, why it
+///     stopped, and any model version a decorator stamped - because the tool-invoking layer above
+///     merges the responses of a turn, and the last raw response is the truthful source for the call
+///     metadata a turn reports.
+///     </para>
 /// </remarks>
 /// <param name="innerClient">The client each request is passed to.</param>
 internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
@@ -40,7 +46,23 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
     public long? LastPromptTokens { get; private set; }
 
     /// <summary>
-    ///     Forgets the recorded figure, so the next reading can only come from a request made after
+    ///     Gets the model identifier the most recent response named, or <see langword="null"/>.
+    /// </summary>
+    public string? LastModelId { get; private set; }
+
+    /// <summary>
+    ///     Gets the finish reason the most recent response reported, or <see langword="null"/>.
+    /// </summary>
+    public ChatFinishReason? LastFinishReason { get; private set; }
+
+    /// <summary>
+    ///     Gets the model version a decorator stamped on the most recent response, or
+    ///     <see langword="null"/>.
+    /// </summary>
+    public string? LastModelVersion { get; private set; }
+
+    /// <summary>
+    ///     Forgets everything recorded, so the next reading can only come from a request made after
     ///     this call.
     /// </summary>
     /// <remarks>
@@ -49,7 +71,13 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
     ///     frozen at that first reading - never reaching the rotation threshold again while the
     ///     conversation grew without limit behind it.
     /// </remarks>
-    public void Forget() => LastPromptTokens = null;
+    public void Forget()
+    {
+        LastPromptTokens = null;
+        LastModelId = null;
+        LastFinishReason = null;
+        LastModelVersion = null;
+    }
 
     /// <inheritdoc/>
     public override async Task<ChatResponse> GetResponseAsync(
@@ -65,6 +93,12 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
             LastPromptTokens = tokens;
         }
 
+        // Overwritten by every response, including with nothing, so the facts describe the last
+        // request and never a mixture of two.
+        LastModelId = response.ModelId;
+        LastFinishReason = response.FinishReason;
+        LastModelVersion = ChatClientProviderSession.ReadVersion(response);
+
         return response;
     }
 
@@ -77,6 +111,9 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
         await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken)
             .ConfigureAwait(false))
         {
+            LastModelId = update.ModelId ?? LastModelId;
+            LastFinishReason = update.FinishReason ?? LastFinishReason;
+
             foreach (var content in update.Contents)
             {
                 if (content is UsageContent usage && usage.Details.InputTokenCount is { } tokens)

@@ -69,6 +69,12 @@ internal sealed class RecordingChatClient : IChatClient
     public IReadOnlyList<RecordedRequest> Requests => _requests;
 
     /// <summary>
+    ///     Gets or sets the metadata this client publishes through <see cref="IChatClient.GetService"/>,
+    ///     or <see langword="null"/> to publish none.
+    /// </summary>
+    public ChatClientMetadata? Metadata { get; init; }
+
+    /// <summary>
     ///     Gets the number of times this client was disposed.
     /// </summary>
     /// <remarks>
@@ -220,12 +226,13 @@ internal sealed class RecordingChatClient : IChatClient
     }
 
     /// <summary>
-    ///     Returns no service, because this client offers none.
+    ///     Returns the client's metadata when it was asked for and one was set, and nothing else.
     /// </summary>
     /// <param name="serviceType">The service being asked for.</param>
     /// <param name="serviceKey">The key qualifying the service, if any.</param>
-    /// <returns>Always <see langword="null"/>.</returns>
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    /// <returns>The metadata, or <see langword="null"/>.</returns>
+    public object? GetService(Type serviceType, object? serviceKey = null) =>
+        serviceKey is null && serviceType == typeof(ChatClientMetadata) ? Metadata : null;
 
     /// <summary>
     ///     Counts the disposal, so a test can assert one never happened.

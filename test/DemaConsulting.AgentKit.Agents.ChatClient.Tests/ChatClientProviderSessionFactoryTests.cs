@@ -350,6 +350,32 @@ public class ChatClientProviderSessionFactoryTests
     }
 
     /// <summary>
+    ///     Proves a factory built with no window is accepted and creates sessions that perform no
+    ///     compaction, while a window that is given is still validated.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone()
+    {
+        // Arrange and act: no window stated, even alongside a selection carrying one
+        var client = RecordingChatClient.Answering("x", 1);
+        var factory = new ChatClientProviderSessionFactory(client);
+        var selection = new ModelSettings("vision-large") { ContextWindowTokens = 8192 }
+            .Bind(ChatClientAgentFactoryTests.SelectableModel());
+        using var applying = new ChatClientAgentFactoryTests.WindowApplyingChatClient(client, 8192);
+        var withSelection = new ChatClientProviderSessionFactory(applying, selection: selection);
+        await using var session = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(factory.WindowTokens);
+        Assert.Null(withSelection.WindowTokens);
+        Assert.Null(Assert.IsType<ChatClientProviderSession>(session).WindowTokens);
+        Assert.Equal(int.MaxValue, session.CurrentUsage.WindowTokens);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ChatClientProviderSessionFactory(client, windowTokens: 0));
+    }
+
+    /// <summary>
     ///     Proves a missing seed is refused rather than turned into a session starting from nothing.
     /// </summary>
     [Fact]

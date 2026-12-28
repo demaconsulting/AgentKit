@@ -160,4 +160,122 @@ public class PromptSizeRecordingChatClientTests
         Assert.Equal(175, recorder.LastPromptTokens);
         Assert.Contains(updates, update => update.Text == "streamed");
     }
-}
+
+    /// <summary>
+    ///     Proves the recorder keeps the model, finish reason and version of the last raw response,
+    ///     and forgets them with the prompt size.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetResponse_KeepsTheLastRawResponseFactsAndForgetClearsThem()
+    {
+        // Arrange: a response naming a model, a finish reason and a stamped version
+        var response = RecordingChatClient.Answer("answer", inputTokens: 5);
+        response.ModelId = "served-model";
+        response.FinishReason = ChatFinishReason.Length;
+        response.AdditionalProperties = new AdditionalPropertiesDictionary
+        {
+            [DemaConsulting.AgentKit.Core.ProviderCallMetadata.ModelVersionKey] = "sha256:feed",
+        };
+        using var recorder = new PromptSizeRecordingChatClient(new RecordingChatClient().Queue(response));
+
+        // Act
+        await recorder.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "one")], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: recorded
+        Assert.Equal("served-model", recorder.LastModelId);
+        Assert.Equal(ChatFinishReason.Length, recorder.LastFinishReason);
+        Assert.Equal("sha256:feed", recorder.LastModelVersion);
+
+        // Forgotten
+        recorder.Forget();
+        Assert.Null(recorder.LastPromptTokens);
+        Assert.Null(recorder.LastModelId);
+        Assert.Null(recorder.LastFinishReason);
+        Assert.Null(recorder.LastModelVersion);
+    }
+
+    /// <summary>
+    ///     Proves a later response that names nothing replaces what an earlier one named, so the facts
+    ///     describe one request and never a mixture of two.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetResponse_LaterResponseNamingNothing_ReplacesTheEarlierFacts()
+    {
+        // Arrange: the first response names a model; the second names nothing
+        var first = RecordingChatClient.Answer("a", inputTokens: 5);
+        first.ModelId = "first-model";
+        first.FinishReason = ChatFinishReason.ToolCalls;
+        using var recorder = new PromptSizeRecordingChatClient(
+            new RecordingChatClient().Queue(first).Queue(RecordingChatClient.Answer("b", inputTokens: 6)));
+
+        // Act
+        await recorder.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "one")], cancellationToken: TestContext.Current.CancellationToken);
+        await recorder.GetResponseAsync(
+            [new ChatMessage(ChatRole.User, "two")], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(recorder.LastModelId);
+        Assert.Null(recorder.LastFinishReason);
+    }
+
+    /// <summary>
+    ///     Proves the streaming path records the model and finish reason from the updates.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetStreamingResponse_RecordsModelAndFinishReason()
+    {
+        // Arrange: a streamed answer whose update names the model and the finish reason
+        var inner = new StreamingChatClient(
+            new ChatResponseUpdate(ChatRole.Assistant, "hi") { ModelId = "streamed-model", FinishReason = ChatFinishReason.Stop });
+        using var recorder = new PromptSizeRecordingChatClient(inner);
+
+        // Act
+        await foreach (var unused in recorder.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "one")],
+            cancellationToken: TestContext.Current.CancellationToken))
+        {
+            Assert.NotNull(unused);
+        }
+
+        // Assert
+        Assert.Equal("streamed-model", recorder.LastModelId);
+        Assert.Equal(ChatFinishReason.Stop, recorder.LastFinishReason);
+    }
+
+    /// <summary>
+    ///     A chat client that streams the updates it was given.
+    /// </summary>
+    /// <param name="updates">The updates to stream.</param>
+    private sealed class StreamingChatClient(params ChatResponseUpdate[] updates) : IChatClient
+    {
+        /// <inheritdoc/>
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask.ConfigureAwait(false);
+            foreach (var update in updates)
+            {
+                yield return update;
+            }
+        }
+
+        /// <inheritdoc/>
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            // Nothing is held.
+        }
+    }}

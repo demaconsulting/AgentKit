@@ -230,7 +230,8 @@ public class ChatClientProviderSessionTests
 
     /// <summary>
     ///     Proves a provider that reports usage once and then stops is refused on the turn that
-    ///     stopped, rather than carrying the earlier figure forward.
+    ///     stopped, rather than carrying the earlier figure forward, when the host asked for usage
+    ///     to be required.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -245,13 +246,15 @@ public class ChatClientProviderSessionTests
     ///     </para>
     /// </remarks>
     [Fact]
-    public async Task ChatClientProviderSession_Send_ProviderStopsReportingUsage_RefusesThatTurn()
+    public async Task ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn()
     {
         // Arrange: a client that reports usage on its first answer and none on its second
         var client = new RecordingChatClient()
             .Queue("first", inputTokens: 100)
             .Queue(RecordingChatClient.AnswerWithoutUsage("second"));
-        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            EmptySeed());
 
         // Act: the first turn reports, so it stands
         await session.SendAsync("hello", TestContext.Current.CancellationToken);
@@ -296,8 +299,8 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
-    ///     Proves a provider that answers without reporting usage is refused, with a message an
-    ///     application can act on, rather than estimated around.
+    ///     Proves a provider that answers without reporting usage is refused when the host required
+    ///     usage, with a message an application can act on, rather than estimated around.
     /// </summary>
     /// <remarks>
     ///     Knowing when the window is filling is the one thing this library needs a token count for,
@@ -306,12 +309,14 @@ public class ChatClientProviderSessionTests
     ///     than a guess.
     /// </remarks>
     [Fact]
-    public async Task ChatClientProviderSession_Send_ProviderReportsNoUsage_Throws()
+    public async Task ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws()
     {
         // Arrange: a client answering normally but reporting no usage at all
         var client = new RecordingChatClient()
             .Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
-        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            EmptySeed());
 
         // Act: take a turn
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(

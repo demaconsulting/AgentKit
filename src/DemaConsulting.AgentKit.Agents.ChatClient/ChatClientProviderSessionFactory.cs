@@ -18,11 +18,22 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///     session this factory creates and is never disposed by them: it outlives the conversation.
 ///     </para>
 ///     <para>
-///     <b>Where the window comes from.</b> Read it from the provider wherever the provider will say.
-///     Ollama publishes the loaded model's context length, and an application that sets the context
-///     size itself already knows the number it chose. For a hosted model the window is a published
-///     property of the model the application selected. Passing it here is what lets the session
-///     engine ask one question - how full, out of how much - and believe the answer.
+///     <b>Where the window comes from - and when there is none.</b> Read it from the provider
+///     wherever the provider will say. Ollama publishes the loaded model's context length, and an
+///     application that sets the context size itself already knows the number it chose. For a hosted
+///     model the window is a published property of the model the application selected. Passing it
+///     here is what lets the session engine ask one question - how full, out of how much - and
+///     believe the answer. A factory built with <em>no</em> window creates sessions that perform no
+///     compaction, which is what a single, tool-free call (<see cref="ProviderCompletionExtensions"/>)
+///     wants.
+///     </para>
+///     <para>
+///     <b>Options and usage are the host's declaration.</b> An <see cref="IChatClient"/> cannot say
+///     which per-call options it honors, so the host does, through <c>supportedOptions</c>: an option
+///     outside it is refused before a request is made. The default declares the options the common
+///     chat clients map (output-token ceiling, temperature, seed, JSON and JSON-schema responses);
+///     a host whose client ignores one of them removes it. Usage is optional unless the host asks
+///     for <c>requireUsage</c>.
 ///     </para>
 ///     <para>
 ///     Safe for concurrent use: creating a session touches nothing this factory owns beyond reading
@@ -41,6 +52,53 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     application's client, which outlives the conversation, and it holds nothing of its own.
     /// </remarks>
     private readonly IChatClient _client;
+
+    /// <summary>
+    ///     The options the sessions' client is declared to honor.
+    /// </summary>
+    private readonly ProviderCapabilities _capabilities;
+
+    /// <summary>
+    ///     Whether a turn that reports no usage is refused.
+    /// </summary>
+    private readonly bool _requireUsage;
+
+    /// <summary>
+    ///     The provider name reported on every call.
+    /// </summary>
+    private readonly string _providerName;
+
+    /// <summary>
+    ///     The model the selection asks for, if a selection was supplied.
+    /// </summary>
+    private readonly string? _requestedModelId;
+
+    /// <summary>
+    ///     The client's own default model identifier, if it publishes one.
+    /// </summary>
+    private readonly string? _defaultModelId;
+
+    /// <summary>
+    ///     The selection's output-token ceiling, if a selection was supplied and carries one.
+    /// </summary>
+    private readonly int? _selectionMaxOutputTokens;
+
+    /// <summary>
+    ///     The clock timing each call.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     The options a chat client is assumed to honor unless the host says otherwise.
+    /// </summary>
+    private static readonly ProviderCallOption[] DefaultSupportedOptions =
+    [
+        ProviderCallOption.MaxOutputTokens,
+        ProviderCallOption.Temperature,
+        ProviderCallOption.Seed,
+        ProviderCallOption.JsonResponse,
+        ProviderCallOption.JsonSchemaResponse,
+    ];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ChatClientProviderSessionFactory"/> class.
@@ -74,7 +132,8 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     your own are fine; do not add function invocation, which this factory installs.
     /// </param>
     /// <param name="windowTokens">
-    ///     The provider's context window in tokens. Must be positive.
+    ///     The provider's context window in tokens, or <see langword="null"/> (the default) for
+    ///     sessions that perform no compaction. Must be positive when given.
     /// </param>
     /// <param name="selection">
     ///     The validated model selection to apply to every request each session sends, or
@@ -85,6 +144,22 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     <paramref name="client"/> must apply it, so the window accounted against is the window the
     ///     provider runs at.
     /// </param>
+    /// <param name="supportedOptions">
+    ///     The per-call options the client honors, or <see langword="null"/> for the default set
+    ///     (<see cref="ProviderCallOption.MaxOutputTokens"/>, <see cref="ProviderCallOption.Temperature"/>,
+    ///     <see cref="ProviderCallOption.Seed"/>, <see cref="ProviderCallOption.JsonResponse"/> and
+    ///     <see cref="ProviderCallOption.JsonSchemaResponse"/>). An option outside the set is refused
+    ///     before a request is made. Pass the options your client really honors: the adapter forwards
+    ///     them but cannot verify an arbitrary client applied them.
+    /// </param>
+    /// <param name="requireUsage">
+    ///     <see langword="true"/> to refuse a turn whose provider reported no token usage, so a host
+    ///     that drives rotation from usage learns of it at once. <see langword="false"/> (the default)
+    ///     records usage as not reported and carries on.
+    /// </param>
+    /// <param name="timeProvider">
+    ///     The clock that times each call, or <see langword="null"/> for the system clock.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="client"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowTokens"/> is not positive.</exception>
     /// <exception cref="ArgumentException">
@@ -92,32 +167,62 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     ///     equivalent, which an <see cref="IChatClient"/> cannot apply; or a context window that differs
     ///     from <paramref name="windowTokens"/> or that <paramref name="client"/> does not apply.
     /// </exception>
-    public ChatClientProviderSessionFactory(IChatClient client, int windowTokens, ModelSelection? selection = null)
+    public ChatClientProviderSessionFactory(
+        IChatClient client,
+        int? windowTokens = null,
+        ModelSelection? selection = null,
+        IReadOnlyCollection<ProviderCallOption>? supportedOptions = null,
+        bool requireUsage = false,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(client);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(windowTokens);
+
+        if (windowTokens is { } configured)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(configured);
+        }
 
         // A session accounting against one figure while the provider runs at another would rotate
-        // too early or too late, and nothing in the exchange would say so.
-        if (selection?.Settings.ContextWindowTokens is { } window && window != windowTokens)
+        // too early or too late, and nothing in the exchange would say so. With no window there is
+        // no accounting, so a selection's window is the provider's business alone.
+        if (windowTokens is { } stated
+            && selection?.Settings.ContextWindowTokens is { } window
+            && window != stated)
         {
             throw new ArgumentException(
                 $"The selection's ContextWindowTokens ({window.ToString("N0", CultureInfo.InvariantCulture)}) differs "
-                + $"from windowTokens ({windowTokens.ToString("N0", CultureInfo.InvariantCulture)}); a session must "
+                + $"from windowTokens ({stated.ToString("N0", CultureInfo.InvariantCulture)}); a session must "
                 + "account against the window the provider runs at.",
                 nameof(selection));
         }
+
+        // Resolved once, from the client as the host gave it, so every session reports the same
+        // provider and every call records the model the selection asked for.
+        var metadata = client.GetService<ChatClientMetadata>();
 
         // Wrapped once here rather than per session: the decorator holds no per-conversation state,
         // and building it now refuses a selection the client cannot apply where the host composed it.
         _client = selection is null ? client : new ModelSettingsChatClient(client, selection);
         WindowTokens = windowTokens;
+        _providerName = string.IsNullOrWhiteSpace(metadata?.ProviderName) ? "unknown" : metadata.ProviderName;
+        _defaultModelId = metadata?.DefaultModelId;
+        _requestedModelId = selection?.Model.Id;
+        _selectionMaxOutputTokens = selection?.Settings.MaxOutputTokens;
+        _capabilities = new ProviderCapabilities(_providerName, supportedOptions ?? DefaultSupportedOptions);
+        _requireUsage = requireUsage;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
-    ///     Gets the provider's context window in tokens, as supplied at construction.
+    ///     Gets the provider's context window in tokens as supplied at construction, or
+    ///     <see langword="null"/> when the sessions perform no compaction.
     /// </summary>
-    public int WindowTokens { get; }
+    public int? WindowTokens { get; }
+
+    /// <summary>
+    ///     Gets the per-call options the sessions this factory creates honor.
+    /// </summary>
+    public ProviderCapabilities Capabilities => _capabilities;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -148,6 +253,18 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         var pipeline = new FunctionInvokingChatClient(new ImagePromotingChatClient(recorder));
 
         return Task.FromResult<IProviderSession>(
-            new ChatClientProviderSession(pipeline, recorder, seed, WindowTokens));
+            new ChatClientProviderSession(
+                pipeline,
+                recorder,
+                seed,
+                WindowTokens,
+                new ChatClientSessionSettings(
+                    _capabilities,
+                    _requireUsage,
+                    _providerName,
+                    _requestedModelId,
+                    _defaultModelId,
+                    _selectionMaxOutputTokens,
+                    _timeProvider)));
     }
 }
