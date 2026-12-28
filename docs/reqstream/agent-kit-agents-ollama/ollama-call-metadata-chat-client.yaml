@@ -1,0 +1,90 @@
+---
+# Software Unit Requirements for OllamaCallMetadataChatClient
+#
+# These requirements describe the design-level behavior of the OllamaCallMetadataChatClient unit.
+
+sections:
+  - title: AgentKitAgentsOllama Requirements
+    sections:
+      - title: OllamaCallMetadataChatClient Requirements
+        requirements:
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-StampsTheAnsweringModelsDigest
+            title: >-
+              The unit shall stamp the digest of the Ollama model that answered a request on the
+              response, under the documented model-version key, taking it from the server's
+              installed-model listing and matching a bare model name to its latest tag.
+            justification: |
+              A tag such as qwen3:8b is a moving name: the same tag can point at different weights
+              after a pull, so a call recorded only by tag cannot be checked later against the model
+              that really answered. The server's listing carries a content digest for each installed
+              model - the model's own description carries none, which is why the listing is read - and
+              a response carrying that digest under the key the chat-client adapter reads is what
+              turns "which model answered" into something an audit can verify. The model that
+              answered is the one the response names, so the digest is looked up for that model and
+              not for the one the client was configured with. A request naming llama3 and a server
+              listing llama3:latest are the same model, so a bare name resolves to its latest tag
+              rather than going unreported.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_StampsTheDigestOfTheAnsweringModel
+              - OllamaCallMetadataChatClient_GetResponse_BareNameMatchesTheLatestTag
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheDigestForALifetime
+            title: >-
+              The unit shall remember a found digest per tagged model name for a limited lifetime,
+              five minutes unless the host chose another, and read the listing again once that
+              lifetime has passed.
+            justification: |
+              A busy host makes many calls an hour, and listing the installed models on every one
+              would add a round trip to each call for a fact that changes only when someone pulls. A
+              lifetime keeps the cost to one listing per model per period while bounding how long a
+              pulled replacement can go unnoticed, so the digest on a record is never staler than the
+              lifetime the host accepted. The clock that ages the cache is injectable so the expiry is
+              exercised without waiting.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_CachesTheDigestUntilItExpires
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-MissingDigestIsNotReported
+            title: >-
+              The unit shall leave the model version unstamped, never fail the call, and never cache
+              the failure when the lookup fails or the listing does not carry the model, so the next
+              call tries again.
+            justification: |
+              The digest is audit detail, and a failure to read it must not fail the call it
+              describes: a server that is momentarily unreachable for a listing but answered the chat
+              request should still deliver the answer. The record then says the version was not
+              reported, which is true, rather than carrying an invented one. Caching the failure
+              would leave every later call unreported for the rest of the lifetime over a fault that
+              may have lasted a moment, so only a found digest is remembered. A model the server does
+              not list, such as a remote one, is likewise not reported rather than guessed.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_LookupFails_IsNotReportedAndRetriedNextCall
+              - OllamaCallMetadataChatClient_GetResponse_ModelNotListed_IsNotReported
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
+            title: >-
+              The unit shall refuse a seed outside the 32-bit integer range with a not-supported error
+              before anything is forwarded, on a whole-response and a streamed request alike, and
+              shall forward a seed inside the range unchanged.
+            justification: |
+              The Ollama client this library uses narrows the provider-neutral 64-bit seed to a 32-bit
+              integer without a range check, so a larger seed would run with a different seed than the
+              one asked for while the call is recorded as seeded with the requested value - a quiet
+              falsehood in exactly the field that exists to make a run reproducible. Refusing it
+              before the request leaves honors the rule that an option is honored or refused, never
+              changed. A streamed request narrows the same way, so it is refused the same way; the
+              bounds of the range are accepted so the refusal is no wider than the fault.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments
+            title: >-
+              The unit shall reject a missing inner client, a missing Ollama client and a digest
+              lifetime that is not positive where the application composed it.
+            justification: |
+              Each is a defect in the composing application rather than a condition to degrade
+              around: with no inner client there is nothing to forward to, with no Ollama client there
+              is no listing to read, and a lifetime of zero or less would either cache nothing or
+              treat every entry as already expired. Refusing them at composition reports the mistake
+              at the line that wrote it rather than at some later call.
+            tests:
+              - OllamaCallMetadataChatClient_Constructor_RejectsBadArguments

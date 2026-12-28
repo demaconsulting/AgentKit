@@ -68,3 +68,28 @@ sections:
             tests:
               - ProviderSessionSeed_Construct_NullArguments_Throw
               - ProviderTurn_Construct_NullArguments_Throw
+
+          - id: AgentKitCore-ProviderSession-DefaultMembersFailSafe
+            title: >-
+              The unit shall give a provider session that implements only the original members a
+              capability declaration of no option under the provider name unknown, and a send with options
+              that refuses any set option before sending and otherwise forwards to the original send.
+            justification: |
+              Options were added to a published interface. Default interface members let an adapter
+              written before options existed keep compiling, and they must fail safe: such an adapter
+              honors no option, so a call that asks for one is refused rather than silently dropped, and a
+              call that asks for none behaves exactly as it did.
+            tests:
+              - IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls
+
+          - id: AgentKitCore-ProviderSession-TurnCarriesMetadata
+            title: >-
+              The unit shall let a provider turn carry the metadata of its call, and shall give a turn
+              whose adapter supplied none the unreported record, so the metadata is never null.
+            justification: |
+              An audit record of a call must exist for every call. An adapter that reveals nothing about
+              its calls yields a record whose facts are explicitly not reported, rather than a null that
+              every consumer would have to test for, and an adapter that supplies metadata has it kept as
+              given.
+            tests:
+              - ProviderTurn_Metadata_IsNeverNull

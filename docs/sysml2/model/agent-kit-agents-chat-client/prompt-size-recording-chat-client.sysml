@@ -2,7 +2,7 @@ package AgentKitAgentsChatClient_PromptSizeRecordingChatClient {
     private import SoftwareItemMetadata::*;
 
     part def PromptSizeRecordingChatClient {
-        doc /* Records the prompt size of each individual request a turn makes and keeps the most recent, so a session reads occupancy as the last request's prompt rather than as the usage a tool-calling loop sums across every request it made. */
+        doc /* Records the prompt size of each individual request a turn makes and keeps the most recent, so a session reads occupancy as the last request's prompt rather than as the usage a tool-calling loop sums across every request it made. It also keeps the model identifier, finish reason and stamped model version of the last raw response, which the call metadata a turn reports is built from. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Agents.ChatClient/PromptSizeRecordingChatClient.cs");

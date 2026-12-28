@@ -66,6 +66,20 @@ that builds its own pipeline gets the same through `UseModelSettings`. A selecti
 tier, or an effort with no provider-neutral equivalent, is refused, because an `IChatClient` cannot
 apply either.
 
+**A single call can be made tool-free and auditable.** A model call that processes untrusted text
+must be unable to act, so an empty tool list is the documented no-tools posture: the agent factory
+builds an agent with no tools, and a session built with no tools never places a tool definition — not
+even an empty list — on a request. The same session takes per-call options (an output-token ceiling,
+a temperature, a seed, a JSON or JSON-schema response) and honors or refuses each, never ignoring one:
+an `IChatClient` cannot say which options it applies, so the host declares them through the session
+factory, and an option outside that declaration is refused before a request is made. Every turn
+returns metadata naming the provider, the model, its version, the token usage, the finish reason, the
+timing and the options the call ran with, and any fact the provider did not reveal is reported as not
+reported. Such a call has no conversation to compact, so the window is optional — with none the
+session never rotates — and usage is optional unless the host requires it. This is the path
+`ProviderCompletionExtensions.CompleteAsync` takes over this adapter; see *AgentKitCore System
+Design*.
+
 ## Dependency Isolation
 
 This system carries `Microsoft.Agents.AI`, the Microsoft Agent Framework runtime, whose size and
@@ -91,16 +105,18 @@ both exist to make one `IChatClient` usable, and neither calls the other.
   selection is supplied — and builds a `ChatClientAgent`; and the `UseImagePromotion` and
   `UseModelSettings` builder extensions that install those decorators in a pipeline a host builds.
 - **ChatClientProviderSession (Unit)** — one Core session over an `IChatClient`: the seeded message
-  list, the conversation resent on every turn, the transcript entries a turn produces, and the
-  occupancy reported against a supplied window.
-- **ChatClientProviderSessionFactory (Unit)** — holds the client, the window and an optional model
-  selection, builds the pipeline each session runs on — the tool-calling loop over image promotion
-  over the recorder, with the model-settings decorator beneath the recorder when a selection is
-  supplied — and creates a session from a seed at the start of a conversation and again at every
-  rotation.
+  list, the conversation resent on every turn, the transcript entries a turn produces, the occupancy
+  reported against an optional window, the per-call options honored or refused, and the call metadata
+  every turn returns.
+- **ChatClientProviderSessionFactory (Unit)** — holds the client, the optional window, an optional
+  model selection and the host's declaration of the options the client honors, builds the pipeline
+  each session runs on — the tool-calling loop over image promotion over the recorder, with the
+  model-settings decorator beneath the recorder when a selection is supplied — and creates a session
+  from a seed at the start of a conversation and again at every rotation.
 - **PromptSizeRecordingChatClient (Unit)** — sits beneath the tool-calling loop in that pipeline and
   records the prompt size of each individual request, so occupancy is the last request's prompt
-  rather than usage summed across a tool-calling turn.
+  rather than usage summed across a tool-calling turn; it also keeps the model, finish reason and
+  stamped version of the last raw response for the call metadata.
 - **ChatClientSummarizer (Unit)** — consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted.
 - **ToolPackContextProvider (Unit)** — the Agent Framework context provider that contributes AgentKit
@@ -113,8 +129,8 @@ both exist to make one `IChatClient` usable, and neither calls the other.
 src/DemaConsulting.AgentKit.Agents.ChatClient/
 ├── ChatClientAgentFactory.cs              — builds an agent from an IChatClient, decorator always installed
 ├── ChatClientProviderSession.cs           — one Core session over an IChatClient
-├── ChatClientProviderSessionFactory.cs    — creates those sessions, holding the client, the window and the pipeline
-├── PromptSizeRecordingChatClient.cs       — records each request's prompt size, beneath the tool-calling loop
+├── ChatClientProviderSessionFactory.cs    — creates those sessions, holding the client, the window, the declared options and the pipeline
+├── PromptSizeRecordingChatClient.cs       — records each request's prompt size and last-response facts, beneath the tool-calling loop
 ├── ChatClientSummarizer.cs                — consolidates history through an IChatClient
 └── ToolPackContextProvider.cs             — contributes AgentKit tools per conversation to a ChatClientAgent
 ```
@@ -127,7 +143,8 @@ src/DemaConsulting.AgentKit.Agents.ChatClient/
   provider composes, and the
   session contracts the adapter implements: `IProviderSession`, `IProviderSessionFactory`,
   `ISummarizer`, `ProviderSessionSeed`, `ProviderTurn`, `TranscriptEntry`, `ContextUsage` and
-  `ConsolidationPrompt`; see *AgentKitCore System Design*.
+  `ConsolidationPrompt`, and the per-call types `ProviderCallOptions`, `ProviderCapabilities` and
+  `ProviderCallMetadata`; see *AgentKitCore System Design*.
 - **Microsoft.Agents.AI** — supplies `AIAgent` and `ChatClientAgent`, and brings the chat-client
   extensions carrying `FunctionInvokingChatClient`, the tool-calling loop the session factory
   installs, and `ChatClientBuilder`; see *Microsoft.Agents.AI Design*.

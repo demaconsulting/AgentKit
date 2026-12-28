@@ -1,0 +1,130 @@
+---
+# Software Unit Requirements for StructuredOutputValidation
+#
+# These requirements describe the design-level behavior of the StructuredOutputValidation unit: the
+# two-gate check of a model's reply against a strict schema, the bounded business-rule check, and the
+# fixed correction message, none of which ever quotes the reply.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: StructuredOutputValidation Requirements
+        requirements:
+          - id: AgentKitCore-StructuredOutputValidation-AcceptsValidReply
+            title: >-
+              The unit shall accept a reply that matches the schema and read it as the requested
+              type, returning no errors, and shall return the value only when no error was found.
+            justification: |
+              The point of a structured call is a typed value the caller can use without checking
+              it again. A value handed back together with errors, or a valid reply rejected, would
+              break that contract in one direction or the other.
+            tests:
+              - StructuredOutputValidation_Validate_ValidReply_ReturnsTheValue
+              - StructuredOutputValidation_Validate_RuleAccepts_ReturnsTheValue
+
+          - id: AgentKitCore-StructuredOutputValidation-StrictJsonSyntax
+            title: >-
+              The unit shall report an empty reply, a syntax error, trailing content, a trailing
+              comma, a comment, a duplicate property, and Markdown fences around the JSON as invalid
+              JSON, locating a syntax error by one-based line and by position counted in characters
+              rather than bytes.
+            justification: |
+              Models often wrap JSON in prose or code fences, or write it loosely. A reply that
+              parses only under lenient rules would be accepted here and rejected by a stricter
+              consumer downstream. Reporting a location in characters is what a model, reading its
+              own reply, can use.
+            tests:
+              - StructuredOutputValidation_Validate_EmptyReply_IsInvalidJsonWithoutALocation
+              - StructuredOutputValidation_Validate_SyntaxError_ReportsLineAndPositionNotText
+              - StructuredOutputValidation_Validate_SyntaxErrorAfterMultibyteText_CountsCharacters
+              - StructuredOutputValidation_Validate_LooseJson_IsInvalid
+
+          - id: AgentKitCore-StructuredOutputValidation-ReportsEveryStructuralProblem
+            title: >-
+              The unit shall walk the reply against the schema and report every structural problem
+              in one pass, in document order, as a missing property, an unexpected property, a wrong
+              type, a value that is not an allowed one, or a null where null is not allowed, each
+              with its JSON path, its location, and what was expected, including the allowed values
+              or the allowed property names.
+            justification: |
+              The serializer stops at its first failure, so a model corrected one problem at a time
+              would need a call for each. Reporting everything at once, with the expectation stated,
+              lets a single correction usually succeed and keeps the cost of the loop down.
+            tests:
+              - StructuredOutputValidation_Validate_MissingProperty_IsReportedAtItsPath
+              - StructuredOutputValidation_Validate_UnexpectedProperty_NameIsNotEchoed
+              - StructuredOutputValidation_Validate_DifferentlyCasedName_IsUnexpectedAndMissing
+              - StructuredOutputValidation_Validate_WrongType_ReportsExpectedAndFoundKinds
+              - StructuredOutputValidation_Validate_FractionAndObject_AreWrongTypes
+              - StructuredOutputValidation_Validate_NotAnAllowedValue_ListsTheAllowedValuesOnly
+              - StructuredOutputValidation_Validate_Null_IsRefusedOnlyWhereNotNullable
+              - StructuredOutputValidation_Validate_SeveralProblems_AreAllReported
+
+          - id: AgentKitCore-StructuredOutputValidation-SerializerIsAuthoritative
+            title: >-
+              The unit shall read a reply the schema walk accepted with the strict serializer and
+              report a failure only the serializer can see, such as a number out of range, as a
+              wrong-type error at a path made of schema names, without the serializer's message.
+            justification: |
+              A schema cannot express every rule a type has, and the serializer is what defines the
+              type. Making it the authoritative gate means a reply is accepted only when it can
+              really be read as the type, and reporting its failure by schema path alone keeps its
+              message, which can quote the offending text, out of the correction.
+            tests:
+              - StructuredOutputValidation_Validate_NumberOutOfRange_IsReportedByTheSerializerGate
+
+          - id: AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply
+            title: >-
+              The unit shall never include text from the reply or the input in an error or in the
+              correction message: an unexpected property is reported by the location of its name and
+              the allowed names, a wrong or disallowed value by its expected type and the allowed
+              values, and a syntax error by line and position only.
+            justification: |
+              The correction message goes back to the model. Anything an attacker wrote into the
+              input and induced the model to repeat would, if quoted, travel round the loop as a new
+              instruction. Messages built only from fixed templates and names taken from the schema
+              close that path, and planting a distinctive string wherever a reply could echo it is
+              how that is verified.
+            tests:
+              - StructuredOutputValidation_Validate_SyntaxError_ReportsLineAndPositionNotText
+              - StructuredOutputValidation_Validate_UnexpectedProperty_NameIsNotEchoed
+              - StructuredOutputValidation_Validate_WrongType_ReportsExpectedAndFoundKinds
+              - StructuredOutputValidation_Validate_NotAnAllowedValue_ListsTheAllowedValuesOnly
+              - StructuredOutputValidation_Validate_NumberOutOfRange_IsReportedByTheSerializerGate
+              - StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText
+
+          - id: AgentKitCore-StructuredOutputValidation-CapsErrorCount
+            title: >-
+              The unit shall report at most twenty errors for one reply.
+            justification: |
+              The errors are sent back to the model. A reply that is wrong everywhere, such as a
+              long array of bad items, would otherwise produce a correction that grows with the
+              reply, spending context and cost on repetition the model does not need.
+            tests:
+              - StructuredOutputValidation_Validate_ManyProblems_AreCapped
+
+          - id: AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
+            title: >-
+              The unit shall run the caller's business-rule check only on a reply that is
+              structurally valid, shall drop blank messages, flatten each message to one line, limit
+              it to 200 characters, and take at most twenty, and shall report each as a
+              business-rule error.
+            justification: |
+              A rule needs a well-formed value to run on, and running it on anything else would
+              make the caller's check defend against shapes the schema already excludes. Its
+              messages are written by the caller and reach the model, so they are bounded in number,
+              length and form, which limits what a careless rule can inject.
+            tests:
+              - StructuredOutputValidation_Validate_BusinessRules_AreBoundedAndOnlyRunWhenStructurallyValid
+
+          - id: AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed
+            title: >-
+              The unit shall compose the correction message as exactly "Your reply was not valid:
+              " followed by the errors joined by semicolons and ". Reply with only JSON matching
+              the schema.", and nothing else.
+            justification: |
+              A correction that is a fixed template over errors that quote nothing is the whole of
+              what the model is told after a bad reply. Fixing the wording makes it testable
+              byte for byte and leaves no place for other text to enter.
+            tests:
+              - StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText

@@ -137,3 +137,30 @@ sections:
           - AgentKit-OTS-OllamaSharp-ReasoningAndOutputMapping
         tests:
           - AgentKitAgentsOllama_ModelSelection_ChosenModelRunsWithItsWindowAndEffort
+
+      - id: AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully
+        title: >-
+          The library shall report the content digest of the Ollama model that answered a call, as
+          not reported when it cannot be found and never as a failed call, and shall refuse a seed
+          Ollama would silently change.
+        justification: |
+          An auditable model call has to be able to say which model answered it, and a tag is a
+          moving name: the same tag can point at different weights after a pull. Ollama's own listing
+          of installed models carries the digest that makes the answer checkable, so this package
+          reads it and puts it where the chat-client adapter reads the model version. The digest is
+          audit detail, so a server that cannot supply it leaves the version recorded as not reported
+          and the call is delivered rather than failed, and it is cached for a bounded time so a busy
+          host does not list the models on every call. The same package refuses a seed Ollama cannot
+          carry: the client library narrows a 64-bit seed to 32 bits without checking, which would
+          run the call with a different seed than the record states, and an option that is changed
+          is worse than one that is refused.
+        children:
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-StampsTheAnsweringModelsDigest
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheDigestForALifetime
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-MissingDigestIsNotReported
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments
+          - AgentKit-OTS-OllamaSharp-ModelDetails
+        tests:
+          - OllamaCallMetadataChatClient_GetResponse_StampsTheDigestOfTheAnsweringModel
+          - OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32

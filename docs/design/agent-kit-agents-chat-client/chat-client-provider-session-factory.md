@@ -16,7 +16,15 @@ Passing the window here is what lets the session engine ask one question — how
 — and believe the answer. Read it from the provider wherever the provider will say: Ollama publishes
 the loaded model's context length, an application that sets the context size itself already knows
 the number it chose, and for a hosted model the window is a published property of the model the
-application selected.
+application selected. The window is optional: a factory given none creates sessions that perform no
+compaction, which is what a single, tool-free call (`ProviderCompletionExtensions.CompleteAsync`)
+wants.
+
+**It also holds the host's declaration of what the client honors.** An `IChatClient` cannot say which
+per-call options it applies, so the host does, through `supportedOptions`; the factory exposes the
+result as `Capabilities`, named for the provider, and every session refuses an option outside it
+before a request is made. It also holds whether usage is required, and the clock that times each
+call.
 
 **It also owns the pipeline each session runs on, and that is the point of it.** An application hands
 over the client it talks to its provider with; this factory wraps that client in a
@@ -54,8 +62,18 @@ session's own.
   does any session it creates, because the client is shared by all of them and outlives the
   conversation. The settings decorator is never disposed either, because disposing it would dispose
   the application's client, and it holds nothing of its own.
-- **`WindowTokens`** (`int`) — The provider's context window in tokens, as supplied at construction
-  and passed to every created session. Invariant: positive.
+- **`WindowTokens`** (`int?`) — The provider's context window in tokens, as supplied at construction
+  and passed to every created session, or null when the sessions perform no compaction. Invariant:
+  positive when present.
+- **`Capabilities`** (`ProviderCapabilities`) — The per-call options the sessions' client is declared
+  to honor, named for the provider. Built once at construction from `supportedOptions`, or from the
+  default set — the output-token ceiling, temperature, seed, JSON response and JSON-schema response —
+  when none was given. The adapter forwards these options but cannot verify that an arbitrary client
+  applied them, so the host that knows its client declares the set.
+- **Session settings** — the provider name (from the client's `ChatClientMetadata`, or "unknown"), the
+  model the selection asks for, the client's default model identifier, the selection's output ceiling,
+  whether usage is required, and the clock (`TimeProvider.System` unless one was given). Resolved once
+  and handed to every session as one internal record.
 
 The factory holds no pipeline of its own, deliberately. A recorder shared between sessions would hand
 a replacement the figure its predecessor left behind — so a session that had sent nothing would
@@ -64,23 +82,30 @@ other's reading, which the concurrency this contract promises does not allow.
 
 ### Key Methods
 
-#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int windowTokens, ModelSelection? selection)
+#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int? windowTokens, ModelSelection? selection, IReadOnlyCollection&lt;ProviderCallOption&gt;? supportedOptions, bool requireUsage, TimeProvider? timeProvider)
 
-**Purpose:** Record the client and the window every created session will carry, and apply the
-user's model selection to that client when one is supplied.
+**Purpose:** Record the client, the optional window and the declared capabilities every created
+session will carry, and apply the user's model selection to that client when one is supplied.
 
-**Algorithm:** Reject a null client and a window that is not positive. When the selection carries
-`ContextWindowTokens` that differs from `windowTokens`, refuse it with `ArgumentException` naming
-`selection` ("The selection's ContextWindowTokens ({window}) differs from windowTokens
-({windowTokens}); a session must account against the window the provider runs at."). When
-`selection` is supplied, wrap the client once in `new ModelSettingsChatClient(client, selection)`,
-directly over the supplied client and so beneath the recorder of every pipeline built later; then
-record the client and the window.
+**Algorithm:** Reject a null client and a window that is given but not positive. When a window is
+given and the selection carries `ContextWindowTokens` that differs from it, refuse the selection with
+`ArgumentException` naming `selection` ("The selection's ContextWindowTokens ({window}) differs from
+windowTokens ({windowTokens}); a session must account against the window the provider runs at.").
+Read the client's `ChatClientMetadata` for the provider name and default model. When `selection` is
+supplied, wrap the client once in `new ModelSettingsChatClient(client, selection)`, directly over the
+supplied client and so beneath the recorder of every pipeline built later. Record the client, the
+window, the capabilities, the usage policy and the clock.
 
 The window stays explicit even with a selection. The figure a session accounts against is the one
 the provider runs at, and the application states it here. A selection's window is the user's choice
 of that figure, so it must agree with `windowTokens`; a session accounting against one figure while
-the provider ran at another would rotate too early or too late with nothing reporting it.
+the provider ran at another would rotate too early or too late with nothing reporting it. With no
+window there is no accounting for the selection's window to disagree with, so the comparison is
+skipped.
+
+The window is optional because a single, tool-free call has no conversation to compact: a factory
+with none creates sessions that report a window no conversation can fill and so never rotate. Usage is
+optional unless `requireUsage` is true.
 
 Wrapping here rather than per session costs nothing, because the decorator holds no per-conversation
 state, and it refuses a selection the client cannot apply where the host composed it: a context
@@ -91,11 +116,12 @@ This is where the application's provider configuration is checked, because it is
 application wrote it. The session it creates cannot be constructed from outside this class, so these
 are the only checks an application can trip.
 
-**Preconditions:** `client` is not null; `windowTokens` is positive; `selection`, when supplied,
-carries no context tier and no effort without a provider-neutral equivalent, and any window it
-carries equals `windowTokens` and is applied by `client`.
+**Preconditions:** `client` is not null; `windowTokens`, when given, is positive; `selection`, when
+supplied, carries no context tier and no effort without a provider-neutral equivalent, and any window
+it carries equals a given `windowTokens` and is applied by `client`.
 
-**Postconditions:** The factory is ready to create sessions and reports the window it was given.
+**Postconditions:** The factory is ready to create sessions and reports the window and the
+capabilities it was given.
 
 #### CreateAsync(ProviderSessionSeed seed, CancellationToken cancellationToken)
 
@@ -105,7 +131,8 @@ pipeline of its own.
 **Algorithm:** Reject a null seed and a canceled token. Build a `PromptSizeRecordingChatClient`
 around the held client, an `ImagePromotingChatClient` around that, and a `FunctionInvokingChatClient`
 around that, then construct a `ChatClientProviderSession` over the pipeline, the recorder within it,
-the supplied seed and the held window, and return it as an `IProviderSession`. The work is
+the supplied seed, the held window and the session settings, and return it as an `IProviderSession`.
+The work is
 synchronous — a stateless provider is not contacted to start a session — so the result is returned as
 an already-completed task rather than by awaiting anything.
 
@@ -127,7 +154,8 @@ disposes it at the next rotation.
 | Condition | Handling |
 | --- | --- |
 | Null `client` | `ArgumentNullException` propagates |
-| `windowTokens` not positive | `ArgumentOutOfRangeException` propagates |
+| `windowTokens` given but not positive | `ArgumentOutOfRangeException` propagates |
+| No `windowTokens` | Accepted: sessions perform no compaction |
 | Selection carrying a context tier, or an effort with no neutral equivalent | `ArgumentException` propagates |
 | Selection window differing from `windowTokens` | `ArgumentException` naming `selection` |
 | Selection window not applied by `client` | `ArgumentException` from `ModelSettingsChatClient` propagates |
@@ -140,8 +168,9 @@ nothing unowned.
 
 ### Dependencies
 
-- **AgentKitCore** — supplies `IProviderSessionFactory`, `IProviderSession` and
-  `ProviderSessionSeed`; see *ProviderSession Unit Design*; and `ModelSelection` and
+- **AgentKitCore** — supplies `IProviderSessionFactory`, `IProviderSession`,
+  `ProviderSessionSeed`, `ProviderCallOption` and `ProviderCapabilities`; see *ProviderSession Unit
+  Design*; and `ModelSelection` and
   `ModelSettingsChatClient`, which apply a user's model choice; see *ModelSettingsChatClient Unit
   Design*.
 - **ChatClientProviderSession** — the session this factory creates; see *ChatClientProviderSession

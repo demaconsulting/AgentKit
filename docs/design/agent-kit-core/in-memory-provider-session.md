@@ -20,6 +20,8 @@ provider.
   entries.
 - **`TurnCount`** (`int`) — Number of accepted turns.
 - **`IsDisposed`** (`bool`) — Whether disposal has occurred.
+- **`Capabilities`** (`ProviderCapabilities`) — Declares no per-call option, under the provider name
+  `in-memory`.
 
 `InMemoryProviderSessionFactory` public surface:
 
@@ -31,7 +33,9 @@ provider.
   first.
 
 The responder delegate maps an incoming message to a `ProviderTurn`. If none is supplied, the default
-responder acknowledges the message.
+responder acknowledges the message. The session does not implement the options-bearing `SendAsync`; it
+inherits the interface default, which refuses any set option against `Capabilities` and otherwise
+forwards to the send below.
 
 ### Key Methods
 
@@ -66,15 +70,29 @@ adapter uses.
 
 **Purpose:** Accept a message, produce a provider turn, and append the whole exchange to memory.
 
-**Algorithm:** Reject null message, disposed state and cancellation. Run the responder before editing
-history. Check cancellation again. Append the user message and turn entries together, then increment
-`TurnCount`.
+**Algorithm:** Reject null message, disposed state and cancellation. Note the start time and a timestamp.
+Run the responder before editing history. Check cancellation again. When the responder's turn carries no
+metadata — its metadata equals the unreported record — replace the turn with one carrying the same answer
+and entries and a metadata record naming the provider `in-memory`, with the real start time and the elapsed
+duration, and every other fact not reported; a turn whose responder supplied metadata is kept as it is.
+Append the user message and turn entries together, then increment `TurnCount`.
 
 **Preconditions:** `message` is not null; the session is not disposed; cancellation has not been
 requested.
 
-**Postconditions:** On success, history contains both the user message and response entries. If the
-responder throws or cancellation is observed, history is unchanged.
+**Postconditions:** On success, history contains both the user message and response entries, and the
+returned turn carries metadata: the responder's, or the in-memory description. If the responder throws or
+cancellation is observed, history is unchanged.
+
+#### Capabilities
+
+**Purpose:** Declare the per-call options this session honors.
+
+**Algorithm:** A fixed declaration of no option under the provider name `in-memory`, because the session
+contacts nothing.
+
+**Postconditions:** A call that asks for an option is refused by the inherited options-bearing send before
+the responder runs, so nothing is recorded.
 
 #### DisposeAsync()
 
@@ -105,10 +123,14 @@ record under a lock, and return it as `IProviderSession`.
 - **Disposed session send** — `ObjectDisposedException` propagates.
 - **Cancellation before or after responder execution** — `OperationCanceledException` propagates and
   history is unchanged.
+- **Option set on a call** — `ProviderOptionNotSupportedException` propagates before the responder runs,
+  because this session honors none.
 
 ### Dependencies
 
 - **ProviderSession** — Implements `IProviderSession` and uses seeds and turns.
+- **ProviderCallOptions** — Supplies `ProviderCapabilities`, which this session declares empty.
+- **ProviderCallMetadata** — Supplies the record this session stamps on a turn that has none.
 - **ContextUsage** — The shape this session answers `CurrentUsage` with.
 - **TranscriptEntry** — Stores in-memory history.
 

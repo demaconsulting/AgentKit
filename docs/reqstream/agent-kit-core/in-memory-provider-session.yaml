@@ -64,3 +64,37 @@ sections:
               rather than a rehearsal of a path no adapter takes.
             tests:
               - InMemoryProviderSession_Usage_ReportsItsOwnWindowAndSplit
+
+          - id: AgentKitCore-InMemoryProviderSession-DeclaresNoOption
+            title: >-
+              The unit shall declare no per-call option under the provider name in-memory, so a call that
+              asks for an option is refused rather than ignored.
+            justification: |
+              This session contacts nothing, so it can honor no seed, token ceiling or reply shape. A
+              call that asked for one and was answered anyway would record an option that had no effect.
+              Declaring nothing makes the session refuse every option, before it records anything, which
+              is the same answer a real adapter that lacks the option gives.
+            tests:
+              - InMemoryProviderSession_Capabilities_DeclareNoOption
+
+          - id: AgentKitCore-InMemoryProviderSession-DescribesItsOwnCalls
+            title: >-
+              The unit shall describe a turn whose responder supplied no metadata as an in-memory call
+              with its real start time and duration and every other fact explicitly not reported.
+            justification: |
+              A session that contacts nothing can state two facts truthfully, who served the call and
+              when, and must state nothing else. Stamping the real timing makes the call auditable like
+              any other, and leaving the rest not reported keeps a test of audit handling from reading
+              plausible figures that no provider produced.
+            tests:
+              - InMemoryProviderSession_Send_NoResponderMetadata_IsDescribedAsInMemory
+
+          - id: AgentKitCore-InMemoryProviderSession-KeepsScriptedMetadata
+            title: >-
+              The unit shall keep metadata a responder supplied, unchanged, on the turn it returns.
+            justification: |
+              A test of how an application reads an audit record needs to script exactly what the
+              auditor would read: a provider name, a model and token counts. Replacing a scripted record
+              with the in-memory description would make the shipped fake unable to exercise that path.
+            tests:
+              - InMemoryProviderSession_Send_ResponderMetadata_IsKept

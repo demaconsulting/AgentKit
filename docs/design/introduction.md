@@ -92,6 +92,18 @@ software items, specifically:
   model, and the validated `ModelSelection` a provider factory accepts
 - **ModelSettingsChatClient (Unit)** — The decorator that applies a selection to each request through an
   `IChatClient` pipeline without overriding what the caller set
+- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capabilities an adapter
+  declares for them, and the typed refusal, before anything is sent, of an option it does not honor
+- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with every fact a provider did
+  not report stated as not reported
+- **ProviderCompletion (Unit)** — Single, tool-free model calls over any provider session factory, untyped
+  and typed, with a bounded same-session correction loop
+- **StructuredOutput (Unit)** — The options, errors, attempts, result and exception of a structured
+  completion
+- **StructuredOutputSchema (Unit)** — The strict JSON schema derived from a type with System.Text.Json, and
+  the constructs refused before anything is sent
+- **StructuredOutputValidation (Unit)** — The strict validation of a reply, reporting every problem by path,
+  line and position without quoting the reply
 - **AgentKitTools (System)** — A general-purpose capability package of guarded tool families
   built on the AgentKitCore contract, organized as one subsystem per tool family
 - **TextFile (Subsystem)** — The text file tool family: policy-governed searching, reading,
@@ -361,13 +373,15 @@ diagram or the prose below.
 
 ![Software Structure](SoftwareStructureView.svg)
 
-`AgentKitCore` is flat: its thirty-one units sit directly under the system with no intervening
+`AgentKitCore` is flat: its thirty-seven units sit directly under the system with no intervening
 subsystems. That is now a decision rather than a consequence of smallness, and the system design
-chapter records what those thirty-one units actually look like: three path-safety units, four
+chapter records what those thirty-seven units actually look like: three path-safety units, four
 tool-contract units, two pack-contract units, six tool-output units, ten session units, two
 provider-compatibility units — `ImagePromotingChatClient` and `AgentKitChatReducer` — which stand apart
-from the rest, and four model-selection units — `ModelInfo`, `ModelCatalog`, `ModelSettings` and
-`ModelSettingsChatClient`.
+from the rest, four model-selection units — `ModelInfo`, `ModelCatalog`, `ModelSettings` and
+`ModelSettingsChatClient`, and six call-contract and structured-output units — `ProviderCallOptions`,
+`ProviderCallMetadata`, `ProviderCompletion`, `StructuredOutput`, `StructuredOutputSchema` and
+`StructuredOutputValidation`.
 
 No single boundary divides that into coherent halves. A subsystem layer would therefore not draw one
 line but four or five, and each would cost a requirements file, a design document, a verification
@@ -479,10 +493,16 @@ src/DemaConsulting.AgentKit.Core/
 │                                 containment decision, and the limits it carries
 ├── PathRule.cs                 — one access grant: unrestricted or rooted, read-only or
 │                                 read-write
+├── ProviderCallMetadata.cs     — what one call did, for audit, with not-reported stated explicitly
+├── ProviderCallOptions.cs      — per-call options, declared capabilities and the typed refusal
+├── ProviderCompletion.cs       — single tool-free calls, untyped and typed, and the correction loop
 ├── ProviderSession.cs          — the seed, the turn, the session and the factory contracts
 ├── RealPathResolver.cs         — the normalized absolute location a path denotes
 ├── RotationEngine.cs           — the deterministic aging function: consolidate, cascade, report
 ├── SessionTranscript.cs        — the append-only history grouped into whole turns
+├── StructuredOutput.cs         — structured-completion options, errors, attempts, result and exception
+├── StructuredOutputSchema.cs   — the strict schema derived from a type, and what it refuses
+├── StructuredOutputValidation.cs — strict validation of a reply, located and never quoted
 ├── Summarizer.cs               — the consolidation contract and the documented default prompt
 ├── ToolLimits.cs               — the ceilings every governed tool observes
 ├── ToolName.cs                 — the family-prefix naming convention
@@ -635,10 +655,11 @@ and `CopilotGitHubTokenRequest.cs` the `CopilotRuntime` unit; `CopilotSignIn.cs`
 `CopilotSignInSource.cs` the `CopilotSignIn` unit; `CopilotCli.cs`, `CopilotCliSearchResult.cs` and
 `CopilotCliProcessTree.cs` the `CopilotCli` unit; every other file in the Copilot tree is one unit.
 
-`AgentKitAgentsOllama` is a three-file tree, one file per unit:
+`AgentKitAgentsOllama` is a four-file tree, one file per unit:
 
 ```text
 src/DemaConsulting.AgentKit.Agents.Ollama/
+├── OllamaCallMetadataChatClient.cs   — stamps the answering model's digest and refuses an unrepresentable seed
 ├── OllamaContextSizingChatClient.cs  — names the chosen context length on every request
 ├── OllamaContextWindow.cs            — the discovered window, its source, the reading and the precedence
 └── OllamaModelCatalog.cs             — describes the models the server holds

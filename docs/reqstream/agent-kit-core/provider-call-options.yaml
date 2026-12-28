@@ -1,0 +1,81 @@
+---
+# Software Unit Requirements for ProviderCallOptions
+#
+# These requirements describe the design-level behavior of the ProviderCallOptions unit: the
+# per-call options a caller may ask of a provider adapter, the declaration of the options an adapter
+# honors, and the refusal, before anything is sent, of an option it does not.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: ProviderCallOptions Requirements
+        requirements:
+          - id: AgentKitCore-ProviderCallOptions-ListsWhatIsRequested
+            title: >-
+              The unit shall ask for nothing by default and shall list the options an instance sets, in
+              declaration order, treating free text as the default reply shape rather than an option.
+            justification: |
+              An adapter and the completion API decide what to honor or refuse from the list of options a
+              call sets, so the list has to be exact. The default instance must need no capability from
+              any adapter, and free text must not be listed, because a provider that cannot constrain its
+              reply still produces text; requiring a declaration for the default would refuse every call
+              to an adapter that declares nothing.
+            tests:
+              - ProviderCallOptions_Default_RequestsNothing
+              - ProviderCallOptions_Requested_ListsEverySetOptionInOrder
+
+          - id: AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
+            title: >-
+              The unit shall refuse, when validated, a numeric option outside its defined range or a null
+              response format, naming the offending option, and shall accept zero as a temperature and as
+              a seed.
+            justification: |
+              A record's with expression bypasses any check on the property, so range checking is done on
+              demand and an adapter validates on every call. A value that no provider could honor, such as
+              a zero token ceiling or a negative temperature, would otherwise reach the provider or be
+              dropped by it. Zero is a meaningful temperature and seed, so it must read as set rather than
+              as unset.
+            tests:
+              - ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption
+              - ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid
+              - ProviderCallOptions_Validate_NullResponseFormat_Throws
+
+          - id: AgentKitCore-ProviderCallOptions-ClosedResponseFormats
+            title: >-
+              The unit shall offer exactly three reply shapes, free text, plain JSON and JSON matching a
+              schema, and shall build the schema shape only from a non-blank name and a JSON object.
+            justification: |
+              The set of shapes is closed so an adapter can handle every one of them. A schema that is
+              not a JSON object, or has no name, is not something any provider accepts, and refusing it
+              where the format is built names the mistake instead of leaving it to a provider error that
+              is attributed to the adapter.
+            tests:
+              - ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema
+
+          - id: AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored
+            title: >-
+              The unit shall let an adapter declare the options it honors under its provider name, shall
+              report the options a call asks for that the declaration lacks, in declaration order, and
+              shall reject a blank provider name or a missing option set.
+            justification: |
+              The declaration is what makes failing before sending possible: the caller's options are
+              checked against what the adapter said it honors, and every option outside that set is
+              found. An adapter that declares nothing honors nothing, so an adapter written without
+              knowing about options fails safe.
+            tests:
+              - ProviderCapabilities_Unsupported_ListsOnlyTheOptionsNotHonored
+              - ProviderCapabilities_Constructors_RejectBadArguments
+
+          - id: AgentKitCore-ProviderCallOptions-RefusesBeforeSending
+            title: >-
+              The unit shall refuse a call asking for an option the adapter does not honor with a typed
+              exception that names the provider and the options, never an option's value, and states that
+              nothing was sent.
+            justification: |
+              An option is honored or refused, never silently ignored: a caller who asked for a seed, a
+              token ceiling or a response shape and was not told it was dropped would be auditing a call
+              that did not happen the way it was recorded. A typed exception lets a caller retry without
+              the option or against another adapter, knowing there is no effect to undo, and carrying no
+              value keeps a logged message free of anything the caller supplied.
+            tests:
+              - ProviderCapabilities_ThrowIfUnsupported_NamesProviderAndOptionsOnly

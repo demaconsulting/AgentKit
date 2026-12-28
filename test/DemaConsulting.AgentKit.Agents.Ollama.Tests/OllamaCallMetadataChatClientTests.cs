@@ -213,7 +213,7 @@ public sealed class OllamaCallMetadataChatClientTests
         public TagsHandler((string Name, string Digest)[] models)
         {
             var items = models.Select(model =>
-                $$$"""{"name":"{{{model.Name}}}","model":"{{{model.Name}}}","modified_at":"2026-01-01T00:00:00Z","size":1,"digest":"{{{model.Digest}}}","details":{"format":"gguf"}}""");
+                $$$"""{"name":"{{{model.Name}}}","model":"{{{model.Name}}}","modified_at":"2026-01-01T00:00:00Z","size":1,"digest":"{{{model.Digest}}}","details":{"family":"x"}}""");
             _body = "{\"models\":[" + string.Join(",", items) + "]}";
         }
 

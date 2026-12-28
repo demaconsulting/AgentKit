@@ -95,6 +95,7 @@ reviews:
       - "test/DemaConsulting.AgentKit.Core.Tests/FakeSummarizer.cs"  # deterministic summarizer fake
       - "test/DemaConsulting.AgentKit.Core.Tests/DivergentTokenizerProviderSession.cs"  # divergent fake
       - "test/DemaConsulting.AgentKit.Core.Tests/ProviderTestDoubles.cs"  # failure-injection doubles
+      - "test/DemaConsulting.AgentKit.Core.Tests/CompletionTestDoubles.cs"  # recording provider-session doubles
       - "test/DemaConsulting.AgentKit.Core.Tests/SessionTestData.cs"  # exact-size transcript builders
       - "test/Shared/XmlDocExampleVerifier.cs"                          # shared documented-example compile verifier
       - "test/DemaConsulting.AgentKit.Core.Tests/XmlDocExampleTests.cs"  # documented-example compile tests
@@ -460,6 +461,8 @@ reviews:
       - "docs/verification/agent-kit-core/provider-session.md"      # unit verification
       - "src/DemaConsulting.AgentKit.Core/ProviderSession.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Core.Tests/ProviderSessionTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCallOptionsTests.cs"  # default-member tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCallMetadataTests.cs"  # turn-metadata tests
 
   # AgentKitCore-InMemoryProviderSession Review (one per unit)
   - id: AgentKitCore-InMemoryProviderSession
@@ -474,6 +477,97 @@ reviews:
       - "src/DemaConsulting.AgentKit.Core/InMemoryProviderSession.cs"     # unit source
       - "test/DemaConsulting.AgentKit.Core.Tests/InMemoryProviderSessionTests.cs"  # unit tests
 
+  # AgentKitCore-ProviderCallOptions Review (one per unit)
+  - id: AgentKitCore-ProviderCallOptions
+    title: Review that AgentKitCore ProviderCallOptions Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/provider-session.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/provider-call-options.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/provider-call-options.md"       # unit design
+      - "docs/verification/agent-kit-core/provider-call-options.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/ProviderCallOptions.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCallOptionsTests.cs"  # unit tests
+
+  # AgentKitCore-ProviderCallMetadata Review (one per unit)
+  - id: AgentKitCore-ProviderCallMetadata
+    title: Review that AgentKitCore ProviderCallMetadata Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/provider-session.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/provider-call-metadata.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/provider-call-metadata.md"       # unit design
+      - "docs/verification/agent-kit-core/provider-call-metadata.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/ProviderCallMetadata.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCallMetadataTests.cs"  # unit tests
+
+  # AgentKitCore-ProviderCompletion Review (one per unit)
+  #
+  # The recording provider-session doubles are claimed here because the unit's tests are written
+  # against them: a reviewer cannot judge what reached the provider without the fake that records it.
+  - id: AgentKitCore-ProviderCompletion
+    title: Review that AgentKitCore ProviderCompletion Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/provider-call-options.md"
+      - "docs/design/agent-kit-core/structured-output.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/provider-completion.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/provider-completion.md"       # unit design
+      - "docs/verification/agent-kit-core/provider-completion.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/ProviderCompletion.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCompletionTests.cs"            # untyped tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCompletionStructuredTests.cs"  # typed tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/CompletionTestDoubles.cs"  # recording provider-session doubles
+
+  # AgentKitCore-StructuredOutput Review (one per unit)
+  - id: AgentKitCore-StructuredOutput
+    title: Review that AgentKitCore StructuredOutput Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/provider-completion.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/structured-output.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/structured-output.md"       # unit design
+      - "docs/verification/agent-kit-core/structured-output.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/StructuredOutput.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/ProviderCompletionStructuredTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputValidationTests.cs"    # error-display tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/CompletionTestDoubles.cs"  # recording provider-session doubles
+
+  # AgentKitCore-StructuredOutputSchema Review (one per unit)
+  - id: AgentKitCore-StructuredOutputSchema
+    title: Review that AgentKitCore StructuredOutputSchema Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/structured-output.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/structured-output-schema.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/structured-output-schema.md"       # unit design
+      - "docs/verification/agent-kit-core/structured-output-schema.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/StructuredOutputSchema.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputSchemaTests.cs"  # unit tests
+
+  # AgentKitCore-StructuredOutputValidation Review (one per unit)
+  - id: AgentKitCore-StructuredOutputValidation
+    title: Review that AgentKitCore StructuredOutputValidation Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+      - "docs/design/agent-kit-core/structured-output-schema.md"
+    paths:
+      - "docs/reqstream/agent-kit-core/structured-output-validation.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/structured-output-validation.md"       # unit design
+      - "docs/verification/agent-kit-core/structured-output-validation.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/StructuredOutputValidation.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputValidationTests.cs"  # unit tests
   # AgentKitCore-CompactingAgentSession Review (one per unit)
   - id: AgentKitCore-CompactingAgentSession
     title: Review that AgentKitCore CompactingAgentSession Implementation is Correct
@@ -1620,6 +1714,7 @@ reviews:
       - "docs/verification/agent-kit-agents-chat-client/chat-client-provider-session.md"  # unit verification
       - "src/DemaConsulting.AgentKit.Agents.ChatClient/ChatClientProviderSession.cs"       # unit source
       - "test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/ChatClientProviderSessionTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/ChatClientProviderSessionCallTests.cs"  # call-contract tests
       - "test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/RecordingChatClient.cs"  # recording chat client fake
 
   # AgentKitAgentsChatClient-ChatClientProviderSessionFactory Review (one per unit)
@@ -2030,6 +2125,22 @@ reviews:
       - "test/DemaConsulting.AgentKit.Agents.Ollama.Tests/OllamaContextWindowReadTests.cs"
       - "test/DemaConsulting.AgentKit.Agents.Ollama.Tests/Fixtures/ps-*.json"
 
+  # AgentKitAgentsOllama-OllamaCallMetadataChatClient Review (one per unit)
+  #
+  # The Core call-metadata design is context because the digest this decorator stamps exists to be
+  # read into the metadata an auditor reads, and a reviewer judging the key needs both halves.
+  - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient
+    title: Review that AgentKitAgentsOllama OllamaCallMetadataChatClient Implementation is Correct
+    context:
+      - "docs/design/agent-kit-agents-ollama.md"
+      - "docs/reqstream/agent-kit-agents-ollama.yaml"
+      - "docs/design/agent-kit-core/provider-call-metadata.md"
+    paths:
+      - "docs/reqstream/agent-kit-agents-ollama/ollama-call-metadata-chat-client.yaml"   # unit requirements
+      - "docs/design/agent-kit-agents-ollama/ollama-call-metadata-chat-client.md"        # unit design
+      - "docs/verification/agent-kit-agents-ollama/ollama-call-metadata-chat-client.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Agents.Ollama/OllamaCallMetadataChatClient.cs"       # unit source
+      - "test/DemaConsulting.AgentKit.Agents.Ollama.Tests/OllamaCallMetadataChatClientTests.cs"  # unit tests
   # AgentKitAgentsOllama-OllamaContextSizingChatClient Review (one per unit)
   #
   # The sibling unit's design is supplied as context because the two meet in one integer: the size

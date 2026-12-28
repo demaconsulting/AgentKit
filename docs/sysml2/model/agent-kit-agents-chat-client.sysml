@@ -19,7 +19,9 @@ package AgentKitAgentsChatClient {
      * carries the Microsoft.Agents.AI runtime dependency that must be kept out of Core. For a host
      * that builds its own agent or pipeline, it offers a builder extension installing the same
      * decorator and a context provider contributing AgentKit tools per conversation, with each
-     * conversation's retained outputs persisted in its session.
+     * conversation's retained outputs persisted in its session. It also serves a single, tool-free
+     * model call: no tool definition reaches the provider, per-call options are applied or refused
+     * before anything is sent, and every call returns metadata for audit, with no window needed.
      */
 
     part def AgentKitAgentsChatClientSystem {

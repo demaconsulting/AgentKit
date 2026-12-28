@@ -43,7 +43,16 @@ decorator — over Core's `ModelSettingsChatClient` when a selection is supplied
    sends — including those after a tool ran — carries the model, the effort and the output limit.
 4. Wrap the result through `WrapWithImagePromotion`.
 5. Construct and return a `ChatClientAgent` over the wrapped client, passing the instructions, the
-   name, and the tools cast to the framework's tool type.
+   name, and the tools cast to the framework's tool type — or no tools at all, as `null`, when the
+   list is empty.
+
+**The empty list is the no-tools posture.** A model call that processes untrusted text must be unable
+to act, and the surest way to say so is to give it nothing to call. An empty `tools` list is therefore
+valid, and the agent is built with `tools: null` rather than an empty collection, so no request the
+agent sends carries any tool declaration — not even an empty one that a provider could still
+serialize. The counterpart is asserted beside it: a non-empty list still reaches the provider. The
+cost of accepting an empty list is that a composition which accidentally builds one now yields a
+tool-less agent silently, which the parameter documentation states.
 
 **Refusal of a selection:** `ModelSettingsChatClient` refuses a selection that carries a context
 tier, with "Context tier '{tier}' cannot be applied through an IChatClient, which has no context
@@ -60,8 +69,9 @@ client but constructs nothing else the caller must dispose; the returned agent's
 client beneath it, remain the host's to manage.
 
 **Throws:** `ArgumentNullException` when `client` or `tools` is null, or a tool is null;
-`ArgumentException` when `tools` is empty, two tools share a name, or `selection` carries a setting
-an `IChatClient` cannot apply or a window `client` does not apply at the same size.
+`ArgumentException` when two tools share a name, or `selection` carries a setting
+an `IChatClient` cannot apply or a window `client` does not apply at the same size. An empty `tools`
+list does not throw.
 
 #### UseImagePromotion(this ChatClientBuilder builder)
 
@@ -124,8 +134,9 @@ code path in the factory that produces an agent whose chat client is not image-p
 
 #### ValidateTools(IList&lt;AIFunction&gt; tools)
 
-Internal helper rejecting a tool list a well-formed agent could not be built from: a null list, an
-empty list, a list containing a null entry, or a list carrying two tools of the same name. Names are
+Internal helper rejecting a tool list a well-formed agent could not be built from: a null list, a
+list containing a null entry, or a list carrying two tools of the same name. An empty list is not
+rejected, because it is the no-tools posture described under `Create`. Names are
 compared with ordinal string comparison. The collision is refused here, where the application
 composed its tools, rather than discovered from a model's undefined choice between two identically
 named tools later.
@@ -152,7 +163,7 @@ duplicate the framework it adapts.
 | --- | --- |
 | Null `client` | `ArgumentNullException` propagates |
 | Null `tools`, or a null tool entry | `ArgumentNullException` propagates |
-| Empty `tools` | `ArgumentException` propagates |
+| Empty `tools` | Accepted: an agent with no tools and no tool definition on any request |
 | Two tools sharing a name | `ArgumentException` propagates |
 | Null `builder` to `UseImagePromotion` | `ArgumentNullException` propagates |
 | Decorator placed above function invocation | `InvalidOperationException` when the pipeline is built |

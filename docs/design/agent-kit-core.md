@@ -68,6 +68,20 @@ The system consists of:
   adapter: the seed, the turn, the session that answers for its own window, and the factory
 - **InMemoryProviderSession Unit**: A provider session that contacts nothing, so the engine can be
   exercised end to end without a live model
+- **ProviderCallOptions Unit**: The per-call options a call may carry, the capabilities an adapter
+  declares for them, and the typed refusal, before anything is sent, of an option an adapter does not
+  honor
+- **ProviderCallMetadata Unit**: What one call did, recorded for audit — provider, model, version,
+  tokens with an explicit not-reported, finish reason, timing, effective options and structured-output
+  mode
+- **ProviderCompletion Unit**: Single, tool-free model calls over any provider session factory,
+  untyped and typed, including the bounded same-session correction loop
+- **StructuredOutput Unit**: The options, errors, attempts, result and exception of a structured
+  completion
+- **StructuredOutputSchema Unit**: The strict JSON schema derived from a type with System.Text.Json,
+  and the constructs refused before anything is sent
+- **StructuredOutputValidation Unit**: The strict validation of a reply, reporting every problem by
+  path, line and position without ever quoting the reply
 - **CompactingAgentSession Unit**: The implementation that sequences turns, usage reads, rotations
   and provider-session disposal
 - **AgentKitChatReducer Unit**: A chat reducer for a host that owns its chat history, consolidating
@@ -120,7 +134,8 @@ user message instead. It is opt-in rather than automatic because a host whose pr
 delivers images gains nothing from it, and because Core provides no agent loop of its own into
 which it could be installed.
 
-The remaining ten units form the fourth collaboration, the session engine. Core is the one library
+The remaining ten units form the fourth collaboration, the session engine (the six call-contract and
+structured-output units form a sixth, described under *Tool-Free, Auditable Single Calls*). Core is the one library
 guaranteed to be imported, and a kit of safe tools is worth nothing to an agent that cannot run long
 enough to use them, so the engine that keeps a long-running conversation alive belongs here rather
 than in a package a developer has to discover. It is provider-agnostic by construction: nothing in it
@@ -340,6 +355,47 @@ public because an application author writing a summarizer or exercising a sessio
 layout, the transcript and the rotation engine are internal, along with the slot and tier storage
 used by the round-robin layout, because pinning the shape of the machinery in a consumer would make
 any change to the arrangement a breaking one.
+
+### Tool-Free, Auditable Single Calls
+
+The units added in 0.3.0 form a sixth collaboration, **a single model call that is safe to point at
+text the application does not trust**. It sits beside the session engine and uses only its provider
+seam: `ProviderCompletionExtensions.CompleteAsync` creates a session from a `ProviderSessionSeed` whose
+tool list and history are empty, sends the input once as the user message, and disposes the session.
+The model therefore has nothing to call, and the most hostile input can change only the words it
+writes back. The instructions are the application's own and travel as the system message; the input is
+never concatenated into them. What an adapter guarantees about "no tools" at its own provider is that
+adapter's design to state; Core fixes only what the library asks for.
+
+**Options are honored or refused, never ignored.** A call may carry `ProviderCallOptions` (an
+output-token ceiling, temperature, seed, a JSON or JSON-schema response format, and the Copilot
+runtime's tool-turn and credit ceilings). A session declares the options it honors through
+`ProviderCapabilities`, and an option outside that set is refused with
+`ProviderOptionNotSupportedException` before any request exists. `IProviderSession` gained two default
+interface members, `Capabilities` and an options overload of `SendAsync`, whose defaults declare
+nothing and refuse every option, so an adapter written before options existed keeps compiling and fails
+safe instead of dropping an option.
+
+**Every turn is described.** `ProviderTurn.Metadata` is never null. It records the provider, the model
+that answered, its version where the provider reveals one, the tokens consumed, the finish reason, the
+start time and duration, the options the call actually ran with and how structured output was enforced.
+A fact the provider did not reveal is stated as not reported, never estimated, and zero tokens is kept
+distinct from unknown tokens. The record carries no message text, so it can be logged freely.
+
+**A typed reply is validated, and corrected without repeating untrusted text.** `CompleteAsync<T>`
+derives a strict schema from `T` with System.Text.Json, states it in the application's instructions, and
+asks the provider to enforce it natively when the adapter declares `JsonSchemaResponse` (otherwise the
+mode is prompt). The reply is validated by a schema-guided walk that reports every problem by JSON path,
+line and position, then by strict System.Text.Json deserialization, which is the authoritative gate,
+then by an optional business-rule delegate. An invalid reply is answered, in the same session, with the
+fixed message `Your reply was not valid: <errors>. Reply with only JSON matching the schema.`, at most
+`MaxCorrections` times (default 2). The errors are fixed templates filled with schema names, so nothing
+the input or the reply said travels round the loop; the only exception is a message the caller's own
+rule returns, which is the caller's responsibility. When the attempts run out a
+`StructuredOutputException` carries every attempt for audit. A type the strict subset cannot express is
+refused before anything is sent.
+
+The API is 0.x throughout; none of this is a stable 1.0 contract.
 
 ### Model Selection Is Provider-Neutral and Validated at Session Start
 

@@ -35,8 +35,9 @@ can see and a race test could only fail to disprove. The isolation scenario prov
 that is deterministic — that two sessions do not share a reading — without claiming to prove the
 rest.
 
-Unit tests reside in `ChatClientProviderSessionFactoryTests.cs`, with the recording client in
-`RecordingChatClient.cs`, both within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
+Unit tests reside in `ChatClientProviderSessionFactoryTests.cs` — plus the capability and completion
+scenarios in `ChatClientProviderSessionCallTests.cs` — with the recording client in
+`RecordingChatClient.cs`, all within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
 
 ### Test Environment
 
@@ -55,7 +56,9 @@ any two creations yielding the same session, any seeded tool that is declared bu
 occupancy that is a total across a turn's requests rather than its last prompt, any replacement
 reporting a figure its predecessor left behind, any turn reaching the provider without the selected
 model or effort, or any invalid argument, any selection the client cannot apply, or any selection
-whose window differs from the stated window, accepted rather than refused constitutes a failure.
+whose window differs from a stated window, accepted rather than refused, any factory without a window
+refused, or any declared capability set other than the one the host gave or the default constitutes a
+failure.
 
 ### Test Scenarios
 
@@ -115,11 +118,37 @@ other scenario here would notice.
 - `ChatClientProviderSessionFactory_CreateAsync_NullSeed_Throws`
 - `ChatClientProviderSessionFactory_CreateAsync_Canceled_Throws`
 
-Error paths and boundary values. A missing client and a window of zero or a negative window are
-refused where the application configured its provider — which is the only place either can be
+Error paths and boundary values. A missing client and a window that is given as zero or a negative
+are refused where the application configured its provider — which is the only place either can be
 supplied, because the session's own constructor is internal; a missing seed is refused rather than
 turned into a session starting from nothing; and a canceled creation yields no session, so a canceled
-rotation leaves nothing unowned.
+rotation leaves nothing unowned. A window that is simply not given is not among them; it is the next
+scenario.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow: No Window Is a Valid Configuration
+
+**Test**: `ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone`
+
+Builds a factory with no window, and a second one with no window beside a selection that carries one
+over a client that applies it, and asserts both are accepted and report no window. A session created
+from the first reports no window and a reading against the largest representable one, so it never
+reaches a rotation threshold. The same scenario asserts a window of zero is still refused when given,
+so making the window optional did not make the validation optional.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions: The Host's Declaration Is Visible
+
+**Tests**:
+
+- `ChatClientProviderSessionFactory_Capabilities_DefaultSetAndProviderName`
+- `ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd`
+
+The first builds a factory over a client publishing the provider name "acme" and asserts the declared
+capabilities carry that name and exactly the default set — the output-token ceiling, temperature, seed,
+JSON response and JSON-schema response — and that a client publishing nothing yields the name
+"unknown". The second runs the tool-free completion API over a factory with no window and asserts no
+tool reached the client, the instructions traveled as the system message while the input traveled
+only as the user message, and the metadata carried the usage and effective options. These tests are
+in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-PromotesToolReturnedImages: A Returned Image Is Seen
 

@@ -62,19 +62,52 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RejectsInvalidArguments
             title: >-
-              The factory shall reject a missing client, a window that is not positive, a missing
-              seed, and a canceled creation.
+              The factory shall reject a missing client, a window that is given but not positive, a
+              missing seed, and a canceled creation.
             justification: |
-              A missing client or a window that is not positive is a defect in the application's
-              provider configuration, refused where that configuration was written rather than at the
-              first conversation it breaks - and refused here rather than in the session, because
-              this is the only place an application can supply either. A canceled creation yields no
-              session, so a canceled rotation leaves nothing unowned for the engine to release.
+              A missing client or a window that is given but not positive is a defect in the
+              application's provider configuration, refused where that configuration was written
+              rather than at the first conversation it breaks - and refused here rather than in the
+              session, because this is the only place an application can supply either. A window
+              that is not given at all is not a defect; it is the no-compaction posture, stated in
+              its own requirement. A canceled creation yields no session, so a canceled rotation
+              leaves nothing unowned for the engine to release.
             tests:
               - ChatClientProviderSessionFactory_Constructor_NullClient_Throws
               - ChatClientProviderSessionFactory_Constructor_NonPositiveWindow_Throws
               - ChatClientProviderSessionFactory_CreateAsync_NullSeed_Throws
               - ChatClientProviderSessionFactory_CreateAsync_Canceled_Throws
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
+            title: >-
+              The factory shall accept being built with no window and shall create sessions that
+              carry none, so they perform no compaction.
+            justification: |
+              A single, tool-free call has no conversation to compact, and a chat client publishes no
+              window to read. Requiring a number anyway would have the application invent one, wrong
+              by construction, to satisfy a check that guards a conversation which does not exist. The
+              factory therefore treats the window as optional and passes its absence through, and a
+              selection's own window is then the provider's business alone because there is no
+              accounting for it to disagree with.
+            tests:
+              - ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
+            title: >-
+              The factory shall declare which per-call options the sessions it creates honor, using a
+              default set of the output-token ceiling, temperature, seed, JSON response and
+              JSON-schema response unless the host names another, and shall name the provider from
+              the client's metadata, or as unknown when the client gives none.
+            justification: |
+              An IChatClient cannot say which options it honors, and the adapter cannot verify that an
+              arbitrary client applied what it was handed, so the host that knows its client declares
+              it. The default names the options the common chat clients map; a host whose client
+              ignores one removes it and the session then refuses it instead of sending it into
+              silence. The provider name travels with the declaration so a refusal and the audit
+              record say whose capabilities they describe.
+            tests:
+              - ChatClientProviderSessionFactory_Capabilities_DefaultSetAndProviderName
+              - ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-PromotesToolReturnedImages
             title: >-

@@ -176,7 +176,7 @@ sections:
           The library shall answer for the context window with the size of the last prompt the
           provider was sent, taken against the window supplied where the provider was configured,
           shall report a session that has sent nothing as occupying nothing, and shall refuse a
-          provider that reports no usage.
+          provider that reports no usage when the host required usage.
         justification: |
           The session engine holds no token arithmetic: it asks the provider session how full it is
           and out of how much, and believes the answer. This adapter is where that answer comes from,
@@ -190,8 +190,11 @@ sections:
           publishes none, while one layer down it is nearly always readable - Ollama reports the
           loaded model's context length - or known, a hosted model's window being a published
           property of the model the application chose. A provider answering without reporting usage
-          is refused rather than estimated around, because estimating would mean guessing forever at
-          the single fact the whole arrangement turns on.
+          is never estimated around, because estimating would mean guessing forever at the single
+          fact the whole arrangement turns on: a host that drives rotation from usage asks for it to
+          be required and is refused the turn, while a single tool-free call, which has no
+          conversation to rotate, records the usage as not reported (see the single-call
+          requirements).
         children:
           - AgentKitAgentsChatClient-ChatClientProviderSession-ReportsProviderUsage
           - AgentKitAgentsChatClient-ChatClientProviderSession-ZeroBeforeTheFirstTurn
@@ -254,3 +257,56 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AppliesASelection
         tests:
           - AgentKitAgentsChatClient_ModelSelection_EveryRequestOfATurnCarriesTheSelection
+
+      - id: AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused
+        title: >-
+          The library shall let a host make a single model call, over any Microsoft.Extensions.AI
+          chat client, that places no tool definition on any request, and shall apply the per-call
+          options it was given to that call or refuse them before anything is sent, never ignoring
+          one.
+        justification: |
+          A model call that processes untrusted text, such as a summary of a document or a
+          classification of an input, must be unable to act, and the surest guarantee is that no
+          tool, not even an empty declaration, ever reaches the provider: an empty tool list is the
+          documented no-tools posture for an agent and a session alike, asserted at the request the
+          provider receives. A call that asks for a deterministic or structured answer is asking
+          something of the provider, so each option the adapter maps - output-token ceiling,
+          temperature, seed, JSON and JSON-schema response - reaches the provider in the field the
+          chat abstraction defines, and any option outside what the host declared its client honors
+          is refused before a request is made. The adapter cannot verify that an arbitrary client
+          applied what it was handed, which is why the host that knows its client declares the set,
+          and why an unsupported option is an error rather than silence: a call recorded as seeded
+          or schema-constrained when the provider ignored the setting would be a false audit record.
+        children:
+          - AgentKitAgentsChatClient-ChatClientAgentFactory-EmptyToolsIsTheNoToolsPosture
+          - AgentKitAgentsChatClient-ChatClientProviderSession-NoToolsSendsNoToolDefinitions
+          - AgentKitAgentsChatClient-ChatClientProviderSession-ForwardsPerCallOptions
+          - AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending
+          - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
+        tests:
+          - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
+
+      - id: AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
+        title: >-
+          The library shall return with every call metadata naming the provider, model, model
+          version, token usage, finish reason, timing and effective options, reporting any fact the
+          provider did not reveal as not reported, and shall let a call stand without a window or a
+          usage figure, performing no compaction, unless the host requires usage.
+        justification: |
+          A call that is to be audited must say which model answered it, how it ended, when and for
+          how long, and under what options, and must never present a guess as a fact: the model
+          identifier comes from what the provider's own response named, the version only from what a
+          decorator read from the server, and an absent fact is recorded as absent so silence is
+          never mistaken for an answer. A single call has no conversation to keep inside a window, so
+          the window is optional and a session without one reports a window nothing can fill and
+          never rotates; a provider that reports no usage leaves the call standing with usage
+          recorded as not reported, and a host that drives rotation from usage asks for usage to be
+          required and is refused instead of silently never rotating.
+        children:
+          - AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata
+          - AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
+          - AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
+          - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
+          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
+        tests:
+          - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions

@@ -4,6 +4,7 @@ package AgentKitAgentsOllama {
     public import AgentKitAgentsOllama_OllamaContextWindow::*;
     public import AgentKitAgentsOllama_OllamaContextSizingChatClient::*;
     public import AgentKitAgentsOllama_OllamaModelCatalog::*;
+    public import AgentKitAgentsOllama_OllamaCallMetadataChatClient::*;
 
     doc
     /*
@@ -17,6 +18,8 @@ package AgentKitAgentsOllama {
      * IChatClient adapter that serves every provider in that family alike.
      * It also describes the models a server holds as a model catalog - what each can do and the
      * length it was trained for, as the ceiling a chosen window is refused above.
+     * It also reports the digest of the model that answered a call, so a recorded call names the
+     * exact weights, and refuses a seed Ollama would silently change.
      */
 
     part def AgentKitAgentsOllamaSystem {
@@ -32,6 +35,7 @@ package AgentKitAgentsOllama {
         part ollamaContextWindow : OllamaContextWindow;
         part ollamaContextSizingChatClient : OllamaContextSizingChatClient;
         part ollamaModelCatalog : OllamaModelCatalog;
+        part ollamaCallMetadataChatClient : OllamaCallMetadataChatClient;
         part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
         part ollamaSharp : OllamaSharp;
     }

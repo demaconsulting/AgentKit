@@ -1,0 +1,61 @@
+---
+# Software Unit Requirements for ProviderCallMetadata
+#
+# These requirements describe the design-level behavior of the ProviderCallMetadata unit: the record of
+# what one call to a provider did, in which every fact the provider did not reveal is explicitly not
+# reported rather than guessed.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: ProviderCallMetadata Requirements
+        requirements:
+          - id: AgentKitCore-ProviderCallMetadata-TokenUsageSaysWhenNotReported
+            title: >-
+              The unit shall represent token usage with each figure either reported or explicitly not
+              reported, and shall keep a figure that was not reported distinct from one that was zero.
+            justification: |
+              A provider may report neither, one or both of the input and output token counts. "The
+              provider did not say" and "none were used" are different facts, and an audit record that
+              conflates them would show a call as free that was merely unmeasured. A missing figure is
+              therefore null rather than zero, and the value for no usage at all is a named one.
+            tests:
+              - ProviderTokenUsage_NotReported_IsDistinctFromZero
+
+          - id: AgentKitCore-ProviderCallMetadata-UnreportedMakesEveryFactExplicit
+            title: >-
+              The unit shall offer a record for an adapter that reports nothing about its calls, with the
+              provider named and every optional fact explicitly not reported.
+            justification: |
+              Nothing is estimated or defaulted to look plausible, so an auditor can tell what the
+              provider said from what it did not. An adapter that reveals nothing yields a record whose
+              absences are stated, not an absent record, and the provider name must still be present so
+              every record says where the call went.
+            tests:
+              - ProviderCallMetadata_Unreported_LeavesEveryOptionalFactAbsent
+
+          - id: AgentKitCore-ProviderCallMetadata-RecordsHowStructuredOutputWasEnforced
+            title: >-
+              The unit shall record, on the metadata of each attempt, whether structured output was not
+              asked for, stated in the instructions only, or enforced by the provider as well.
+            justification: |
+              Whether the provider enforced the schema or only this library validated the reply changes
+              how much an auditor can rely on the first reply being well formed. The mode is recorded on
+              every attempt of a structured call so the record states what each call was subject to,
+              and a call that asked for no structured output says so.
+            tests:
+              - ProviderCallMetadata_Unreported_LeavesEveryOptionalFactAbsent
+              - ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema
+              - ProviderCompletion_CompleteAsyncOfT_PromptOnlyProvider_UsesPromptMode
+              - ProviderCompletion_CompleteAsyncOfT_EveryAttemptKeepsItsOwnMetadata
+
+          - id: AgentKitCore-ProviderCallMetadata-ModelVersionKeyIsStable
+            title: >-
+              The unit shall publish the single key under which a chat-client decorator stamps the model
+              version for an adapter to report.
+            justification: |
+              The decorator that learns the model's version, such as an image digest, and the adapter that
+              reports it live in different packages. They agree only if the key is one published constant,
+              so the value is part of the contract and a test fixes it.
+            tests:
+              - ProviderCallMetadata_ModelVersionKey_IsTheDocumentedString

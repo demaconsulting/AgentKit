@@ -18,6 +18,13 @@ must run at exactly those. The catalog's listing and each model's description ar
 payloads captured from a live Ollama server, and the window and the thinking option are read
 back off the chat request the real client sent.
 
+The call-metadata behavior is verified at the unit level only. The system requirement
+`AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully` is evidenced by
+two scenarios from *OllamaCallMetadataChatClient Unit Verification Design*, described below, because
+the decorator's whole behavior — the digest read from a stubbed installed-model listing and the seed it
+refuses — is observable at its own boundary and a system-level run would add a server without adding
+an assertion.
+
 The precedence is verified rather than trusted because its failure mode is silent. A session told a
 window larger than the instance is running keeps going until the provider has already truncated the
 conversation, and nothing downstream reports an error or can detect it afterwards.
@@ -61,12 +68,14 @@ System tests reside in `AgentKitAgentsOllamaTests.cs` within the
 
 ## Acceptance Criteria
 
-A system-level test run passes when all three scenarios below pass without error or exception beyond
+A system-level test run passes when all four scenarios below pass without error or exception beyond
 those explicitly asserted. Any window reported under a source it did not come from, any figure other
 than the conservative default when no instance was described, any assumed figure presented as
 measured, any request reaching the server without the size the package reported as stated, any
 window above the trained length accepted, and any chosen window or effort missing from the wire as
-`num_ctx` or `think` constitutes a failure.
+`num_ctx` or `think` constitutes a failure. For the call-metadata requirement, any response from an
+installed model that carries no digest or another model's, and any seed outside the 32-bit range
+forwarded rather than refused, constitutes a failure.
 
 ## Test Scenarios
 
@@ -106,3 +115,18 @@ sourced as `Stated`, and one turn through a `ModelSettingsChatClient` over an
 `OllamaContextSizingChatClient` sends a chat request naming the model, `num_ctx` 8,192 and
 `think: false`. An implementation that reported the trained length instead, or dropped either
 setting on the wire, fails here.
+
+### Call Metadata: The Answering Model's Digest Is Reported and an Unrepresentable Seed Is Refused
+
+**Tests**:
+
+- `OllamaCallMetadataChatClient_GetResponse_StampsTheDigestOfTheAnsweringModel`
+- `OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32`
+
+Verifies `AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully`. The
+first serves a listing of two installed models over the real Ollama client and asserts a response from
+one of them carries that model's digest under the model-version key the chat-client adapter reads. The
+second asserts a seed that does not fit in 32 bits is refused before anything is forwarded, and one
+that fits reaches the wrapped client unchanged. The remaining scenarios — the cache, a failed lookup,
+a model the server does not list, and the composition guards — are in *OllamaCallMetadataChatClient
+Unit Verification Design*.

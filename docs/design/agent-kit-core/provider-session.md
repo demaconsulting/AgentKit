@@ -22,11 +22,21 @@ asks a factory for replacements.
 - **`ResponseText`** (`string`) — Provider answer; never null and may be empty.
 - **`Entries`** (`IReadOnlyList<TranscriptEntry>`) — History entries produced by the turn, always
   ending with the answer exactly once.
+- **`Metadata`** (`ProviderCallMetadata`) — What the call did, for audit; never null. A turn whose
+  adapter supplied none carries `ProviderCallMetadata.Unreported()`.
 
 `IProviderSession` is one live provider conversation and inherits `IAsyncDisposable`. It answers
 `CurrentUsage` — how much of its provider's window it occupies and out of how much —
-without contacting the provider. `IProviderSessionFactory` creates a live provider session from a
-seed.
+without contacting the provider. It also declares two members with default implementations, so an
+adapter written before per-call options existed keeps compiling:
+
+- **`Capabilities`** (`ProviderCapabilities`) — The per-call options the session honors. The default
+  declares none, under the provider name `unknown`.
+- **`SendAsync(string, ProviderCallOptions, CancellationToken)`** — Sends a message with per-call
+  options. The default refuses any option that is set and otherwise forwards to the original
+  `SendAsync`.
+
+`IProviderSessionFactory` creates a live provider session from a seed.
 
 ### Key Methods
 
@@ -41,17 +51,20 @@ read-only storage, and store instructions.
 
 **Postconditions:** The seed is immutable. Later caller mutations cannot change what an adapter sees.
 
-#### ProviderTurn(string responseText, IReadOnlyList&lt;TranscriptEntry&gt;? entries)
+#### ProviderTurn(string responseText, IReadOnlyList&lt;TranscriptEntry&gt;? entries, ProviderCallMetadata? metadata)
 
 **Purpose:** Record what a provider turn produced and ensure the answer is present exactly once.
 
 **Algorithm:** Require `responseText`, reject null supplied entries, and inspect the final supplied
 entry. If it is an assistant entry whose text equals the response, reuse the supplied entries;
-otherwise append an assistant entry carrying the response.
+otherwise append an assistant entry carrying the response. Keep the supplied metadata, or
+`ProviderCallMetadata.Unreported()` when none was supplied.
 
-**Preconditions:** `responseText` is not null; supplied entries contain no null entries.
+**Preconditions:** `responseText` is not null; supplied entries contain no null entries. Both
+`entries` and `metadata` are optional.
 
-**Postconditions:** `Entries` is never empty and ends with the answer exactly once.
+**Postconditions:** `Entries` is never empty and ends with the answer exactly once. `Metadata` is
+never null.
 
 #### IProviderSession.SendAsync(string message, CancellationToken cancellationToken)
 
@@ -64,6 +77,32 @@ returned entries so the engine's transcript matches the provider conversation.
 
 **Postconditions:** On success, the provider session has accepted the turn and the returned
 `ProviderTurn` describes it.
+
+#### IProviderSession.SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken)
+
+**Purpose:** Send one message with per-call options. An option is honored or refused, never ignored.
+
+**Algorithm:** An adapter that honors options declares them through `Capabilities` and implements this
+member, refusing any option outside the declaration with `ProviderOptionNotSupportedException` before
+it sends. The default implementation, which every adapter written before options existed inherits,
+honors none: it rejects a null message or options, checks the options against `Capabilities` — which is
+empty under the provider name `unknown` — and throws `ProviderOptionNotSupportedException` when any
+option is set; with none set it forwards to `SendAsync(message, cancellationToken)`.
+
+**Preconditions:** `message` and `options` are not null; the session has not been disposed.
+
+**Postconditions:** On success, the returned turn describes the exchange and carries its metadata. On
+a refusal nothing was sent, so the call can be repeated without the option.
+
+#### IProviderSession.Capabilities
+
+**Purpose:** Declare which per-call options the session honors.
+
+**Algorithm:** Adapter-specific. The default returns `ProviderCapabilities.None("unknown")`, so an
+adapter that does not know about options refuses every one instead of ignoring it.
+
+**Postconditions:** The declaration is what callers, including the completion API, check options
+against before sending.
 
 #### IProviderSession.CurrentUsage
 
@@ -97,6 +136,8 @@ disposed by the caller.
 
 - **Null tools, history, response text, message or seed** — `ArgumentNullException` propagates.
 - **Null entry inside tools, history or turn entries** — `ArgumentException` propagates.
+- **Option the session does not honor** — `ProviderOptionNotSupportedException` propagates, before
+  anything is sent; the default `SendAsync` with options throws it for every set option.
 - **Disposed provider session** — The adapter throws `ObjectDisposedException`.
 - **Cancellation** — The adapter propagates `OperationCanceledException`.
 
@@ -108,14 +149,22 @@ disposed by the caller.
   figures from a native API, counting against a window it was told once, or estimating and owning
   that choice.
 - The seed history is most-stable-first: coarse records first, then verbatim turns.
+- Options are honored or refused, never ignored. The interface members added for per-call options have
+  default implementations that honor nothing, so an existing adapter keeps compiling and fails safe.
+- The interface API is 0.x. Its members may change in a later 0.x release; no stable 1.0 contract is
+  claimed.
 
 ### Dependencies
 
 - **TranscriptEntry** — Shared history currency.
 - **ContextUsage** — The shape `CurrentUsage` answers with.
+- **ProviderCallOptions** — Supplies `ProviderCallOptions` and `ProviderCapabilities`, which the
+  options-bearing send and `Capabilities` use; see *ProviderCallOptions Unit Design*.
+- **ProviderCallMetadata** — Supplies the record a turn carries; see *ProviderCallMetadata Unit Design*.
 - **Microsoft.Extensions.AI.Abstractions** — Supplies `AIFunction`.
 
 ### Callers
 
 `CompactingAgentSession` creates seeds, sends messages through `IProviderSession`, and calls the
-factory on creation and rotation. Provider adapters implement this unit.
+factory on creation and rotation. `ProviderCompletion` creates tool-free sessions and sends through the
+options-bearing member; see *ProviderCompletion Unit Design*. Provider adapters implement this unit.

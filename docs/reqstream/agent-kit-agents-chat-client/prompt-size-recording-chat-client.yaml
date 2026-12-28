@@ -42,7 +42,8 @@ sections:
               not report usage on every one of them - clearing it there would make a session that
               had been told the truth refuse the turn that followed. A provider that reports usage
               on no request at all still leaves nothing recorded, which is the condition the session
-              refuses rather than estimates around.
+              records as not reported, or refuses where the host required usage, rather than
+              estimating around.
             tests:
               - PromptSizeRecordingChatClient_LastPromptTokens_BeforeAnyRequest_IsNull
               - PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_KeepsThePreviousReading
@@ -60,3 +61,21 @@ sections:
               would leave its caller with an answer missing its content.
             tests:
               - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsTheStreamedUsageAndPassesUpdatesThrough
+
+          - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
+            title: >-
+              The unit shall keep the model identifier, finish reason and stamped model version of
+              the most recent response, whole-response or streamed, replacing them with every
+              response and clearing them with the prompt size.
+            justification: |
+              The tool-invoking layer above this unit merges the responses of a turn, so the model
+              that answered, why it stopped and the version a decorator stamped are only truthfully
+              read from the last raw response, which is visible here and nowhere above. The facts are
+              overwritten by every response, including with nothing, so they describe one request and
+              never a mixture of two, and they are cleared with the prompt size so a turn can never
+              report a fact left behind by the one before it - which, in an audit record, would name
+              the wrong model.
+            tests:
+              - PromptSizeRecordingChatClient_GetResponse_KeepsTheLastRawResponseFactsAndForgetClearsThem
+              - PromptSizeRecordingChatClient_GetResponse_LaterResponseNamingNothing_ReplacesTheEarlierFacts
+              - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsModelAndFinishReason

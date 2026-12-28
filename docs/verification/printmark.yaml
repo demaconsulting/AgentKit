@@ -39,6 +39,12 @@ parts:
       - agent-kit-core/context-layout.md
       - agent-kit-core/rotation-engine.md
       - agent-kit-core/summarizer.md
+      - agent-kit-core/provider-call-options.md
+      - agent-kit-core/provider-call-metadata.md
+      - agent-kit-core/provider-completion.md
+      - agent-kit-core/structured-output.md
+      - agent-kit-core/structured-output-schema.md
+      - agent-kit-core/structured-output-validation.md
       - agent-kit-core/provider-session.md
       - agent-kit-core/in-memory-provider-session.md
       - agent-kit-core/compacting-agent-session.md
@@ -129,6 +135,7 @@ parts:
       - agent-kit-agents-copilot/copilot-turn-channel.md
       - agent-kit-agents-copilot/copilot-model-catalog.md
       - agent-kit-agents-ollama.md
+      - agent-kit-agents-ollama/ollama-call-metadata-chat-client.md
       - agent-kit-agents-ollama/ollama-context-sizing-chat-client.md
       - agent-kit-agents-ollama/ollama-context-window.md
       - agent-kit-agents-ollama/ollama-model-catalog.md

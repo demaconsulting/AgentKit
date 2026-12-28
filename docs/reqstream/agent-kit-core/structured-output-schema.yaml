@@ -1,0 +1,84 @@
+---
+# Software Unit Requirements for StructuredOutputSchema
+#
+# These requirements describe the design-level behavior of the StructuredOutputSchema unit: the
+# strict JSON schema derived from a .NET type, and the constructs refused before anything is sent.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: StructuredOutputSchema Requirements
+        requirements:
+          - id: AgentKitCore-StructuredOutputSchema-StrictShape
+            title: >-
+              The unit shall derive from a type a schema whose objects are closed, whose nullable
+              values are a type union with null, whose enumerations list their names, and which
+              carries a description attribute as a description and declares none of the schema
+              dialect, identifier, format, pattern or default keywords.
+            justification: |
+              Providers that enforce a schema accept only a strict subset, and this library must be
+              able to check every reply against the same schema it sent. Tightening what the
+              serializer's exporter produces gives one schema both sides can use, and dropping the
+              keywords a provider rejects keeps a correct type from failing on a keyword it never
+              needed.
+            tests:
+              - StructuredOutputSchema_Create_DerivesAStrictSchema
+
+          - id: AgentKitCore-StructuredOutputSchema-EveryPropertyRequired
+            title: >-
+              The unit shall list every property of an object as required, including a property the
+              C# type leaves optional.
+            justification: |
+              A reply that may omit a property cannot be told apart from one that forgot it. A
+              property whose value may be absent is expressed as nullable instead, so the model must
+              always state it and a missing property is always an error.
+            tests:
+              - StructuredOutputSchema_Create_OptionalCSharpProperty_IsStillRequired
+
+          - id: AgentKitCore-StructuredOutputSchema-RefusesUnsupportedConstructs
+            title: >-
+              The unit shall refuse with a not-supported exception that names the type and states
+              that nothing was sent a type needing a recursive or shared reference, an open object or
+              dictionary, polymorphism, a union or tuple, or a value with no declared type.
+            justification: |
+              These constructs are outside what every provider accepts and what this library can
+              validate. Refusing them when the schema is derived, before a session exists, turns a
+              provider rejection or an unchecked reply into an immediate message that names the
+              offending type.
+            tests:
+              - StructuredOutputSchema_Create_UnsupportedConstruct_IsRefused
+
+          - id: AgentKitCore-StructuredOutputSchema-RequiresObjectRoot
+            title: >-
+              The unit shall refuse a type whose root is not a non-nullable JSON object.
+            justification: |
+              Structured-output providers require an object at the root, and a reply that is a bare
+              value or an array cannot be told from prose by a schema walk. Refusing such a type up
+              front tells the caller to wrap it in an object.
+            tests:
+              - StructuredOutputSchema_Create_NonObjectRoot_IsRefused
+
+          - id: AgentKitCore-StructuredOutputSchema-NameIsSanitized
+            title: >-
+              The unit shall name the schema after the type when no name is given, shall replace
+              every character other than a letter, digit, underscore or hyphen, and shall limit the
+              name to 64 characters.
+            justification: |
+              Providers constrain the schema name and reject one outside that alphabet or length. A
+              deterministic cleanup means a name chosen for readability never fails a correct call,
+              and the same inputs always produce the same name.
+            tests:
+              - StructuredOutputSchema_Create_NameDefaultsToTheTypeAndIsSanitized
+
+          - id: AgentKitCore-StructuredOutputSchema-StrictSerializerOptions
+            title: >-
+              The unit shall build the options a reply is read with as a copy of the caller's options
+              that disallows unmapped members, enforces required members and nullable annotations,
+              is case-sensitive, and rejects duplicate properties and trailing commas, leaving the
+              caller's options unchanged and keeping the caller's naming policy.
+            justification: |
+              The schema and the reading must agree, and the reading must not be more forgiving than
+              the schema. Strict copied options make the serializer an authoritative second check,
+              while leaving the original untouched protects the application code that shares it.
+            tests:
+              - StructuredOutputSchema_BuildStrictOptions_CopiesAndTightens

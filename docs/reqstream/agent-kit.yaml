@@ -155,6 +155,39 @@ sections:
           - AgentKitAgentsChatClient_Session_RotatesOnTheProvidersUsage_AndSeedsTheReplacement
           - AgentKitAgentsChatClient_ImagePromotion_OverOllamaSharp_ToolMessageCarriesNoImageBytes
 
+      - id: AgentKit-ToolFreeCalls
+        title: >-
+          AgentKit shall let an application make a single model call, on a provider reached through
+          an IChatClient, with no tools, per-call options that are honored or refused before sending,
+          call metadata that states what the provider did not report, and a typed reply validated and
+          corrected without ever repeating untrusted text back to the model.
+        tags: [system]
+        justification: |
+          Summarizing, classifying or extracting from text the application does not trust is the
+          commonest thing a model is asked to do, and the one where a model with tools is most
+          dangerous: text written to steer it can make it act. AgentKit already confines what a tool
+          can do; this capability removes the tools altogether for a call that needs none, so the
+          most hostile input can change only the words that come back. It is made auditable rather
+          than merely safe: options are never silently ignored, every call records provider, model,
+          tokens (or that none were reported), finish reason, timing and the options it ran with, and a
+          structured reply is checked against a strict schema, with a bounded correction loop whose
+          messages are built only from fixed text and schema names.
+
+          What each adapter can guarantee at its provider is stated by that adapter; the user guide's
+          section on tool-free calls and untrusted input says, per adapter, what is and is not
+          guaranteed. The API is 0.x and this capability is not a stable 1.0 contract.
+        children:
+          - AgentKitCore-ToolFreeCompletion-UntrustedInputReachesNoTools
+          - AgentKitCore-CallOptions-HonoredOrRefusedBeforeSending
+          - AgentKitCore-CallMetadata-AuditableCalls
+          - AgentKitCore-StructuredOutput-ValidatedAndCorrectedWithoutUntrustedText
+          - AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused
+          - AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
+          - AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully
+        tests:
+          - AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection
+          - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
+
       - id: AgentKit-Tools-AnyAgentRuntime
         title: >-
           AgentKit's tools shall be usable as plain Microsoft.Extensions.AI functions in an agent

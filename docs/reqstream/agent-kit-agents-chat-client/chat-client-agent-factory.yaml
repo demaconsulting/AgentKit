@@ -50,18 +50,37 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientAgentFactory-RejectsInvalidToolList
             title: >-
-              The factory shall reject a tool list that is missing, empty, contains a null entry, or
-              carries two tools of the same name.
+              The factory shall reject a tool list that is missing, contains a null entry, or carries
+              two tools of the same name, and shall not treat an empty list as malformed.
             justification: |
-              An agent that publishes no tools, or two tools a model cannot tell apart, is a defect
-              in the host rather than a valid configuration. Two tools sharing a name leave which one
-              a model invokes undefined, so the collision is refused where the application composed
-              its tools rather than discovered from a model's behavior later.
+              A missing list, a null entry, or two tools a model cannot tell apart is a defect in the
+              host rather than a valid configuration. Two tools sharing a name leave which one a
+              model invokes undefined, so the collision is refused where the application composed
+              its tools rather than discovered from a model's behavior later. An empty list is not
+              among the defects: it is the documented no-tools posture, stated in its own
+              requirement, so refusing it would turn a deliberate choice into an error.
             tests:
               - ChatClientAgentFactory_Create_NullTools_Throws
-              - ChatClientAgentFactory_Create_EmptyTools_Throws
               - ChatClientAgentFactory_Create_NullToolEntry_Throws
               - ChatClientAgentFactory_Create_DuplicateToolNames_Throws
+
+          - id: AgentKitAgentsChatClient-ChatClientAgentFactory-EmptyToolsIsTheNoToolsPosture
+            title: >-
+              The factory shall build an agent from an empty tool list and place no tool definition,
+              not even an empty list, on any request that agent sends, while still offering a
+              non-empty list to the provider.
+            justification: |
+              A model call that processes untrusted text must be unable to act, and the surest way
+              to say so is to give it nothing to call. An empty list therefore builds a tool-less
+              agent, and the factory passes no tools at all rather than an empty collection that a
+              provider could still serialize as a tool declaration. The posture is asserted at the
+              request the provider receives, and its counterpart - a non-empty list still reaching
+              the provider - is asserted beside it so the guarantee cannot pass by dropping tools
+              everywhere.
+            tests:
+              - ChatClientAgentFactory_Create_EmptyTools_BuildsAnAgent
+              - ChatClientAgentFactory_Create_EmptyTools_SendsNoToolDefinitionsToTheProvider
+              - ChatClientAgentFactory_Create_WithTools_OffersThemToTheProvider
 
           - id: AgentKitAgentsChatClient-ChatClientAgentFactory-UseImagePromotion
             title: >-

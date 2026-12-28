@@ -29,6 +29,13 @@ been sent anything yet. That last assertion also pins the pipeline the session f
 replacement sharing its predecessor's prompt-size recorder would report the figure that provoked the
 rotation, and the scenario would fail.
 
+The tool-free single call is proven at the wire: one scenario runs a completion with no window over
+the real OllamaSharp client and reads back the request body Ollama would receive, asserting that no
+tool definition is present, that each per-call option arrives in the field Ollama expects, that the
+input appears only as the user message, and that the metadata returned names what the server
+reported. The unit chapters carry the rest: the options refused before anything is sent, the
+metadata's fallbacks, the optional usage and the absent window.
+
 **What is out of automated scope, stated honestly.** A live end-to-end run against a real
 `IChatClient` provider is not automated: the asymmetry the decorator exists for happens at a
 provider's wire format, outside this process, and a real provider would add network access,
@@ -169,6 +176,22 @@ Asserts the follow-up requests carried the bounded preview and then the exact pa
 results, and that the turn's transcript records exactly those two results — never the oversized
 output — so retention behaves through this adapter's function-invocation loop as it does anywhere.
 
+### Single Call: A Tool-Free Completion Over OllamaSharp Sends No Tools and Maps Its Options
+
+**Test**: `AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions`
+
+Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` and
+`AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage` at the HTTP wire. The real
+OllamaSharp chat client runs over `CapturingHttpHandler`, so the request body asserted on is exactly
+what an Ollama server would receive. A `ChatClientProviderSessionFactory` with no window makes a
+tool-free completion asking for an output ceiling of 50, a temperature of 0, a seed of 42 and a
+JSON-schema response, over an input carrying a canary string. Asserts the request body has no `tools`
+key; the ceiling, temperature and seed reach `options` as `num_predict`, `temperature` and `seed`; the
+schema travels as the request's `format`; the messages are exactly a system message and a user message,
+with the canary only in the user message; and the returned metadata names the provider `ollama`, the
+model, the 10 input and 3 output tokens the server reported, the finish reason stop and the native
+structured-output mode.
+
 ### Model Selection: Every Request of a Turn Carries the Selection
 
 **Test**: `AgentKitAgentsChatClient_ModelSelection_EveryRequestOfATurnCarriesTheSelection`
@@ -181,7 +204,7 @@ are `Vision`, so the host's declaration follows the model.
 
 ## Acceptance Criteria
 
-A system-level test run passes when all thirteen scenarios above pass without error or exception beyond
+A system-level test run passes when all fourteen scenarios above pass without error or exception beyond
 those explicitly asserted. Any agent that fails to build, any wrong name, any agent built without the
 image-promoting decorator in its client chain, any tool-returned image that fails to reach the
 provider on a user message, any content instance copied rather than carried, any session occupancy
@@ -191,7 +214,9 @@ client, any replacement session that fails to carry the consolidated record, any
 altered on its way to the provider or the transcript, any image bytes in an OllamaSharp tool message, any
 contributed tool not offered or run, any reference shared between conversations or lost across a session
 reload, any stored history the reducer hook leaves unreduced, or any request of a turn that reaches
-the provider without the model selection constitutes a failure.
+the provider without the model selection, any tool definition in a tool-free call's request, any
+per-call option missing from the wire, any input text outside the user message, or any call metadata
+that omits or invents a fact the provider reported constitutes a failure.
 
 ## Supplementary Live Verification
 

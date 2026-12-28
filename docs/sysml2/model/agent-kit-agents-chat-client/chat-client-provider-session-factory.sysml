@@ -2,11 +2,11 @@ package AgentKitAgentsChatClient_ChatClientProviderSessionFactory {
     private import SoftwareItemMetadata::*;
 
     part def ChatClientProviderSessionFactory {
-        doc /* Creates ChatClientProviderSession instances from a seed - once at the start of a conversation and again at every rotation - holding the chat client and the context window the application stated once where it configured its provider, and never disposing that client. A model selection whose context window differs from that stated window is refused, so a session accounts against the window the provider runs at. */
+        doc /* Creates ChatClientProviderSession instances from a seed - once at the start of a conversation and again at every rotation - holding the chat client and the optional context window the application stated once where it configured its provider, and never disposing that client. A factory with no window creates sessions that perform no compaction. It declares which per-call options the client honors (a default set the host can narrow or widen), names the provider from the client's metadata, and can require usage. A model selection whose context window differs from a stated window is refused, so a session accounts against the window the provider runs at. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Agents.ChatClient/ChatClientProviderSessionFactory.cs");
-            testFiles = ("test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/ChatClientProviderSessionFactoryTests.cs");
+            testFiles = ("test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/ChatClientProviderSessionFactoryTests.cs", "test/DemaConsulting.AgentKit.Agents.ChatClient.Tests/ChatClientProviderSessionCallTests.cs");
             designFiles = ("docs/design/agent-kit-agents-chat-client/chat-client-provider-session-factory.md");
             verificationFiles = ("docs/verification/agent-kit-agents-chat-client/chat-client-provider-session-factory.md");
             requirementFiles = ("docs/reqstream/agent-kit-agents-chat-client/chat-client-provider-session-factory.yaml");

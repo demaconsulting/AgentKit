@@ -92,6 +92,18 @@ constituent software items, specifically:
   model, and the validated `ModelSelection` a provider factory accepts
 - **ModelSettingsChatClient (Unit)** — The decorator that applies a selection to each request through an
   `IChatClient` pipeline without overriding what the caller set
+- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capabilities an adapter
+  declares for them, and the typed refusal, before anything is sent, of an option it does not honor
+- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with every fact a provider did
+  not report stated as not reported
+- **ProviderCompletion (Unit)** — Single, tool-free model calls over any provider session factory, untyped
+  and typed, with a bounded same-session correction loop
+- **StructuredOutput (Unit)** — The options, errors, attempts, result and exception of a structured
+  completion
+- **StructuredOutputSchema (Unit)** — The strict JSON schema derived from a type with System.Text.Json, and
+  the constructs refused before anything is sent
+- **StructuredOutputValidation (Unit)** — The strict validation of a reply, reporting every problem by path,
+  line and position without quoting the reply
 - **AgentKitTools (System)** — A general-purpose capability package of guarded tool families
   built on the AgentKitCore contract, organized as one subsystem per tool family
 - **TextFile (Subsystem)** — The text file tool family: policy-governed searching, reading,

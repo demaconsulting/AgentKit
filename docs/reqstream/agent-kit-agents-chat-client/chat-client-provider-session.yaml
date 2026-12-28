@@ -63,8 +63,8 @@ sections:
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-ReportsProviderUsage
             title: >-
               The unit shall report the prompt size of the last request the turn made, taken against
-              the window supplied at construction, and shall carry an overrun of that window through
-              unclamped rather than flattening it to full.
+              the window supplied at construction when one was supplied, and shall carry an overrun
+              of that window through unclamped rather than flattening it to full.
             justification: |
               The tokens a provider counted for the prompt it was last sent are exactly the occupancy
               a rotation decision needs, and they are the only figure in the provider's own currency.
@@ -103,22 +103,127 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage
             title: >-
-              The unit shall refuse a turn in which no request it made reported token usage,
-              with a message naming the missing fact and what the application can do about it.
+              The unit shall, when the host asked for usage to be required, refuse a turn in which
+              no request it made reported token usage, with a message naming the missing fact and
+              what the application can do about it.
             justification: |
-              Knowing when the window is filling is the one thing this library needs a token count
-              for, so estimating an absent figure would mean guessing forever at the single fact the
-              whole arrangement turns on. Every provider reached this way reports usage - Ollama
-              returns its prompt evaluation count and the hosted services report usage with every
-              response - so an absent figure means something is wrong that the application can see and
-              fix. Saying so, and naming the remedy, is more use than a number nobody can trust. A
-              provider that reports nothing is therefore caught on its first turn, which is the turn
-              an application can act on; a single later request reporting none, within a turn made of
-              several, leaves the last figure that was true standing rather than failing a turn the
-              session was already able to measure.
+              A host that drives rotation from usage depends on the figure: estimating an absent one
+              would mean guessing forever at the single fact the whole arrangement turns on, and a
+              session that quietly never rotates is the failure that host cannot see. Asking for
+              usage to be required lets such a host learn of a provider that reports none on its
+              first turn, which is the turn an application can act on, with a message that names the
+              remedy. A single later request reporting none, within a turn made of several, leaves the
+              last figure that was true standing rather than failing a turn the session was already
+              able to measure; a whole later turn reporting none is refused rather than inheriting
+              the earlier turn's figure.
             tests:
-              - ChatClientProviderSession_Send_ProviderReportsNoUsage_Throws
-              - ChatClientProviderSession_Send_ProviderStopsReportingUsage_RefusesThatTurn
+              - ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws
+              - ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
+            title: >-
+              The unit shall, by default, let a turn stand when the provider reported no token
+              usage, recording that usage as not reported and leaving the occupancy at zero rather
+              than estimating it, and shall record the input and output tokens a provider did
+              report on the turn's call metadata.
+            justification: |
+              A single, tool-free call has no conversation to compact, so refusing it for want of a
+              usage figure would punish a caller that never needed one. The audit record is where
+              usage matters for such a call, and it must say what the provider revealed and no more:
+              an absent figure is recorded as absent, never as zero and never as a guess, and a
+              provider that reports only one of the two counts leaves the other explicitly absent. The
+              occupancy stays at zero so a session over such a client never rotates on an invented
+              figure.
+            tests:
+              - ChatClientProviderSession_Send_NoUsageReported_IsRecordedAsNotReportedByDefault
+              - ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
+            title: >-
+              The unit shall, when it has no window, report a window no conversation can fill, so a
+              compacting session over it never rotates, while still reporting the occupancy.
+            justification: |
+              A chat client publishes no window and a single, tool-free call has no conversation to
+              keep inside one. Requiring the application to invent a number to satisfy the session
+              would plant a figure that is wrong by construction; reporting the largest representable
+              window instead states honestly that nothing here limits the conversation, and keeps the
+              occupancy visible for any host that wants to read it.
+            tests:
+              - ChatClientProviderSession_NoWindow_ReportsAWindowNothingCanFill
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-NoToolsSendsNoToolDefinitions
+            title: >-
+              The unit shall place no tool definition, not even an empty list, on any request of a
+              session built with no tools, whether or not the call carries other options, and shall
+              offer the tools of a session that has them alongside those options.
+            justification: |
+              A call over untrusted text is made safe by giving the model nothing to call, so the
+              guarantee has to hold at the request the provider receives: an options object that
+              happens to carry other settings must not bring an empty tool declaration with it. The
+              tool-carrying counterpart is asserted too, so the guarantee cannot hold by dropping
+              tools from every session.
+            tests:
+              - ChatClientProviderSession_Send_NoTools_NeverPlacesToolDefinitionsOnARequest
+              - ChatClientProviderSession_Send_WithTools_OffersThemAlongsideTheOptions
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-ForwardsPerCallOptions
+            title: >-
+              The unit shall forward the per-call output-token ceiling, temperature, seed and JSON or
+              JSON-schema response format to the provider through the chat options, with the schema's
+              name, description and strictness, letting the per-call ceiling override the model
+              selection's.
+            justification: |
+              A caller that asks for a deterministic or structured answer is asking for it of the
+              provider, so each option has to reach the provider in the field the chat abstraction
+              maps for it. The per-call ceiling is the more specific statement, so it wins over a
+              selection's. An option left unset leaves the client's and the selection's own values in
+              force rather than overwriting them with a default.
+            tests:
+              - ChatClientProviderSession_Send_Options_AreForwardedToTheProvider
+              - ChatClientProviderSession_Send_ResponseFormats_MapToChatResponseFormats
+              - ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending
+            title: >-
+              The unit shall validate the per-call options and check them against the capabilities
+              the factory declared before it makes any request, refusing an invalid option or one the
+              client was not declared to honor, and shall change nothing in the session when it
+              refuses.
+            justification: |
+              An option the provider quietly ignores is worse than one refused: a caller who asked
+              for a seed or a schema and was not told it was dropped would record a call as
+              reproducible or structured when it was neither. Refusing before anything is built or
+              sent costs no call, leaves no message the provider saw but the transcript does not
+              record, and names the option and the provider so the host can act. The runtime-only
+              options, a tool-turn ceiling and a spend ceiling, are outside what a stateless chat
+              client can honor, so the default declaration refuses them rather than ignoring them.
+            tests:
+              - ChatClientProviderSession_Send_UnsupportedOption_ThrowsBeforeAnyRequestAndChangesNothing
+              - ChatClientProviderSession_Send_RuntimeOnlyOptions_AreRefusedByDefault
+              - ChatClientProviderSession_Send_InvalidOption_ThrowsBeforeAnyRequest
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata
+            title: >-
+              The unit shall return with every turn the metadata describing the call - the provider,
+              the model identifier, the model version, the token usage, the finish reason, the start
+              time and duration, the options the call ran with and the structured-output mode -
+              reporting a fact the provider did not reveal as explicitly not reported.
+            justification: |
+              A call that is to be audited has to say which model answered it, how it ended, when and
+              for how long, and under what options, without the reader having to infer any of it. The
+              model identifier is taken from the last raw response, then the response, then the
+              selection, then the client's default, because the tool-calling layer merges the
+              responses of a turn and the last raw one is the truthful source; the version comes only
+              from what a decorator stamped. Nothing is invented: a finish reason with no name in the
+              library keeps the provider's own string, and an absent fact is recorded as absent so an
+              audit never mistakes silence for an answer.
+            tests:
+              - ChatClientProviderSession_Send_ModelId_FallsBackFromResponseToSelectionToClientDefault
+              - ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported
+              - ChatClientProviderSession_Send_StampedModelVersion_IsReported
+              - ChatClientProviderSession_Send_FinishReason_IsMapped
+              - ChatClientProviderSession_Send_StartAndDuration_ComeFromTheClock
+              - ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RecordsToolTraffic
             title: >-

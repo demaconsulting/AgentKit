@@ -1,0 +1,96 @@
+## ProviderCallOptions Unit Verification Design
+
+This document describes the unit-level verification strategy for the per-call option contract:
+`ProviderCallOption`, `ProviderResponseFormat`, `ProviderCallOptions`, `ProviderCapabilities` and
+`ProviderOptionNotSupportedException`.
+
+### Verification Approach
+
+The option contract is verified with unit tests that construct options and capability declarations directly,
+since the unit holds values and checks rather than behavior that needs a provider. Each scenario asserts the
+observable result: the list of options a call asks for, the exception a range check throws and the option it
+names, the list of options a declaration lacks, and the refusal a call receives.
+
+**Refusal is checked for what it says and what it leaves out.** The refusal scenario asks for options carrying
+a distinctive seed value and asserts that the message names the provider, the options and the fact that
+nothing was sent, and does not contain the value, so a logged message carries nothing the caller supplied.
+
+**What remains outside automated scope.** That an adapter calls `ThrowIfUnsupported` before it sends is the
+adapter's own behavior and is verified with each adapter. The default members of `IProviderSession`, which
+apply this contract to an adapter written before options existed, are verified under the *ProviderSession
+Unit Verification Design*; their test shares the test file with this unit.
+
+Unit tests reside in `ProviderCallOptionsTests.cs`, within the `DemaConsulting.AgentKit.Core.Tests` project.
+
+### Test Environment
+
+- **Framework**: xUnit v3 running under the .NET SDK
+- **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
+- **External services**: None; no provider is contacted
+- **Mocking**: None required; the values are constructed directly
+- **Isolation**: Each test constructs its own options and declarations; no state is shared
+
+### Acceptance Criteria
+
+A unit test run passes when all five scenarios below pass without error or exception beyond those explicitly
+asserted. Any default instance that asks for an option; any set option that is missing from the list, listed
+out of declaration order, or any free-text format listed as an option; any out-of-range value that is
+accepted, or a zero temperature or seed that is refused; any schema format built from a blank name or a
+non-object schema; any declaration that reports an honored option as unsupported, or an unhonored one as
+supported; and any refusal that omits the provider or the options, carries an option's value, or fails to say
+nothing was sent each constitute a failure.
+
+### Test Scenarios
+
+#### AgentKitCore-ProviderCallOptions-ListsWhatIsRequested: Only What Is Set Is Requested
+
+**Tests**:
+
+- `ProviderCallOptions_Default_RequestsNothing`
+- `ProviderCallOptions_Requested_ListsEverySetOptionInOrder`
+
+The default instance lists no option, has the free-text format and validates. An instance with every option
+set lists them in declaration order, with the schema response among them; a plain-JSON format lists
+`JsonResponse`, and a free-text format lists nothing.
+
+#### AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues: A Value No Provider Could Honor Is Refused
+
+**Tests**:
+
+- `ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption`
+- `ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid`
+- `ProviderCallOptions_Validate_NullResponseFormat_Throws`
+
+Error path and boundary. A zero token ceiling, a negative, not-a-number or infinite temperature, a zero
+tool-turn ceiling, and a zero or infinite credit ceiling are each refused with `ArgumentOutOfRangeException`
+naming the option. A temperature of zero and a seed of zero validate and are listed as requested. A
+`with` expression that forces the response format to null is refused.
+
+#### AgentKitCore-ProviderCallOptions-ClosedResponseFormats: The Schema Shape Is Built Only From Valid Parts
+
+**Test**: `ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema`
+
+A schema format carries its name, description, strictness and a JSON object schema, with the kind
+`JsonSchema`. A blank name and a schema that is a JSON array are each refused with `ArgumentException`. The
+free-text format is a single shared instance and the plain-JSON format has the kind `Json`.
+
+#### AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored: A Declaration Says What an Adapter Does
+
+**Tests**:
+
+- `ProviderCapabilities_Unsupported_ListsOnlyTheOptionsNotHonored`
+- `ProviderCapabilities_Constructors_RejectBadArguments`
+
+A declaration honoring a ceiling and a seed supports those, does not support a temperature, and lists the
+temperature and a credit ceiling, in declaration order, as the unsupported options of a call that asks for
+four. The default options have nothing unsupported. A blank provider name, a null option set, null options
+given to `Unsupported`, an empty option list and a blank provider given to the exception are each refused.
+
+#### AgentKitCore-ProviderCallOptions-RefusesBeforeSending: A Refusal Names the Options and Not Their Values
+
+**Test**: `ProviderCapabilities_ThrowIfUnsupported_NamesProviderAndOptionsOnly`
+
+Error path. A declaration of no capability refuses a call asking for a temperature and the distinctive seed
+`424242` with `ProviderOptionNotSupportedException`, which is a `NotSupportedException`, carries the provider
+and the options in order, names the provider and `Seed` in its message, says `Nothing was sent`, and does not
+contain `424242`. The default options are accepted.

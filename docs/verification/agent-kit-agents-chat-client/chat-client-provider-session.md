@@ -22,8 +22,8 @@ the point of the double rather than an incidental capability: what this class se
 is under verification, and it is observable nowhere else. **Usage is scripted because it is the fact
 under test.** A provider reports the input tokens it counted for the prompt it was sent, and this
 class's account of the window comes from nowhere else, so the double reports figures the test chose —
-including, deliberately, no figure at all, which is the condition the class refuses rather than
-estimates around.
+including, deliberately, no figure at all, which the class either records as not reported or, where
+the host required usage, refuses rather than estimates around.
 
 Core's session types — `ProviderSessionSeed`, `ProviderTurn`, `TranscriptEntry` and `ContextUsage` —
 are used as themselves rather than stubbed. They are the contract this class implements, and
@@ -40,8 +40,14 @@ through the factory, which refuses the same arguments first, so they are a guard
 contract rather than behavior an application can observe. The factory's own tests cover what an
 application can trip.
 
-Unit tests reside in `ChatClientProviderSessionTests.cs`, with the recording client in
-`RecordingChatClient.cs`, both within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
+Unit tests reside in `ChatClientProviderSessionTests.cs` — the conversation, the occupancy, the
+transcript and the release — and `ChatClientProviderSessionCallTests.cs` — the per-call options, the
+no-tools posture, optional usage, the absent window and the call metadata — with the recording client
+in `RecordingChatClient.cs`, all within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
+The call tests assert at the client boundary: the recording client sits where the provider would, so
+what it was handed is what a provider would have received, including whether any tool definition
+reached it at all. The clock that times a call is replaced by one that advances a fixed step, so the
+start and the duration are exact rather than approximate.
 
 ### Test Environment
 
@@ -58,9 +64,12 @@ A unit test run passes when every scenario below passes without error or excepti
 explicitly asserted. Any seeded message list in the wrong order, any turn that fails to resend the
 accumulated conversation, any occupancy figure that is not the last prompt the provider was sent or
 is not taken against the supplied window, any non-zero reading before a first turn, any turn accepted
-with no usage reported at all, any tool call recorded without its identifier, any answer recorded
-twice, any released session that accepts a turn, or any disposal that reaches the caller's client
-constitutes a failure.
+with no usage reported when the host required it, any turn refused for no usage when the host did not,
+any tool call recorded without its identifier, any answer recorded twice, any released session that
+accepts a turn, any disposal that reaches the caller's client, any tool definition reaching the
+provider from a session built with none, any option silently dropped or sent after being refused, any
+window reported for a session with none that a conversation could fill, or any call metadata that
+invents a fact the provider did not reveal constitutes a failure.
 
 ### Test Scenarios
 
@@ -128,17 +137,113 @@ shared with its predecessor would report the figure that provoked the rotation a
 immediately; the scenario asserts the predecessor's figure and the replacement's zero together, so
 the two cannot be confused.
 
-#### AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage: A Turn Reporting No Usage Is Refused
+#### AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage: A Required Usage Figure Is Enforced
 
-**Test**: `ChatClientProviderSession_Send_ProviderReportsNoUsage_Throws`
+**Tests**:
 
-Error path. Scripts a client answering normally while reporting no usage at all, and asserts the turn
-fails with an `InvalidOperationException` whose message names the missing fact and the remedy. The
-message is asserted rather than only the exception type, because a refusal an application cannot act
-on is no better than the guess this class declines to make. The refusal is reached on the first turn,
-which is where a misconfigured client is worth catching; the boundary on the other side — one request
-within a turn reporting none, when an earlier one reported a figure — belongs to the recorder and is
-covered in *PromptSizeRecordingChatClient Unit Verification Design*.
+- `ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws`
+- `ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn`
+
+Error path, over a factory built to require usage. The first scripts a client answering normally while
+reporting no usage at all, and asserts the turn fails with an `InvalidOperationException` whose
+message names the missing fact and the remedy. The message is asserted rather than only the exception
+type, because a refusal an application cannot act on is no better than the guess this class declines
+to make. The second scripts a provider that reports usage on its first turn and none on its second,
+and asserts the first turn stands with its figure and the second is refused rather than inheriting the
+first's — so a provider that stops reporting cannot freeze the occupancy below the rotation threshold.
+The boundary on the other side — one request within a turn reporting none, when an earlier one
+reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
+Verification Design*.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported: Absent Usage Is Recorded, Not Guessed
+
+**Tests**:
+
+- `ChatClientProviderSession_Send_NoUsageReported_IsRecordedAsNotReportedByDefault`
+- `ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata`
+
+The first scripts a provider answering with no usage figure to a default factory, and asserts the turn
+stands with its answer, the metadata's usage is explicitly not reported with both counts null, and the
+occupancy stays at zero. The second scripts a provider reporting both counts, then only the output
+count, and asserts the first lands on the metadata whole while the second leaves the input count
+explicitly absent yet the usage as a whole reported.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction: No Window, No Rotation
+
+**Test**: `ChatClientProviderSession_NoWindow_ReportsAWindowNothingCanFill`
+
+Builds a factory with no window over a provider reporting a prompt of five million tokens and asserts
+the factory and the session report no window, the session's window before and after a turn is the
+largest representable, and the occupancy is still reported and is below that window — so a
+`CompactingAgentSession` over it can never reach a rotation threshold.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-NoToolsSendsNoToolDefinitions: No Tools, No Declarations
+
+**Tests**:
+
+- `ChatClientProviderSession_Send_NoTools_NeverPlacesToolDefinitionsOnARequest`
+- `ChatClientProviderSession_Send_WithTools_OffersThemAlongsideTheOptions`
+
+The first seeds a session with no tools and takes a plain call and a call carrying several options,
+and asserts neither request the provider received declared tools; the plain call carried no options
+at all, and the second carried options but no tool list, so other options cannot bring an empty tool
+declaration with them. The second is the counterpart: a session with one tool offers it next to the
+per-call options, so the guarantee cannot pass by dropping tools from every session.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-ForwardsPerCallOptions: Each Option Reaches the Provider
+
+**Tests**:
+
+- `ChatClientProviderSession_Send_Options_AreForwardedToTheProvider`
+- `ChatClientProviderSession_Send_ResponseFormats_MapToChatResponseFormats`
+- `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
+
+The first asks for an output ceiling, a temperature and a seed larger than 32 bits and asserts each
+reached the provider's chat options unchanged and that no response format was set. The second asks for
+a plain JSON response and a JSON-schema response and asserts the first carried no schema, the second
+carried the schema, its name and description and the strict flag, and the turn's metadata reported the
+native structured-output mode. The third uses a selection carrying an output ceiling of 256: a call
+with none inherits 256 on the wire and on the metadata, and a call asking for 40 sends 40, so the
+per-call value wins over the selection's.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending: Refused Before Anything Is Sent
+
+**Tests**:
+
+- `ChatClientProviderSession_Send_UnsupportedOption_ThrowsBeforeAnyRequestAndChangesNothing`
+- `ChatClientProviderSession_Send_RuntimeOnlyOptions_AreRefusedByDefault`
+- `ChatClientProviderSession_Send_InvalidOption_ThrowsBeforeAnyRequest`
+
+Error paths. The first declares a client that honors only a seed, asks for a temperature too, and
+asserts a `ProviderOptionNotSupportedException` naming the temperature, that the client received no
+request, that the declared capabilities say why, and — by taking a further turn — that the refused
+message never joined the conversation. The second asks for a tool-turn ceiling and a spend ceiling,
+which a stateless chat client cannot honor, and asserts each is refused by default with nothing
+sent. The third asks for an output ceiling of zero and asserts an `ArgumentOutOfRangeException` with
+nothing sent.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata: The Call Describes Itself
+
+**Tests**:
+
+- `ChatClientProviderSession_Send_ModelId_FallsBackFromResponseToSelectionToClientDefault`
+- `ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported`
+- `ChatClientProviderSession_Send_StampedModelVersion_IsReported`
+- `ChatClientProviderSession_Send_FinishReason_IsMapped`
+- `ChatClientProviderSession_Send_StartAndDuration_ComeFromTheClock`
+- `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
+
+The first scripts a client publishing a provider and a default model and asserts the model identifier
+is the response's when it names one, the selection's when it does not, and the client's default when
+there is neither. The second is the boundary: a client that names nothing yields the provider
+"unknown" and an unreported model identifier and version rather than an invented one. The third scripts
+a response carrying the documented version key and asserts it is reported. The fourth is a theory
+over the finish reasons — absent, stop, length, content filter, tool calls, error and one the library
+has no name for — asserting each maps to the library's reason, the unnamed one keeping the provider's
+own string. The fifth replaces the clock with one advancing 250 milliseconds per read and asserts the
+start and the duration are exactly the clock's. The sixth, shared with the options scenario above,
+asserts the metadata reports the options the call ran with, including the selection's ceiling when the
+call set none.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsToolTraffic: Paired Entries, Answer Recorded Once
 
