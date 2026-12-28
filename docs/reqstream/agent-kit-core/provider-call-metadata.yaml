@@ -65,7 +65,7 @@ sections:
             tests:
               - ProviderCallMetadata_CatalogObservation_IsSeparateFromModelVersion
               - ChatClientProviderSession_Send_RequestedOrDefaultModelWithoutReportedId_LeavesModelIdNull
-              - ChatClientProviderSession_Send_FinalCallOmitsIdentity_DoesNotInheritAnEarlierOne
+              - ChatClientProviderSession_Send_CallNMetadataContainsOnlyFactsFromCallN_IncludingWhenCallNReportsNothing
               - ChatClientProviderSession_Send_CatalogObservationKey_PopulatesTheCatalogObservationOnly
               - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel
               - CopilotProviderSession_Send_ModelId_IsTheResponseModelThenTheCallModelAndNeverAVersion

@@ -41,13 +41,16 @@ sections:
 
           - id: AgentKitCore-ProviderCallOptions-ValidatesResponseFormat
             title: >-
-              The unit shall accept a JSON-schema response format only when it carries a JSON object and
+              The unit shall accept only the text and JSON response formats, a JSON-schema format only
+              when it carries a JSON object and
               an explicit name of letters, digits, underscores and hyphens, 1 to 64 characters, shall
               name a schema that has none response, and shall require the matching capability for a
               plain-JSON or JSON-schema format while free text needs none.
             justification: |
               The format is the library's own reuse of the standard chat response format, which can be
-              built without any check. A schema that is not a JSON object, or a name providers reject, is
+              built without any check and can be subclassed. A format of any other type is refused, so
+              the whitelist fails closed rather than forwarding a provider-specific format no profile
+              declared. A schema that is not a JSON object, or a name providers reject, is
               refused here, naming the response format, rather than by the provider after a session
               exists, and an explicit invalid name is refused rather than silently replaced because a
               replaced name would record a call that was not made. An unnamed schema receives one fixed
@@ -59,6 +62,7 @@ sections:
               - ProviderCapabilities_Prepare_MissingSchemaName_DefaultsToResponse
               - ProviderCapabilities_Prepare_NonObjectSchema_IsRejected
               - ProviderCapabilities_Prepare_ResponseFormat_NeedsTheMatchingCapability
+              - ProviderCapabilities_Prepare_UnknownResponseFormatType_IsRefused
 
           - id: AgentKitCore-ProviderCallOptions-PreparesAnIndependentSnapshot
             title: >-

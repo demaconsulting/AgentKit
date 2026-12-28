@@ -225,7 +225,9 @@ public sealed class ProviderCapabilities
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     A value is invalid or outside the declared limits: a non-positive token ceiling, a negative
-    ///     or non-finite temperature, fewer than one tool turn, a null response format, a schema that is
+    ///     or non-finite temperature, fewer than one tool turn, a null response format, a response format
+    ///     that is neither <see cref="ChatResponseFormatText"/> nor <see cref="ChatResponseFormatJson"/>,
+    ///     a schema that is
     ///     not a JSON object, a schema name outside <c>[A-Za-z0-9_-]{1,64}</c> (including a blank one),
     ///     or a seed, token ceiling or temperature beyond <see cref="Limits"/>.
     /// </exception>
@@ -335,8 +337,14 @@ public sealed class ProviderCapabilities
 
                 return (ChatResponseFormat.ForJsonSchema(schema.Clone(), name, json.SchemaDescription), ProviderCallOption.JsonSchemaResponse);
 
-            default:
+            case ChatResponseFormatText:
                 return (format, null);
+
+            default:
+                throw OutOfRange(
+                    nameof(ProviderCallOptions.ResponseFormat),
+                    format.GetType().Name,
+                    "Only text and JSON response formats are supported.");
         }
     }
 

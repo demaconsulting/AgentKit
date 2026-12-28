@@ -95,8 +95,9 @@ declares an empty set.
 2. Validate each value, throwing `ArgumentOutOfRangeException` whose parameter name is the option: a
    non-positive token ceiling, a negative or non-finite temperature, fewer than one tool turn. A temperature of
    zero and a seed of zero are valid.
-3. Validate the response format and clone it. A null format is refused. A free-text or other non-JSON format is
-   returned as it is and needs no capability. A plain-JSON format needs `JsonResponse`. A JSON-schema format
+3. Validate the response format and clone it. A null format is refused. Only `ChatResponseFormatText` and
+   `ChatResponseFormatJson` are accepted; a format of any other type is refused. A text format
+   is returned as it is and needs no capability. A plain-JSON format needs `JsonResponse`. A JSON-schema format
    needs `JsonSchemaResponse`; its name defaults to `response` when it carries none, and must be 1 to 64
    characters from `[A-Za-z0-9_-]` (an explicit invalid or blank name is refused, not replaced), and its schema
    must be a JSON object; the schema is cloned, so the document it was built from may be disposed afterwards.
@@ -126,7 +127,7 @@ appears in the message.
 
 | Condition | Handling |
 | --- | --- |
-| A value out of range, a null response format, or a bad schema | `ArgumentOutOfRangeException` from `Prepare` |
+| A value out of range, or an invalid response format | `ArgumentOutOfRangeException` from `Prepare` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
 | Limits that contradict themselves or are not positive | `ArgumentOutOfRangeException` |
 | An empty option list given to the exception | `ArgumentException` from the constructor |

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 
@@ -333,6 +334,24 @@ public class ProviderCallOptionsTests
     }
 
     /// <summary>
+    ///     Proves a response format of any type other than text or JSON is refused, even by a profile
+    ///     that declares every option, so the whitelist fails closed.
+    /// </summary>
+    [Fact]
+    public void ProviderCapabilities_Prepare_UnknownResponseFormatType_IsRefused()
+    {
+        // Arrange: a profile declaring every option, and a format that is neither text nor JSON
+        var capabilities = new ProviderCapabilities("fake", Enum.GetValues<ProviderCallOption>());
+        var options = new ProviderCallOptions { ResponseFormat = UnknownFormat() };
+
+        // Act
+        var thrown = Assert.Throws<ArgumentOutOfRangeException>(() => capabilities.Prepare(options));
+
+        // Assert: refused with the option named
+        Assert.Equal("ResponseFormat", thrown.ParamName);
+    }
+
+    /// <summary>
     ///     Proves the declared set is frozen: it cannot be mutated through the interface it is exposed as,
     ///     nor by changing the collection it was built from.
     /// </summary>
@@ -439,4 +458,15 @@ public class ProviderCallOptionsTests
     /// </summary>
     /// <returns>A JSON object.</returns>
     private static JsonElement Schema() => JsonDocument.Parse("""{"type":"object"}""").RootElement;
+
+    /// <summary>
+    ///     Builds a response format that is neither text nor JSON.
+    /// </summary>
+    /// <remarks>
+    ///     The library closes <see cref="ChatResponseFormat"/> to outside subclasses, so the base type itself,
+    ///     created without running its constructor, stands for a format of a type the whitelist does not name.
+    /// </remarks>
+    /// <returns>A response format of an unknown type.</returns>
+    private static ChatResponseFormat UnknownFormat() =>
+        (ChatResponseFormat)RuntimeHelpers.GetUninitializedObject(typeof(ChatResponseFormat));
 }

@@ -88,13 +88,17 @@ zero and a seed of zero are accepted and kept.
 - `ProviderCapabilities_Prepare_MissingSchemaName_DefaultsToResponse`
 - `ProviderCapabilities_Prepare_NonObjectSchema_IsRejected`
 - `ProviderCapabilities_Prepare_ResponseFormat_NeedsTheMatchingCapability`
+- `ProviderCapabilities_Prepare_UnknownResponseFormatType_IsRefused`
 
 Error path and boundary. An explicit name of one character, and one using every allowed character, is kept;
 a name with a space, a dot, a non-ASCII letter, no characters or only blanks is refused with
 `ArgumentOutOfRangeException` naming the response format, not replaced. A name of 64 characters is accepted and
 65 are refused. A schema with no name receives `response`. A schema that is a JSON array is refused. A plain-JSON
 format is accepted by a declaration of `JsonResponse` and returned as the same shared instance, a schema format
-is refused by it, free text needs no declaration, and null options are refused with `ArgumentNullException`.
+is refused by it, free text needs no declaration, and null options are refused with `ArgumentNullException`. A
+response format of any type other than text or JSON (the library closes the base type to outside subclasses, so
+the test uses the base type itself) is refused with `ArgumentOutOfRangeException` naming the response format,
+even by a profile declaring every option.
 
 #### AgentKitCore-ProviderCallOptions-PreparesAnIndependentSnapshot: The Schema Is Cloned
 
