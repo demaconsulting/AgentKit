@@ -94,9 +94,10 @@ both the factory and `Validate`.
 - `ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema`
 - `ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused`
 
-A schema format carries its name, description, strictness and a JSON object schema, with the kind
-`JsonSchema`. A blank name, a name outside the provider alphabet or over 64 characters, and a schema that is a JSON array are each refused with `ArgumentException`. The
-free-text format is a single shared instance and the plain-JSON format has the kind `Json`.
+A schema format carries its name, description, strictness and a JSON object schema, with the kind `JsonSchema`. A blank
+name, a name outside the provider alphabet or over 64 characters, and a schema that is a JSON array are each refused
+with `ArgumentException`. The free-text format is a single shared instance and the plain-JSON format has the kind
+`Json`.
 
 #### AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored: A Declaration Says What an Adapter Does
 
