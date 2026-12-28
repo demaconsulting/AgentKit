@@ -652,7 +652,7 @@ The tool-free scenarios, in `CopilotToolFreeLiveTests`, are:
 | --- | --- | --- |
 | T1 | `NoTools_ProductionSession_ExposesNoTool` | Pass; zero tools listed, installed and bundled |
 | T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass; an empty allow-list alone also lists none |
-| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Passed with the earlier call-counting probe; installed ignores the limit, bundled made no call (stricter probe not yet run) |
+| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Earlier probe: CLI ignores, bundled no call; not rerun |
 | T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` | Pass; metadata reported, limit accepted |
 | T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass; completes on bundled, refused on installed |
 | T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass; one attempt, prompt mode recorded |

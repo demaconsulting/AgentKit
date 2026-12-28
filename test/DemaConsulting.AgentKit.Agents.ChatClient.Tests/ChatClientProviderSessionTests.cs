@@ -310,7 +310,7 @@ public class ChatClientProviderSessionTests
             .Queue(
                 RecordingChatClient.Answer(
                     [
-                        new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", new Dictionary<string, object?> { ["path"] = new UnrenderableArgument() })]),
+                        new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", new Dictionary<string, object?> { ["path"] = new FaultyArgument() })]),
                         new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call-1", "42")]),
                         new ChatMessage(ChatRole.Assistant, "done"),
                     ],
@@ -333,7 +333,7 @@ public class ChatClientProviderSessionTests
     /// <summary>
     ///     A tool argument whose rendering fails, standing for any fault while a completed turn is recorded.
     /// </summary>
-    private sealed class UnrenderableArgument
+    private sealed class FaultyArgument
     {
         /// <inheritdoc/>
         public override string ToString() => Render();

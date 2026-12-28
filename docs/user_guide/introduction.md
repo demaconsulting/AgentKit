@@ -2069,7 +2069,7 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
 | `Seed` | A sampling seed for a repeatable call |
 | `ResponseFormat` | `ProviderResponseFormat.Text` (the default), `Json`, or `JsonSchema(name, schema)` |
 | `MaxToolTurns` | A per-request ceiling on model turns; Copilot, on a verified runtime only |
-| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only. On Copilot it is the **session's**: once set it stays for that session's later calls, which report it |
+| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only, and the session's (see below) |
 
 Each session reports the options it honors through `Capabilities`, and so does each factory, **before any
 session exists**. `IProviderSessionFactory.Capabilities` declares what the sessions the factory creates

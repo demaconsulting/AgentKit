@@ -323,9 +323,9 @@ arguments are recorded for what they say about the call rather than to be parsed
 | An out-of-range option | `ArgumentOutOfRangeException` propagates, before anything is sent |
 | An option the client is not declared to honor | `ProviderOptionNotSupportedException`, before anything is sent |
 | A value outside a declared limit (Ollama seed) | `ArgumentOutOfRangeException`, before anything is sent |
-| No usage reported, and usage is required (default for a window) | `InvalidOperationException` propagates; the session is retired |
-| Any other failure building the turn after the provider answered | The failure propagates; the session is retired |
-| Any send on a retired session | `InvalidOperationException` naming the cause; nothing is sent |
+| No usage reported, usage required (the default for a window) | `InvalidOperationException`; the session is retired |
+| Any other failure building a turn the provider answered | The failure propagates; the session is retired |
+| Any send on a retired session | `InvalidOperationException` naming the cause; nothing sent |
 | No usage reported, and usage is not required | Not an error: usage is recorded as not reported |
 
 The refusal of a turn that leaves no prompt size recorded is the one condition here that is not a

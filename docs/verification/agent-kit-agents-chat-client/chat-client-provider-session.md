@@ -165,8 +165,8 @@ refused turn in the conversation. The fourth is the explicit side: `requireUsage
 refuses. The fifth and sixth cover the retirement: after a usage refusal, and after a completed turn whose
 tool-call arguments cannot be rendered into transcript entries, a further send throws an
 `InvalidOperationException` that says the session is retired and names the cause, and the scripted client shows
-it received no second request. The boundary on the other side — one request within a turn reporting none, when an earlier one
-reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
+it received no second request. The boundary on the other side — one request within a turn reporting none, when an
+earlier one reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
 Verification Design*.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported: Absent Usage Is Recorded, Not Guessed
