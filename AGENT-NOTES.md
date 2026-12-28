@@ -8,6 +8,12 @@
 
 ## Build, Test, and Tooling
 
+- [2026-12-28] A deleted or renamed test leaves ReqStream links that only CI Build Documents rejects; build.ps1 -All and
+  lint.ps1 -All do not run ReqStream enforcement on test results (#78)
+
 ## False Positives and Analyzer Exceptions
 
 ## Standards and Agent Gaps
+
+- [2026-12-28] PR replies built from a PowerShell hashtable were posted as `System.Collections.Hashtable[...]`; writing
+  the body to a file and passing `-F body=@file` avoided it (#78)
