@@ -94,19 +94,24 @@ sections:
           - id: AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
             title: >-
               The unit shall run the caller's business-rule check only on a reply that deserialized,
-              shall drop blank messages, flatten each message to one line, limit it to 200
-              characters, and take at most twenty, shall report each as a business-rule error, shall
-              return the value when the check finds nothing, and shall let an exception thrown by the
-              check propagate.
+              shall drop blank messages before bounding the rest, flatten each message to one line,
+              limit it to 200 characters, and take at most twenty, shall report each as a
+              business-rule error, shall treat a check that yields only blank messages as having
+              found nothing, shall return the value when the check finds nothing, and shall let an
+              exception thrown by the check propagate.
             justification: |
               A rule needs a well-formed value to run on, and running it on anything else would make
               the caller's check defend against shapes the contract already excludes. Its messages
               are written by the caller and reach the model, so they are bounded in number, length
-              and form, which limits what a careless rule can inject. A rule that throws is a
-              programming error of the caller, not a fault in the model's reply.
+              and form, which limits what a careless rule can inject. Blanks are dropped before the
+              bound applies so that a run of them can never push a real failure past it and let an
+              invalid value through. A rule that throws is a programming error of the caller, not a
+              fault in the model's reply.
             tests:
               - StructuredOutputValidation_Validate_CallerRules_RunOnlyAfterDeserializationSucceeds
               - StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded
+              - StructuredOutputValidation_Validate_CallerRules_BlankMessagesDoNotHideARealFailure
+              - StructuredOutputValidation_Validate_CallerRules_OnlyBlankMessages_Pass
               - StructuredOutputValidation_Validate_Rules_AcceptOrPropagate
 
           - id: AgentKitCore-StructuredOutputValidation-NullElementsAreACallerRule

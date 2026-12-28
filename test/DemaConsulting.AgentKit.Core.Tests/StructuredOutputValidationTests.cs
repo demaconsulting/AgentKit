@@ -335,9 +335,9 @@ public class StructuredOutputValidationTests
     }
 
     /// <summary>
-    ///     Proves the caller's rule output is bounded: at most 20 entries are inspected (an endless
-    ///     enumeration stops), each message is cut at 200 characters before it is processed, control
-    ///     characters are replaced and blank messages are dropped.
+    ///     Proves the caller's rule output is bounded: blank messages are dropped first and at most 20
+    ///     of the others are taken (an endless enumeration stops), each message is cut at 200
+    ///     characters before it is processed, and control characters are replaced.
     /// </summary>
     [Fact]
     public void StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded()
@@ -360,14 +360,49 @@ public class StructuredOutputValidationTests
         // Act
         var errors = Run(ValidOrder, out var value, Rules);
 
-        // Assert: 20 entries inspected, the blank one dropped, text flattened and cut
+        // Assert: the blank one dropped and not counted, 20 messages taken, text flattened and cut
         Assert.Null(value);
-        Assert.Equal(StructuredOutputValidation.MaxErrors - 1, errors.Count);
-        Assert.Equal(StructuredOutputValidation.MaxErrors - 2, inspected);
+        Assert.Equal(StructuredOutputValidation.MaxErrors, errors.Count);
+        Assert.Equal(StructuredOutputValidation.MaxErrors - 1, inspected);
         Assert.All(errors, error => Assert.Equal(StructuredOutputErrorKind.BusinessRule, error.Kind));
         Assert.Equal("line one line two", errors[0].Message);
         Assert.Equal(StructuredOutputValidation.MaxRuleMessageLength, errors[1].Message.Length);
         Assert.Equal("rule 0", errors[2].Message);
+    }
+
+    /// <summary>
+    ///     Proves blank messages cannot hide a real failure: twenty blank messages followed by one real
+    ///     message still fail, and the real message is the only error.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_BlankMessagesDoNotHideARealFailure()
+    {
+        // Arrange: more blank entries than the bound, then one real failure
+        IEnumerable<string> Rules(Order order) =>
+            [.. Enumerable.Repeat(" ", StructuredOutputValidation.MaxErrors), "", "real failure"];
+
+        // Act
+        var errors = Run(ValidOrder, out var value, Rules);
+
+        // Assert
+        Assert.Null(value);
+        var error = Assert.Single(errors);
+        Assert.Equal(StructuredOutputErrorKind.BusinessRule, error.Kind);
+        Assert.Equal("real failure", error.Message);
+    }
+
+    /// <summary>
+    ///     Proves a rule that yields only blank messages has found nothing wrong.
+    /// </summary>
+    [Fact]
+    public void StructuredOutputValidation_Validate_CallerRules_OnlyBlankMessages_Pass()
+    {
+        // Act
+        var errors = Run(ValidOrder, out var value, _ => ["", "  ", "\t\n"]);
+
+        // Assert
+        Assert.Empty(errors);
+        Assert.Equal("A1", value!.Id);
     }
 
     /// <summary>

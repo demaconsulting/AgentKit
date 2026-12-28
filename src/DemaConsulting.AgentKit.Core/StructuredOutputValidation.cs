@@ -25,15 +25,15 @@ namespace DemaConsulting.AgentKit.Core;
 ///     </para>
 ///     <para>
 ///     Work and reports are bounded: a reply longer than <see cref="MaxReplyLength"/> characters is
-///     refused before it is deserialized, at most <see cref="MaxErrors"/> rule entries are inspected,
-///     each is cut at <see cref="MaxRuleMessageLength"/> characters first, and a correction message
+///     refused before it is deserialized, blank rule messages are dropped and at most
+///     <see cref="MaxErrors"/> of the others are taken, each is cut at <see cref="MaxRuleMessageLength"/> characters first, and a correction message
 ///     carries at most <see cref="MaxCorrectionDetailLength"/> characters of description.
 ///     </para>
 /// </remarks>
 internal static class StructuredOutputValidation
 {
     /// <summary>
-    ///     The most caller-rule entries inspected for one reply.
+    ///     The most non-blank caller-rule messages taken for one reply.
     /// </summary>
     internal const int MaxErrors = 20;
 
@@ -136,13 +136,14 @@ internal static class StructuredOutputValidation
         }
 
         var errors = new List<StructuredOutputError>();
-        foreach (var message in (validator?.Invoke(parsed) ?? []).Take(MaxErrors))
-        {
-            if (string.IsNullOrWhiteSpace(message))
-            {
-                continue;
-            }
+        // Blank messages say nothing and are dropped before the bound applies, so they can neither
+        // hide a real failure behind them nor count against the limit.
+        var messages = (validator?.Invoke(parsed) ?? [])
+            .Where(message => !string.IsNullOrWhiteSpace(message))
+            .Take(MaxErrors);
 
+        foreach (var message in messages)
+        {
             // Cut before flattening, so a huge message costs no more than the limit.
             var bounded = message.Length > MaxRuleMessageLength ? message[..MaxRuleMessageLength] : message;
             var text = new string([.. bounded.Select(c => char.IsControl(c) ? ' ' : c)]).Trim();

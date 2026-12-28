@@ -125,13 +125,17 @@ text, with no value, and the rule is not called for it.
 
 **Tests**: `StructuredOutputValidation_Validate_CallerRules_RunOnlyAfterDeserializationSucceeds`,
 `StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded`,
+`StructuredOutputValidation_Validate_CallerRules_BlankMessagesDoNotHideARealFailure`,
+`StructuredOutputValidation_Validate_CallerRules_OnlyBlankMessages_Pass`,
 `StructuredOutputValidation_Validate_Rules_AcceptOrPropagate`
 
 Normal operation and boundary. A rule counted across an invalid reply and a valid one runs once, only for
 the valid reply, whose error is a `BusinessRule` with the rule's message and no value. An endless
-enumeration that begins with a two-line message, a 500-character message and a blank one is inspected for
-twenty entries, producing nineteen errors: the lines flattened to one, the long message cut to 200
-characters, the blank dropped. A rule that finds nothing yields the value; a rule that throws propagates its
+enumeration that begins with a two-line message, a 500-character message and a blank one is read until
+twenty non-blank messages are taken, producing twenty errors: the lines flattened to one, the long message
+cut to 200 characters, the blank dropped and not counted. Twenty-one blank messages followed by one real
+message fail with that real message as the only error. A rule that yields only blank messages finds nothing
+and the value is returned. A rule that finds nothing yields the value; a rule that throws propagates its
 exception.
 
 #### AgentKitCore-StructuredOutputValidation-NullElementsAreACallerRule: A Null Collection Element Is the Caller's Rule

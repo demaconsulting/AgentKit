@@ -2294,8 +2294,9 @@ read.
 
 **Validation work is bounded**, whatever the provider returns. A reply longer than 1,048,576 characters is
 refused before it is parsed, as a single error that states the limit and quotes nothing. Of the problems your
-`Validate` delegate returns, at most 20 are inspected and each is cut at 200 characters, so a rule list that
-never ends costs no more than twenty. The correction sent to the model describes at most 4,000
+`Validate` delegate returns, blank ones are dropped and at most 20 of the others are taken, each cut at 200
+characters, so a rule list that reports endless problems costs no more than twenty. The correction sent to the
+model describes at most 4,000
 characters of those problems, cut between errors and ending in `further problems omitted` when anything was
 left out, so a correction stays small however many problems a reply has.
 
