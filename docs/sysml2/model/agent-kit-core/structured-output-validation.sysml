@@ -4,7 +4,7 @@ package AgentKitCore_StructuredOutputValidation {
     private import AgentKitCore_StructuredOutputSchema::*;
 
     part def StructuredOutputValidation {
-        doc /* Checks a model's reply against a strict schema in two gates - a schema-guided walk reporting every structural problem with its path, location and expectation, then strict System.Text.Json deserialization as the authoritative gate - and then an optional bounded business-rule check, composing the fixed correction message, without ever placing text from the reply or the input in an error or a message. */
+        doc /* Checks a model's reply against a strict schema in two gates - a schema-guided walk reporting every structural problem with its path, location and expectation, then strict System.Text.Json deserialization as the authoritative gate - and then an optional bounded business-rule check, composing the fixed correction message, without ever placing text from the reply or the input in an error or a message. Work and output are bounded: a reply over 1,048,576 characters is refused before it is parsed, the walk stops at twenty errors, and the correction describes at most 4,000 characters of them. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Core/StructuredOutputValidation.cs");

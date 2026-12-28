@@ -1527,8 +1527,9 @@ Three things differ from the `IChatClient` adapter, and each is a refusal rather
 
 - **Options.** Copilot honors the credit limit (at least 30, and above what the session has already used) and,
   on a runtime version AgentKit has verified, the tool-turn limit. It has no maximum-output-tokens,
-  temperature, seed or JSON setting; setting one throws `ProviderOptionNotSupportedException` before anything is
-  sent. See *Per-Call Options and Capabilities*.
+  temperature, seed or JSON setting; setting one throws `ProviderOptionNotSupportedException` before any model
+  session is created and before anything is sent, as does a credit limit below 30. See *Per-Call Options and
+  Capabilities*.
 - **Structured replies** run in prompt mode: the schema goes in your instructions and the reply is validated and,
   if need be, corrected in the same session.
 - **The record** names the runtime version rather than a model digest, and sums tokens over the turn's model
@@ -1988,8 +1989,8 @@ What the library does, and what it leaves to you:
 - **A model with no tools is not a model you can trust.** The reply is still text an attacker may have
   influenced. Treat it as untrusted output: validate it (see *Structured Output*), and do not pass it,
   unchecked, to a shell, a query, a template or another model that holds tools.
-- **Options are never silently ignored.** Asking for something the provider cannot do fails before
-  anything is sent (see *Per-Call Options and Capabilities*).
+- **Options are never silently ignored.** Asking for something the provider cannot do fails before any
+  session is created and before anything is sent (see *Per-Call Options and Capabilities*).
 - **Correction never repeats untrusted text.** A structured call that has to ask the model to fix its
   reply does so with fixed wording and names taken from your schema, never with text from the input or
   from the reply. The one exception is a message your own business-rule delegate returns: describe the
@@ -2041,8 +2042,16 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
   runtime options already govern are outside what a tool-free call can change; the model itself cannot cause
   an action.
 - **Copilot has no maximum-output-tokens, temperature, seed or plain-JSON setting.** Asking for one is
-  refused before anything is sent (see *Per-Call Options and Capabilities*), so a Copilot call is bounded by
-  the credit limit and, on a runtime verified to honor it, the tool-turn limit — not by an output ceiling.
+  refused before any session is created (see *Per-Call Options and Capabilities*), so a Copilot call is
+  bounded by the credit limit and, on a runtime verified to honor it, the tool-turn limit — not by an output
+  ceiling.
+- **An unsupported option is refused before a model session exists, and starting the CLI is your earlier
+  step.** `CopilotProviderSessionFactory` declares what its sessions honor from the runtime's version, which is
+  the version the runtime reported when *your host* called `CopilotRuntime.StartAsync` — the call that launches
+  the CLI and starts the client, made before any factory exists. `CompleteAsync` starts nothing, creates no
+  model session and sends nothing before an unsupported option, or a credit ceiling below 30, is refused. A
+  runtime that reported no version, or one that cannot be parsed, is not verified, so the tool-turn limit is
+  refused there (it fails closed).
 
 ## Per-Call Options and Capabilities
 
@@ -2057,17 +2066,31 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
 | `MaxToolTurns` | A per-request ceiling on model turns; Copilot, on a verified runtime only |
 | `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only |
 
-Each session reports the options it honors through `Capabilities`. A call that asks for an option
-outside that set throws `ProviderOptionNotSupportedException` **before a request exists**, naming the
-provider and the options and nothing about their values. Nothing was sent, so you can retry without the
-option. An out-of-range value throws `ArgumentOutOfRangeException` the same way.
+Each session reports the options it honors through `Capabilities`, and so does each factory, **before any
+session exists**. `IProviderSessionFactory.Capabilities` declares what the sessions the factory creates
+honor; reading it creates no session and does no I/O. `CompleteAsync` and `CompleteAsync<T>` check your
+options against it first: a call that asks for an option outside that set throws
+`ProviderOptionNotSupportedException` **before a session is created**, so nothing was created and nothing
+was sent, naming the provider and the options and nothing about their values. You can retry without the
+option. The session checks the same declaration again when it is sent a turn, so a session driven directly,
+or one narrower than its factory, refuses too.
+
+A declaration can also carry **limits** on the values of the options it honors, as a `ProviderOptionLimits`
+(`MinSeed`, `MaxSeed` and `MinAiCredits`). A value outside a limit throws `ArgumentOutOfRangeException` at
+the same point, before a session is created and with nothing sent. A value is refused, never narrowed to
+fit.
 
 | Adapter | Honors |
 | --- | --- |
 | `ChatClientProviderSessionFactory` | Output ceiling, temperature, seed, JSON and JSON-schema responses, by default |
 | Ollama (same factory) | The same set; a seed outside 32 bits is refused |
-| `CopilotProviderSessionFactory` | `MaxAiCredits`; `MaxToolTurns` on a verified runtime (see below) |
-| `InMemoryProviderSession` | None |
+| `CopilotProviderSessionFactory` | `MaxAiCredits` (at least 30); `MaxToolTurns` on a verified runtime (see below) |
+| `InMemoryProviderSessionFactory` | None |
+
+A factory you write yourself declares nothing unless it overrides `Capabilities`: the member has a default
+implementation that declares no option, so a factory written before options existed still compiles, still
+serves plain calls, and refuses every option, which fails safe. Override it only with what your sessions
+honor; a declaration wider than the sessions it describes brings back the late refusal it exists to prevent.
 
 The chat-client adapter forwards options through `ChatOptions`, but it cannot verify that an arbitrary
 client applied them. **You** know your client, so you declare what it honors:
@@ -2078,20 +2101,32 @@ var factory = new ChatClientProviderSessionFactory(
     supportedOptions: [ProviderCallOption.MaxOutputTokens, ProviderCallOption.Temperature]);
 ```
 
-A call that asks for a seed then fails before sending, instead of running with a seed the client
-ignores.
+A call that asks for a seed then fails before a session is created, instead of running with a seed the
+client ignores.
+
+**Ollama's seed range is enforced by the same factory.** OllamaSharp narrows the 64-bit seed to 32 bits
+without a check, which would run the call with a different seed than the one recorded. The factory
+recognizes an Ollama client by the provider name its metadata reports (`ollama`) and declares the seed
+range `int.MinValue` to `int.MaxValue`, so an out-of-range seed is refused with `ArgumentOutOfRangeException`
+on every path — `CompleteAsync`, a session, with or without `OllamaCallMetadataChatClient` — before
+anything is sent. That decorator keeps its own refusal as a second line, for a host that wraps a raw client
+and calls it without this factory. A host whose other provider narrows seeds removes `Seed` from
+`supportedOptions`.
 
 On Copilot the declaration is not yours to make, and the SDK has no output-token, temperature, seed or JSON
-setting to declare, so those are always refused: `CopilotProviderSession.Capabilities` reports the credit
-limit always and the tool-turn limit only when the runtime's version is one AgentKit has **verified** to honor
-it. A runtime that predates the field ignores it, and a limit silently ignored would leave you believing a
-single-turn call cannot loop, so on an unverified runtime the option is refused with the option named and the
-credit limit still works. The opt-in live suite is where that verification is measured: it sends a request
-limited to zero model turns and counts the model calls the runtime makes. The installed CLI it ran against made
-one; the runtime bundled with the SDK made none. A structured call on Copilot therefore runs in **prompt mode**:
-the schema is stated in your instructions and the reply is validated afterwards, and the metadata records
-`Prompt`. An adapter written before options existed inherits defaults that declare nothing and refuse
-every option, so it fails safe.
+setting to declare, so those are always refused: `CopilotProviderSessionFactory.Capabilities` (and the
+`CopilotProviderSession.Capabilities` of each session it creates, built by the same function so they cannot
+disagree) reports the credit limit always, with a minimum of 30 as a limit, and the tool-turn limit only when
+the runtime's version is one AgentKit has **verified** to honor it. A credit ceiling below 30 is refused before
+a session is created. A runtime that predates the field ignores the tool-turn limit, and a limit silently
+ignored would leave you believing a single-turn call cannot loop, so on an unverified runtime the option is
+refused with the option named and the credit limit still works. The opt-in live suite is where that
+verification is measured: it sends a request limited to zero model turns and counts the model calls the
+runtime makes. The installed CLI it ran against made one; the runtime bundled with the SDK made none. A
+structured call on Copilot therefore runs in **prompt mode**: the schema is stated in your instructions and
+the reply is validated afterwards, and the metadata records `Prompt`; the mode is chosen from the factory's
+declaration too, so insisting on `Native` is refused before a session is created. An adapter written before
+options existed inherits defaults that declare nothing and refuse every option, so it fails safe.
 
 ## Call Metadata and Audit Records
 
@@ -2177,6 +2212,13 @@ deserialization has the final say; a schema-guided pass first reports **every** 
 with a JSON path (`$.Items[0].Qty`), a line, a position and what was expected, including the allowed
 values of an enumeration.
 
+**Validation work is bounded**, whatever the provider returns. A reply longer than 1,048,576 characters is
+refused before it is parsed, as a single invalid-JSON error that states the limit and quotes nothing. At most
+20 problems are recorded, and the walk of an array or an object stops once they are: a reply of a million
+unexpected properties costs no more than twenty. The correction sent to the model describes at most 4,000
+characters of those problems, cut between errors and ending in `further problems omitted` when anything was
+left out, so a correction stays small however many problems a reply has.
+
 **Corrections stay in the same session.** An invalid reply is answered with exactly:
 
 ```text
@@ -2194,17 +2236,25 @@ counts only. `Attempts` holds every attempt — the raw reply, the metadata and 
 `FinalErrors` the last one's errors. The reply texts in `Attempts` are untrusted: log them as data.
 `CompletionResult<T>.Attempts` carries the same record for a call that succeeded after a correction.
 
-## Optional Usage and No Compaction
+## Usage, Windows and Compaction
 
-A single call has no conversation to compact and no window to watch, so two things that were
-required before are now optional on the `IChatClient` adapter:
+A single call has no conversation to compact and no window to watch, so the `IChatClient` adapter asks for
+neither unless you want compaction:
 
 - **The window.** `windowTokens` may be omitted. A session built without one performs no compaction: it
   reports a window nothing can fill (`int.MaxValue`), so a `CompactingAgentSession` over it never rotates.
-- **Usage.** A provider that answers without reporting tokens no longer fails the turn. The turn
-  succeeds with usage recorded as *not reported*. A host that drives rotation from usage should pass
-  `requireUsage: true`, which restores the refusal with a clear error; otherwise a windowed session over a
-  provider that reports no usage never rotates.
+- **Usage is required for a finite window.** When you give `windowTokens`, usage defaults to **required**
+  (`requireUsage` is a `bool?` that defaults to whether a window was given). A session can only tell that
+  its window is filling from the token count the provider reports, and AgentKit never estimates one, so a
+  provider that answers a windowed session's turn without reporting usage fails that turn with an
+  `InvalidOperationException` that names `requireUsage` and `windowTokens`: the session "would never
+  compact". Use a chat client that reports usage, or wrap yours in an implementation that does. This is the
+  behavior release 0.2.0 had, now with a message that says what to change.
+- **Opting out.** A conversation that need not compact over a provider that reports no usage builds the
+  factory with `requireUsage: false`. The turn then succeeds with usage recorded as *not reported* and
+  occupancy at zero, and the session **never rotates**, because compaction cannot happen without usage. A
+  session with no window needs no usage either way, so a single call over such a provider works as it is.
+  `requireUsage: true` over a session with no window still refuses a turn that reports no usage.
 
 ## Migrating to 0.3.0
 
@@ -2218,8 +2268,25 @@ above. Moving to it:
   (`supportedOptions`, `requireUsage`, `timeProvider`). Existing calls compile unchanged; the type
   change is binary-breaking, so rebuild dependent code. `ChatClientProviderSession.WindowTokens` is now
   `int?`.
-- A turn whose provider reports no token usage no longer throws `InvalidOperationException`. It is
-  recorded as not reported. Pass `requireUsage: true` to keep the old refusal.
+- **Usage is still required for a windowed session, as in 0.2.0.** A turn whose provider reports no token
+  usage throws `InvalidOperationException` when the factory was given a `windowTokens`, now with a message
+  naming `requireUsage` and `windowTokens`. `requireUsage` is a `bool?`: omitted, it follows the window; pass
+  `requireUsage: false` to run a windowed session over a provider that reports no usage, which then never
+  rotates. A session with no window needs no usage.
+- **Per-call options are checked before a session is created.** `IProviderSessionFactory` gains a
+  `Capabilities` member with a default implementation (declaring nothing), and `CompleteAsync` refuses an
+  unsupported option, or a value outside a declared limit, from it before it asks the factory for a session.
+  A third-party factory that implements only `CreateAsync` keeps compiling and refuses every option until it
+  declares what its sessions honor. `ProviderCapabilities` gains `Limits`, a new `ProviderOptionLimits`
+  record (`MinSeed`, `MaxSeed`, `MinAiCredits`), so a range or minimum is part of the declaration.
+- **A seed that Ollama would narrow is now refused by the chat-client factory itself.** For a client that
+  reports the provider `ollama`, the factory declares the 32-bit seed range, so an out-of-range seed throws
+  `ArgumentOutOfRangeException` before a session is created, with or without `OllamaCallMetadataChatClient`.
+- **Native structured output over an OpenAI-compatible client is now really strict (behavior change).**
+  AgentKit set the wrong `ChatOptions.AdditionalProperties` key, so the OpenAI mapping silently sent the
+  JSON-schema response format without `"strict": true`. The key is now `strict`, and a wire test asserts
+  the flag is on the request. Replies are validated here either way, so only the provider's own enforcement
+  changes.
 - `ProviderTurn` has a new optional `metadata` constructor parameter, which is binary-breaking for code
   compiled against the old constructor. `IProviderSession` gains two members with default
   implementations, so existing implementers keep compiling and refuse every per-call option.
@@ -2243,7 +2310,8 @@ above. Moving to it:
   prompt limit are deliberately not sent. A session started from a model name instead of a selection is
   unchanged.
 - **`CopilotProviderSession` publishes `Capabilities` and the options overload of `SendAsync`, and its turns carry
-  metadata.** `MaxAiCredits` works on every runtime; `MaxToolTurns` only on a verified one.
+  metadata.** `MaxAiCredits` works on every runtime (at least 30); `MaxToolTurns` only on a verified one.
+  `CopilotProviderSessionFactory` publishes the same `Capabilities` before any session exists.
 
 # Sessions
 
@@ -2399,13 +2467,14 @@ model the window is a published property of the model the
 application selected. The research-assistant sample reads it from Ollama and reports which of those
 sources it used; see *Sample: Research Assistant*.
 
-A provider that answers a turn without reporting token usage is never estimated around: the turn is
-recorded with usage *not reported* and occupancy stays at zero, so a session over such a client never
-rotates. Knowing when the window is filling is the one thing the library needs a token count for, and
-guessing at it would mean guessing forever at the single fact the whole arrangement turns on. A host
-that drives rotation from usage passes `requireUsage: true` to the factory, which refuses such a
-provider with a clear error instead. The window itself may also be omitted, for a session that performs
-no compaction; see *Optional Usage and No Compaction*.
+A provider that answers a turn without reporting token usage is never estimated around, because knowing when
+the window is filling is the one thing the library needs a token count for, and guessing at it would mean
+guessing forever at the single fact the whole arrangement turns on. A session with a finite window therefore
+**requires** usage by default: a turn the provider answers without it fails with an error that names
+`requireUsage` and `windowTokens`. A conversation that need not compact builds the factory with
+`requireUsage: false`; the turn is then recorded with usage *not reported* and occupancy at zero, and the
+session never rotates, since compaction cannot happen without usage. The window itself may also be omitted,
+for a session that performs no compaction and needs no usage; see *Usage, Windows and Compaction*.
 
 ## What a Turn Reports
 

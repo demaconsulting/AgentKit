@@ -63,7 +63,8 @@ package AgentKitCore {
      * through, filtered by the capabilities it requires, and the model settings it validates against
      * the selected model before a session starts, from which the host's vision declaration is derived.
      * Finally it makes a single model call safe and auditable for untrusted text: a completion runs
-     * on a session with no tools, per-call options are honored or refused before anything is sent,
+     * on a session with no tools, per-call options are honored or refused before any session is created
+     * and so before anything is sent,
      * every turn carries call metadata that says when a fact is not reported, and a structured reply is
      * validated against a strict schema derived with System.Text.Json, corrected in the same session a
      * bounded number of times with messages that never quote the reply or the input.

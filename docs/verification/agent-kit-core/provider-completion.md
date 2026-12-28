@@ -20,6 +20,14 @@ the canary appears only in the first user message: never in the instructions, an
 capabilities lack, as a third-party session might not. The scenarios that use it show the completion API
 refusing the option on its own, before any message is sent.
 
+**The factory declares, and the preflight reads it.** The recording factory declares the capabilities of the
+sessions it creates and counts how many it created. A scenario for an option the factory does not declare
+asserts the refusal **and that the factory created no session**, so no session needed disposing and nothing was
+sent. A second factory, narrower on the session than on the factory declaration, shows the in-session check
+still refusing, with the session created, disposed and nothing sent. A legacy factory that implements only the
+original `CreateAsync` shows the default declaration: it refuses every option before creating a session and
+still serves a plain call.
+
 **The system path.** One system test in `AgentKitCoreTests.cs` drives the typed call end to end against a
 fake that first echoes the hostile input in a wrong reply, then answers correctly, and asserts that no tools
 were offered, that the input was only the first message, and that the correction held no hostile text.
@@ -45,11 +53,12 @@ the `DemaConsulting.AgentKit.Core.Tests` project.
 
 A unit test run passes when all nine scenarios below pass without error or exception beyond those explicitly
 asserted. Any session created with a tool or with history; any input found in the instructions or in a
-correction; any option reaching a session that does not honor it, or any option refused after a message was
-sent; any session left undisposed; any reply read as valid that is not, or an invalid reply that is not
-corrected within the bound; any more or fewer attempts than the configured corrections allow; any attempt
-missing its own metadata or the mode its call ran in; and any malformed argument that is accepted each
-constitute a failure.
+correction; any option reaching a session that does not honor it; any option the factory does not declare, or
+value outside a limit it declares, that creates a session or is sent; any option a narrower session refuses
+after a message was sent; any session that was created and left undisposed; any reply read as valid that is not,
+or an invalid reply that is not corrected within the bound; any correction sent to the model that is not
+bounded; any more or fewer attempts than the configured corrections allow; any attempt missing its own
+metadata or the mode its call ran in; and any malformed argument that is accepted each constitute a failure.
 
 ### Test Scenarios
 
@@ -85,15 +94,23 @@ and is not changed.
 **Tests**:
 
 - `ProviderCompletion_CompleteAsync_OptionsReachTheSession`
-- `ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeSendingAndDisposes`
+- `ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession`
+- `ProviderCompletion_CompleteAsync_SeedOutsideTheDeclaredRange_ThrowsBeforeCreatingASession`
+- `ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall`
+- `ProviderCompletion_CompleteAsync_SessionNarrowerThanFactory_StillRefusesBeforeSendingAndDisposes`
 - `ProviderCompletion_CompleteAsync_InMemoryFactory_RefusesAnyOption`
-- `ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeSending`
+- `ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeCreatingASession`
 
-Error path. A session honoring every option receives the options object the caller passed. Against a session
-that declares only a seed and does not check options itself, a temperature is refused with
-`ProviderOptionNotSupportedException` naming it, no message is sent, and the session is disposed; the typed
-call does the same. The in-memory factory, which honors nothing, answers a plain call as `in-memory` with no
-usage reported and refuses a seed option.
+Error path. A session honoring every option receives the options object the caller passed. Against a factory
+that declares only a seed, a temperature is refused with `ProviderOptionNotSupportedException` naming it, the
+factory has created **no session** and nothing was sent; the typed call does the same. A seed outside a range
+the factory declares (a 32-bit one, for the scenario) is refused with `ArgumentOutOfRangeException` before any
+session exists and is never narrowed, while the bound itself reaches the session unchanged. A factory that
+implements only the original member declares nothing under `unknown`, so it refuses any option with no
+session created, yet a plain call with no options is answered. When the factory declares an option that
+its session does not honor, the in-session check still refuses it, no message is sent and the session,
+which was created, is disposed. The in-memory factory, which honors nothing, answers a plain call as
+`in-memory` with no usage reported and refuses a seed option without having recorded a session.
 
 #### AgentKitCore-ProviderCompletion-ChoosesEnforcementMode: Native When Offered, Prompt Otherwise
 
@@ -101,13 +118,15 @@ usage reported and refuses a seed option.
 
 - `ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema`
 - `ProviderCompletion_CompleteAsyncOfT_PromptOnlyProvider_UsesPromptMode`
-- `ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeSending`
+- `ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeCreatingASession`
+- `ProviderCompletion_CompleteAsyncOfT_ModeIsChosenFromTheFactoryDeclaration`
 
 A provider that can enforce a schema receives, on both attempts, a strict schema response format with the
 sanitized schema name and the caller's token ceiling, and the metadata says `Native`. A provider that cannot
 receives free text and the metadata says `Prompt`. A prompt preference wins against a capable provider; a
-native preference against an incapable one is refused naming `JsonSchemaResponse`, with nothing sent and the
-session disposed.
+native preference against an incapable one is refused naming `JsonSchemaResponse`, with **no session created**
+and nothing sent. The mode follows the factory's declaration alone: a factory declaring `JsonSchemaResponse`
+yields `Native` and one declaring nothing yields `Prompt`, whatever the session it creates would declare.
 
 #### AgentKitCore-ProviderCompletion-FailsBeforeCreatingASession: A Known Mistake Costs Nothing
 
@@ -116,24 +135,31 @@ session disposed.
 - `ProviderCompletion_CompleteAsync_InvalidOption_ThrowsBeforeCreatingASession`
 - `ProviderCompletion_CompleteAsyncOfT_UnsupportedType_ThrowsBeforeCreatingASession`
 - `ProviderCompletion_CompleteAsyncOfT_CallerResponseFormat_IsRefused`
+- `ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession`
+- `ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeCreatingASession`
 
 Error path. A non-positive token ceiling, a dictionary type outside the supported subset, and a typed call
 whose options set a plain-JSON response format are each refused with `ArgumentOutOfRangeException`,
-`NotSupportedException` and `ArgumentException` respectively, and the factory has created no session.
+`NotSupportedException` and `ArgumentException` respectively, and the factory has created no session. An
+option the factory does not declare is refused the same way in both forms, with the factory's session count
+still zero.
 
 #### AgentKitCore-ProviderCompletion-CorrectsInTheSameSession: A Correction Holds No Untrusted Text
 
 **Tests**:
 
 - `ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText`
+- `ProviderCompletion_CompleteAsyncOfT_HugeUnexpectedObject_CorrectionSentToTheModelIsBounded`
 - `ProviderCompletion_CompleteAsyncOfT_BusinessRule_DrivesACorrection`
 - `AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection`
 
 The first reply repeats the canary as a value and as a property name. One session receives two messages: the
 input and a correction that starts with the fixed opening, ends with the fixed closing, names the offending
 path and does not contain the canary. The first attempt is recorded invalid with its reply text and errors,
-and the second is the result. A well-formed reply that breaks the caller's rule is corrected with the
-caller's message, recorded as a business-rule error.
+and the second is the result. A first reply whose object carries tens of thousands of unexpected properties is
+answered with a correction whose length is within the bound, that holds the fixed template and no canary, and
+the call then succeeds on the valid second reply. A well-formed reply that breaks the caller's rule is
+corrected with the caller's message, recorded as a business-rule error.
 
 #### AgentKitCore-ProviderCompletion-BoundsAndRecordsEveryAttempt: Exhaustion Carries Every Attempt
 
@@ -155,11 +181,11 @@ mode, and the result's metadata is the last attempt's.
 
 - `ProviderCompletion_CompleteAsync_Canceled_Throws`
 - `ProviderCompletion_CompleteAsyncOfT_CanceledBetweenAttempts_StopsAndDisposes`
-- `ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeSendingAndDisposes`
+- `ProviderCompletion_CompleteAsync_SessionNarrowerThanFactory_StillRefusesBeforeSendingAndDisposes`
 
 A token canceled before the call cancels it. A token canceled while the first, invalid, reply is produced
-stops the typed call before a second message is sent and the session is disposed. A refused option disposes
-the session.
+stops the typed call before a second message is sent and the session is disposed. An option only the
+created session refuses disposes that session; an option the factory refuses has no session to dispose.
 
 #### AgentKitCore-ProviderCompletion-RejectsNullArguments: A Missing Argument Is Refused
 

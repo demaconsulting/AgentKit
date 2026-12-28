@@ -184,6 +184,33 @@ sections:
               - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
               - CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession
 
+          - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
+            title: >-
+              The factory shall declare, without creating a session or doing any I/O, exactly the
+              per-call options its sessions honor — the AI-credit limit, at least 30, always, and the
+              tool-turn limit only when the version of the runtime the host started is verified to
+              honor it, so that an empty or unparseable version declares no tool-turn limit — and a
+              call that asks for anything else shall be refused before a model session is created.
+            justification: |
+              A refusal that comes from a session arrives after the runtime has been asked to create
+              one, which is a model session opened, and possibly billed, for a call that could never
+              have run. The factory already holds what decides the question: the runtime's version was
+              read from the runtime's own status when the host started the runtime, which launched the
+              CLI and started the client before any factory existed, so declaring from it needs no
+              session and no further call. The factory and each session it creates build their
+              declaration with one function, so the factory can never promise more than a session
+              honors. A version the library cannot read is not a verified version, so the tool-turn
+              limit fails closed there, as it does on a session. The credit minimum is a limit in the
+              declaration rather than a check inside a session, so a ceiling below 30 is refused with
+              the other unsupported values, with the minimum named, before any session exists.
+            tests:
+              - CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate
+              - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing
+              - ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession
+              - ProviderCompletion_CompleteAsync_OnCopilot_MaxAiCreditsBelowTheMinimum_CreatesNoSession
+              - ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession
+              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession
+
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection
             title: >-
               The factory shall refuse a model named both by name and by selection, a window

@@ -20,6 +20,8 @@ The default interface members are the one place the interface has behavior of it
 verified through a hand-written `LegacyProviderSession` in `CompletionTestDoubles.cs`, which implements
 only the members that existed before per-call options and therefore inherits the defaults. It counts the
 sends that reach it, so a refused option is shown to have been refused before the original send ran.
+The factory's default `Capabilities` is verified the same way through a legacy factory that implements only
+`CreateAsync` and counts the sessions it creates, so reading the declaration is shown to create none.
 The turn's metadata is verified by constructing turns with and without metadata.
 
 Ownership and disposal behavior is verified at the compacting-session level because that unit adopts
@@ -42,7 +44,8 @@ Unit tests reside in `ProviderSessionTests.cs`, with usage and ownership evidenc
 A unit test run passes when every scenario below passes without error or exception beyond those
 explicitly asserted. Any seed that aliases caller-owned collections, any turn that omits or
 duplicates its answer, any malformed seed or turn accepted, any session inheriting the defaults that
-honors an option or forwards a call that sets one, or any turn whose metadata is null or replaces
+honors an option or forwards a call that sets one, any factory inheriting the default that declares an option
+or creates a session when its declaration is read, or any turn whose metadata is null or replaces
 what an adapter supplied constitutes a failure.
 
 ### Test Scenarios
@@ -96,6 +99,15 @@ unit, which owns the type.
 A session implementing only the original members declares no option, under the provider name `unknown`.
 A send asking for a seed is refused with `ProviderOptionNotSupportedException` and the session's own send
 is not called. A send with the default options reaches the original send once and returns its answer.
+
+#### AgentKitCore-ProviderSession-FactoryDeclaresCapabilities: A Factory Declares Before It Creates
+
+**Test**: `IProviderSessionFactory_Capabilities_DefaultDeclaresNothingWithoutCreatingASession`
+
+A factory implementing only the original `CreateAsync` declares no option under the provider name `unknown`,
+and no limit beyond each option's own range. Reading the declaration, repeatedly, leaves the factory's creation
+count at zero: no session is created and nothing is sent. The same factory still creates a session when asked
+to, so a plain call is unaffected.
 
 #### AgentKitCore-ProviderSession-TurnCarriesMetadata: A Turn Always Describes Its Call
 

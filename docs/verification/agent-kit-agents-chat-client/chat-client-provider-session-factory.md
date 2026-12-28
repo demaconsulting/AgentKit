@@ -57,8 +57,10 @@ occupancy that is a total across a turn's requests rather than its last prompt, 
 reporting a figure its predecessor left behind, any turn reaching the provider without the selected
 model or effort, or any invalid argument, any selection the client cannot apply, or any selection
 whose window differs from a stated window, accepted rather than refused, any factory without a window
-refused, or any declared capability set other than the one the host gave or the default constitutes a
-failure.
+refused, or any declared capability set other than the one the host gave or the default, with the Ollama seed
+range where the provider name is `ollama`, any usage requirement that does not default from the window or
+cannot be overridden either way, or any seed outside a declared range that reaches a session or the wire
+constitutes a failure.
 
 ### Test Scenarios
 
@@ -140,15 +142,35 @@ so making the window optional did not make the validation optional.
 **Tests**:
 
 - `ChatClientProviderSessionFactory_Capabilities_DefaultSetAndProviderName`
+- `ChatClientProviderSessionFactory_Capabilities_OllamaClient_DeclaresTheThirtyTwoBitSeedRange`
 - `ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd`
 
 The first builds a factory over a client publishing the provider name "acme" and asserts the declared
 capabilities carry that name and exactly the default set — the output-token ceiling, temperature, seed,
-JSON response and JSON-schema response — and that a client publishing nothing yields the name
-"unknown". The second runs the tool-free completion API over a factory with no window and asserts no
+JSON response and JSON-schema response — with no seed limit, and that a client publishing nothing yields
+the name "unknown". The second builds the factory over clients publishing the provider name `ollama` (in
+several letter cases) and asserts the declaration carries the seed range `int.MinValue` to `int.MaxValue`,
+that the bounds are accepted and a seed outside them is refused with `ArgumentOutOfRangeException` by the
+factory's `Capabilities` alone, before any session exists; a provider that is not Ollama
+keeps the full range, and a `supportedOptions` set without the seed still refuses the seed. The third runs
+the tool-free completion API over a factory with no window and asserts no
 tool reached the client, the instructions traveled as the system message while the input traveled
-only as the user message, and the metadata carried the usage and effective options. These tests are
-in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
+only as the user message, and the metadata carried the usage and effective options. The first and third
+are in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession: Usage Defaults From the Window
+
+**Tests**:
+
+- `ChatClientProviderSessionFactory_Constructor_RequireUsage_DefaultsFromTheWindow`
+- `ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings`
+
+Behavioral, over a client that answers without reporting usage. A factory built with a window and no
+`requireUsage` setting yields sessions that refuse the first turn with `InvalidOperationException`; one built
+with no window yields sessions that accept the same answer with usage recorded as not reported. An explicit
+`false` accepts with a window, and an explicit `true` refuses with none, so the setting overrides the
+default either way. The second scenario, which shares the test file of the session, shows the refusal naming
+`requireUsage` and `windowTokens`.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-PromotesToolReturnedImages: A Returned Image Is Seen
 

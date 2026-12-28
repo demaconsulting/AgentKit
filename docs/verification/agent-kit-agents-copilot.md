@@ -446,7 +446,19 @@ empty allow-list with the shell built-ins excluded by name; the hostile text is 
 and is the only prompt sent. The result carries the answer and metadata naming the provider, the model the
 scripted usage event reported, the runtime version, the tokens it counted, the finish reason and the
 credit limit as applied, which the channel received once. A second call that sets the output-token limit
-is refused with the typed exception naming it, and the session that call opened is asked nothing at all.
+is refused with the typed exception naming it before any session is created: the scripted runtime records
+no session configuration and no opened channel for it, so nothing was created and nothing was sent; only
+the first call's single session exists.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
+
+Also verifies `AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable`. A theory over every
+option Copilot cannot carry, run through `CompleteAsync` over the factory on a scripted runtime: each is
+refused with the typed exception naming it, and the runtime recorded no create request, no channel and no
+prompt. The refusal is read from the factory's declaration, built from the version the host's earlier
+`CopilotRuntime.StartAsync` already reported, so `CompleteAsync` started nothing. The credit-minimum and
+native-structured-output cases, and the declaration's version gate, are in *CopilotProviderSessionFactory Unit
+Verification Design*.
 
 ## Acceptance Criteria
 
@@ -470,7 +482,8 @@ custom-qualified allow-list or the requests its default handler approves, or any
 deliver its preview and the page it names constitutes a failure.
 So does a model listed without a capability the application required, the automatic choice listed, or a
 session configured without the chosen model, effort or tier, any session created with no tools that exposes a tool
-or whose built-ins are not excluded by name, any option Copilot cannot carry that is accepted or reaches the runtime,
+or whose built-ins are not excluded by name, any option Copilot cannot carry that is accepted, that creates a
+session or that reaches the runtime,
 any credit limit that is not set before the prompt, any tool-turn limit declared on a runtime the gate does not
 verify, or any call metadata that records a figure the runtime did not report.
 

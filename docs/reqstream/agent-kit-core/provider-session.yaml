@@ -82,6 +82,24 @@ sections:
             tests:
               - IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls
 
+          - id: AgentKitCore-ProviderSession-FactoryDeclaresCapabilities
+            title: >-
+              The unit shall let a provider session factory declare, without creating a session or doing
+              any I/O, the options and value limits its sessions honor, and shall give a factory that
+              implements only the original member a declaration of no option under the provider name
+              unknown.
+            justification: |
+              Refusing an unsupported option before any session exists needs the answer before a session
+              exists, and for some providers creating a session opens a model session that costs time
+              and may cost money. The factory already knows what it creates, so it declares it, never
+              wider than its sessions, and a fact only learned at run time must be known to the factory
+              when it is constructed or be left undeclared. A default interface member keeps a factory
+              written before this declaration compiling, and it fails safe: such a factory honors no
+              option, so a call that asks for one is refused rather than silently dropped, while a plain
+              call is served exactly as before.
+            tests:
+              - IProviderSessionFactory_Capabilities_DefaultDeclaresNothingWithoutCreatingASession
+
           - id: AgentKitCore-ProviderSession-TurnCarriesMetadata
             title: >-
               The unit shall let a provider turn carry the metadata of its call, and shall give a turn

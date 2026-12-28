@@ -22,8 +22,8 @@ the point of the double rather than an incidental capability: what this class se
 is under verification, and it is observable nowhere else. **Usage is scripted because it is the fact
 under test.** A provider reports the input tokens it counted for the prompt it was sent, and this
 class's account of the window comes from nowhere else, so the double reports figures the test chose —
-including, deliberately, no figure at all, which the class either records as not reported or, where
-the host required usage, refuses rather than estimates around.
+including, deliberately, no figure at all, which the class refuses where usage is required (the factory's
+default for a finite window) and otherwise records as not reported, never estimating around it.
 
 Core's session types — `ProviderSessionSeed`, `ProviderTurn`, `TranscriptEntry` and `ContextUsage` —
 are used as themselves rather than stubbed. They are the contract this class implements, and
@@ -42,7 +42,7 @@ application can trip.
 
 Unit tests reside in `ChatClientProviderSessionTests.cs` — the conversation, the occupancy, the
 transcript and the release — and `ChatClientProviderSessionCallTests.cs` — the per-call options, the
-no-tools posture, optional usage, the absent window and the call metadata — with the recording client
+no-tools posture, usage required or optional, the absent window and the call metadata — with the recording client
 in `RecordingChatClient.cs`, all within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
 The call tests assert at the client boundary: the recording client sits where the provider would, so
 what it was handed is what a provider would have received, including whether any tool definition
@@ -64,10 +64,13 @@ A unit test run passes when every scenario below passes without error or excepti
 explicitly asserted. Any seeded message list in the wrong order, any turn that fails to resend the
 accumulated conversation, any occupancy figure that is not the last prompt the provider was sent or
 is not taken against the supplied window, any non-zero reading before a first turn, any turn accepted
-with no usage reported when the host required it, any turn refused for no usage when the host did not,
+with no usage reported when usage is required, which includes any finite window by default, any turn
+refused for no usage when it is not required (no window, or an explicit opt-out), any refusal message that
+does not name `requireUsage` and `windowTokens`, any refused turn that changes the session,
 any tool call recorded without its identifier, any answer recorded twice, any released session that
 accepts a turn, any disposal that reaches the caller's client, any tool definition reaching the
-provider from a session built with none, any option silently dropped or sent after being refused, any
+provider from a session built with none, any option silently dropped or sent after being refused, any seed
+outside a declared range that is sent or narrowed, any
 window reported for a session with none that a conversation could fill, or any call metadata that
 invents a fact the provider did not reveal constitutes a failure.
 
@@ -143,6 +146,8 @@ the two cannot be confused.
 
 - `ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws`
 - `ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn`
+- `ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings`
+- `ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses`
 
 Error path, over a factory built to require usage. The first scripts a client answering normally while
 reporting no usage at all, and asserts the turn fails with an `InvalidOperationException` whose
@@ -151,7 +156,11 @@ type, because a refusal an application cannot act on is no better than the guess
 to make. The second scripts a provider that reports usage on its first turn and none on its second,
 and asserts the first turn stands with its figure and the second is refused rather than inheriting the
 first's — so a provider that stops reporting cannot freeze the occupancy below the rotation threshold.
-The boundary on the other side — one request within a turn reporting none, when an earlier one
+The third is the default: a factory built with a window and no `requireUsage` setting, over a client that
+reports no usage, refuses the first turn with an `InvalidOperationException` whose message names
+`requireUsage` and `windowTokens` and the window figure, and a further turn shows the refused message
+never joined the conversation. The fourth is the explicit side: `requireUsage: true` with no window still
+refuses. The boundary on the other side — one request within a turn reporting none, when an earlier one
 reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
 Verification Design*.
 
@@ -159,14 +168,17 @@ Verification Design*.
 
 **Tests**:
 
-- `ChatClientProviderSession_Send_NoUsageReported_IsRecordedAsNotReportedByDefault`
+- `ChatClientProviderSession_Send_NoWindow_NoUsageReported_IsRecordedAsNotReportedByDefault`
+- `ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates`
 - `ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata`
 
-The first scripts a provider answering with no usage figure to a default factory, and asserts the turn
-stands with its answer, the metadata's usage is explicitly not reported with both counts null, and the
-occupancy stays at zero. The second scripts a provider reporting both counts, then only the output
-count, and asserts the first lands on the metadata whole while the second leaves the input count
-explicitly absent yet the usage as a whole reported.
+The first scripts a provider answering with no usage figure to a factory with no window, and asserts the
+turn stands with its answer, the metadata's usage is explicitly not reported with both counts null, and the
+occupancy stays at zero. The second builds a factory with a window and `requireUsage: false` and asserts the
+same for the turn, and that a `CompactingAgentSession` over it takes several turns and never rotates: the
+documented consequence of the opt-out, that compaction cannot happen without usage. The third scripts a
+provider reporting both counts, then only the output count, and asserts the first lands on the metadata
+whole while the second leaves the input count explicitly absent yet the usage as a whole reported.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction: No Window, No Rotation
 
@@ -201,8 +213,8 @@ per-call options, so the guarantee cannot pass by dropping tools from every sess
 The first asks for an output ceiling, a temperature and a seed larger than 32 bits and asserts each
 reached the provider's chat options unchanged and that no response format was set. The second asks for
 a plain JSON response and a JSON-schema response and asserts the first carried no schema, the second
-carried the schema, its name and description and the strict flag, and the turn's metadata reported the
-native structured-output mode. The third uses a selection carrying an output ceiling of 256: a call
+carried the schema, its name and description and the strict flag under the `strict` key, and the turn's
+metadata reported the native structured-output mode. The third uses a selection carrying an output ceiling of 256: a call
 with none inherits 256 on the wire and on the metadata, and a call asking for 40 sends 40, so the
 per-call value wins over the selection's.
 

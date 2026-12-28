@@ -29,6 +29,8 @@ provider.
   given: large enough that a test not about the window does not accidentally rotate, small enough
   that one which is can reach it cheaply.
 - **`WindowTokens`** (`int`) — Window passed to created sessions.
+- **`Capabilities`** (`ProviderCapabilities`) — The same declaration of no option, shared with the
+  sessions through one internal instance so the two cannot diverge. Reading it creates no session.
 - **`Sessions`** (`IReadOnlyList<InMemoryProviderSession>`) — Snapshot of created sessions, oldest
   first.
 
@@ -92,7 +94,8 @@ cancellation is observed, history is unchanged.
 contacts nothing.
 
 **Postconditions:** A call that asks for an option is refused by the inherited options-bearing send before
-the responder runs, so nothing is recorded.
+the responder runs, so nothing is recorded. The factory declares the same nothing, so a call made through
+`ProviderCompletion` is refused earlier still, before the factory creates, and records, a session.
 
 #### DisposeAsync()
 
@@ -124,7 +127,7 @@ record under a lock, and return it as `IProviderSession`.
 - **Cancellation before or after responder execution** — `OperationCanceledException` propagates and
   history is unchanged.
 - **Option set on a call** — `ProviderOptionNotSupportedException` propagates before the responder runs,
-  because this session honors none.
+  because this session honors none; through `ProviderCompletion` it propagates before a session is created.
 
 ### Dependencies
 

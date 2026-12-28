@@ -29,12 +29,16 @@ been sent anything yet. That last assertion also pins the pipeline the session f
 replacement sharing its predecessor's prompt-size recorder would report the figure that provoked the
 rotation, and the scenario would fail.
 
-The tool-free single call is proven at the wire: one scenario runs a completion with no window over
-the real OllamaSharp client and reads back the request body Ollama would receive, asserting that no
-tool definition is present, that each per-call option arrives in the field Ollama expects, that the
-input appears only as the user message, and that the metadata returned names what the server
-reported. The unit chapters carry the rest: the options refused before anything is sent, the
-metadata's fallbacks, the optional usage and the absent window.
+The tool-free single call is proven at the wire for both provider families. One scenario runs a completion
+with no window over the real OllamaSharp client and reads back the request body Ollama would receive,
+asserting that no tool definition is present, that each per-call option arrives in the field Ollama expects,
+that the input appears only as the user message, and that the metadata returned names what the server
+reported. A second runs over the real OpenAI chat client, through a test-only reference to
+`Microsoft.Extensions.AI.OpenAI`, and asserts the same absence of tools and the mapped options, including
+that a strict schema really sends `strict: true`. A third shows a seed Ollama cannot represent refused over a
+raw Ollama client, with no request body captured. The unit chapters carry the rest: the options refused
+before any session is created or anything is sent, the metadata's fallbacks, the usage that a finite window
+requires by default and the absent window.
 
 **What is out of automated scope, stated honestly.** A live end-to-end run against a real
 `IChatClient` provider is not automated: the asymmetry the decorator exists for happens at a
@@ -53,7 +57,7 @@ System tests reside in `AgentKitAgentsChatClientTests.cs` within the
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
 - **External services**: None. No provider is contacted and **no network access is used**; the
-  OllamaSharp wire scenario replaces the network with a capturing HTTP handler. The
+  OllamaSharp and OpenAI wire scenarios replace the network with a capturing HTTP handler. The
   image-promotion scenario uses a scripted `IChatClient` that contacts nothing, and the session
   scenarios use a recording `IChatClient` answering from a script
 - **File system**: None; the image is a short byte array held in the test class
@@ -192,8 +196,50 @@ with the canary only in the user message; and the returned metadata names the pr
 model, the 10 input and 3 output tokens the server reported, the finish reason stop and the native
 structured-output mode.
 
-### Model Selection: Every Request of a Turn Carries the Selection
+### Single Call: A Seed Outside Thirty-Two Bits Is Refused Over a Raw Ollama Client and Nothing Reaches the Wire
 
+**Test**: `AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
+
+Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` for a value the provider
+cannot represent, in the documented default composition: a `ChatClientProviderSessionFactory` built directly
+over the raw OllamaSharp client with `CapturingHttpHandler` beneath it and no Ollama decorator. A completion
+asking for a seed of `int.MaxValue + 1` is refused with `ArgumentOutOfRangeException` before any session is
+created, and the handler has recorded no request body, so the seed was neither narrowed nor sent. A seed of
+`int.MaxValue` is accepted and reaches the wire as `2147483647`.
+
+### Session Adapter: A Windowed Provider That Reports No Usage Fails Loudly on the First Turn
+
+**Test**: `AgentKitAgentsChatClient_Session_WindowedProviderReportsNoUsage_FailsLoudlyOnTheFirstTurn`
+
+Verifies `AgentKitAgentsChatClient-SessionAdapter-OccupancyFromTheProvider` for the default that a finite
+window requires usage. A `CompactingAgentSession` over a `ChatClientProviderSessionFactory` built with a
+window and no `requireUsage` setting, over a client that answers without reporting usage, throws
+`InvalidOperationException` on its first `SendAsync`, with a message naming `requireUsage`, rather than
+settling into a session that would silently never rotate.
+
+### Single Call: A Tool-Free Completion Over an OpenAI-Compatible Client Sends No Tools and Maps Its Options
+
+**Tests**:
+
+- `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_SendsNoToolsAndMapsOptions`
+- `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_JsonResponse_SendsJsonObjectFormat`
+- `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_NonStrictSchema_DoesNotAskForStrict`
+
+Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` at the HTTP wire of the
+other provider family. The real OpenAI chat client, adapted with `AsIChatClient`, runs over
+`CapturingHttpHandler` with a test-only reference to `Microsoft.Extensions.AI.OpenAI`. The first test makes a
+tool-free completion asking for an output ceiling of 50, a temperature of 0, a seed of 42 and a strict
+JSON-schema response, over an input carrying a canary string, and asserts the request goes to the chat
+completions path; carries no `tools` key; sends `max_completion_tokens` 50, `temperature` 0 and `seed` 42;
+sends a `response_format` of type `json_schema` with the schema's name, an object schema and **`strict`
+true**; has messages that are exactly a system message and a user message, with the canary only in the user
+message; and returns metadata naming the provider `openai`, the 10 and 3 tokens reported, the finish reason
+stop and the native mode. The second asks for a plain JSON response and asserts the format is `json_object`
+with no schema. The third asks for a non-strict schema and asserts the request does not ask for `strict`.
+These pin the key under which strictness is sent: a different key was once silently ignored and the schema ran
+non-strict.
+
+### Model Selection: Every Request of a Turn Carries the Selection
 **Test**: `AgentKitAgentsChatClient_ModelSelection_EveryRequestOfATurnCarriesTheSelection`
 
 Verifies `AgentKitAgentsChatClient-ModelSelection-AppliedToEveryRequest`. A vision model is bound with
@@ -204,7 +250,7 @@ are `Vision`, so the host's declaration follows the model.
 
 ## Acceptance Criteria
 
-A system-level test run passes when all fourteen scenarios above pass without error or exception beyond
+A system-level test run passes when all seventeen scenarios above pass without error or exception beyond
 those explicitly asserted. Any agent that fails to build, any wrong name, any agent built without the
 image-promoting decorator in its client chain, any tool-returned image that fails to reach the
 provider on a user message, any content instance copied rather than carried, any session occupancy
@@ -215,7 +261,9 @@ altered on its way to the provider or the transcript, any image bytes in an Olla
 contributed tool not offered or run, any reference shared between conversations or lost across a session
 reload, any stored history the reducer hook leaves unreduced, or any request of a turn that reaches
 the provider without the model selection, any tool definition in a tool-free call's request, any
-per-call option missing from the wire, any input text outside the user message, or any call metadata
+per-call option missing from the wire, any strict schema sent without `strict`, any seed outside the provider's
+range that is sent or narrowed, any windowed session that settles without usage by default, any input text
+outside the user message, or any call metadata
 that omits or invents a fact the provider reported constitutes a failure.
 
 ## Supplementary Live Verification

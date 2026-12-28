@@ -27,6 +27,13 @@ silently run the call with a different seed than the one recorded. A seed that d
 with `NotSupportedException` before anything is forwarded, honoring the rule that an option is honored
 or refused, never changed.
 
+**This guard is defense in depth.** `ChatClientProviderSessionFactory` (in AgentKitAgentsChatClient) declares the
+same 32-bit seed range for a client whose metadata names the provider `ollama` and refuses an out-of-range seed
+with `ArgumentOutOfRangeException` before any session is created, on every path (`CompleteAsync`, a session, with or
+without this decorator). This guard remains for a host that wraps a raw client and calls it without that factory.
+The two ranges are intentionally duplicated, because the packages do not reference each other and so cannot share the
+constant; each is tested.
+
 Only whole-response requests are stamped; a streamed request passes through unchanged apart from the
 seed check. Disposing the decorator disposes the client it wraps, as every delegating client does; the
 Ollama client used for the lookup is the caller's and is never disposed here. The class is safe for
@@ -111,7 +118,7 @@ carry, and an entry with no digest all yield no digest, and nothing is cached.
 | Null inner client | `ArgumentNullException` from the delegating base, at composition |
 | Null `api` | `ArgumentNullException`, at composition |
 | Digest lifetime of zero or less | `ArgumentOutOfRangeException`, at composition |
-| Seed outside the 32-bit range | `NotSupportedException` before anything is forwarded |
+| Seed outside the 32-bit range | `NotSupportedException` before anything is forwarded (defense in depth) |
 | Listing fails, or the model is not listed or has no digest | Version not reported; the call succeeds; nothing cached |
 | Cancellation during the lookup | `OperationCanceledException` propagates |
 | The wrapped client fails the request | Propagates unchanged |

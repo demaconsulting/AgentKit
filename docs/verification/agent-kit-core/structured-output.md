@@ -37,7 +37,7 @@ within the `DemaConsulting.AgentKit.Core.Tests` project.
 A unit test run passes when all thirteen scenarios below pass without error or exception beyond those
 explicitly asserted. A correction count outside 0 to 10 that is accepted, or a default other than two;
 a preference that is not honored, or a native preference accepted by a provider that cannot enforce it
-and not refused before sending; an error display that shows a location it does not have or omits one it
+and not refused before a session is created; an error display that shows a location it does not have or omits one it
 has; an attempt that is not recorded or whose metadata is not its own; a business-rule message that
 does not reach the model; serializer options that are changed, ignored, or not used for both the
 schema and the reading; or an exception whose message holds any text from a reply or the input, or
@@ -68,14 +68,18 @@ mode.
 Normal operation. With a provider that cannot enforce a schema, the response format stays free text and
 the result's metadata records prompt mode.
 
-#### AgentKitCore-StructuredOutput-PreferenceSelectsEnforcement: A Preference Is Honored or Refused Before Sending
+#### AgentKitCore-StructuredOutput-PreferenceSelectsEnforcement: A Preference Is Honored or Refused Before a Session Exists
 
-**Test**: `ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeSending`
+**Tests**:
+
+- `ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeCreatingASession`
+- `ProviderCompletion_CompleteAsyncOfT_ModeIsChosenFromTheFactoryDeclaration`
 
 Boundary and error paths. A prompt preference over a capable provider sends free text and records
 prompt mode. A native preference over a provider that cannot enforce a schema throws
-`ProviderOptionNotSupportedException` naming the schema response option, before any message is sent,
-and the session is released.
+`ProviderOptionNotSupportedException` naming the schema response option, before any session is created and
+so before any message is sent: the factory records no session. The mode is chosen from the factory's
+declaration alone, native when it declares the schema response and prompt otherwise.
 
 #### AgentKitCore-StructuredOutput-ErrorsLocateWithoutQuoting: The Display Form Shows the Location Only When Known
 

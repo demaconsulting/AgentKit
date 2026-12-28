@@ -73,6 +73,13 @@ sections:
               before the request leaves honors the rule that an option is honored or refused, never
               changed. A streamed request narrows the same way, so it is refused the same way; the
               bounds of the range are accepted so the refusal is no wider than the fault.
+
+              This guard is defense in depth, not the only check. The chat-client package's session
+              factory declares the same range for a client that reports the provider ollama and
+              refuses an out-of-range seed before a session exists, so a host that composes through
+              that factory never reaches this guard. It stays because a host can wrap a raw client
+              and call it without that factory, and because the packages do not reference each
+              other, so the range is stated here independently.
             tests:
               - OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32
 

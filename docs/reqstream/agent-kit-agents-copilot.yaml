@@ -614,14 +614,21 @@ sections:
       - id: AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable
         title: >-
           The library shall honor the per-call options Copilot can carry, refuse every other option
-          before anything is sent, and return with each call metadata naming the provider, the
-          model the runtime used, the runtime's version, the tokens it counted or that none were
-          reported, the finish reason, the timing and the options the call ran with.
+          before any model session is created and before anything is sent, and return with each call
+          metadata naming the provider, the model the runtime used, the runtime's version, the tokens
+          it counted or that none were reported, the finish reason, the timing and the options the
+          call ran with.
         justification: |
           The Copilot SDK has no maximum output tokens, temperature, seed or JSON setting on a
           request, so a call asking for one is refused rather than quietly run without it: a call
           recorded as seeded or capped that the runtime did not honor would be a false audit record.
-          What the SDK does carry is honored: the credit ceiling is applied to the session
+          The refusal comes from what the provider session factory declares, before a one-call
+          completion creates a model session, so a refused call creates no session and sends nothing.
+          The factory declares from the runtime's version, which the host's earlier start of the
+          runtime already read; starting the CLI client is that earlier step, and the completion
+          starts nothing. A version that cannot be read declares no tool-turn limit.
+          What the SDK does carry is honored: the credit ceiling, which must be at least 30 and is
+          refused below that from the same declaration, is applied to the session
           immediately before the prompt is sent, and the tool-turn limit travels on the request on a
           runtime version verified to honor it, failing closed everywhere else because a runtime that
           ignores the field would leave the caller believing a single-turn call cannot loop. A
@@ -631,6 +638,7 @@ sections:
           reported as absent.
         children:
           - AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
           - AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
           - AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits
           - AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
@@ -641,3 +649,4 @@ sections:
           - AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits
         tests:
           - AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata
+          - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing

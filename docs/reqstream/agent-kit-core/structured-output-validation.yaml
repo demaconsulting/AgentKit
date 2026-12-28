@@ -2,8 +2,9 @@
 # Software Unit Requirements for StructuredOutputValidation
 #
 # These requirements describe the design-level behavior of the StructuredOutputValidation unit: the
-# two-gate check of a model's reply against a strict schema, the bounded business-rule check, and the
-# fixed correction message, none of which ever quotes the reply.
+# two-gate check of a model's reply against a strict schema, the bounded business-rule check, the
+# bounds on the reply, the walk and the report, and the fixed correction message, none of which ever
+# quotes the reply.
 
 sections:
   - title: AgentKitCore Requirements
@@ -95,13 +96,33 @@ sections:
 
           - id: AgentKitCore-StructuredOutputValidation-CapsErrorCount
             title: >-
-              The unit shall report at most twenty errors for one reply.
+              The unit shall report at most twenty errors for one reply, and shall stop walking arrays
+              and object members as soon as twenty are recorded, before building a path or an error for
+              the rest.
             justification: |
               The errors are sent back to the model. A reply that is wrong everywhere, such as a
-              long array of bad items, would otherwise produce a correction that grows with the
-              reply, spending context and cost on repetition the model does not need.
+              long array of bad items or an object of a million unexpected properties, would
+              otherwise produce a correction that grows with the reply, spending context and cost on
+              repetition the model does not need. Stopping the walk at the cap, rather than only
+              truncating the list afterwards, bounds the work and the memory as well as the report.
             tests:
               - StructuredOutputValidation_Validate_ManyProblems_AreCapped
+              - StructuredOutputValidation_Validate_HugeObjectOfUnexpectedProperties_IsCappedAndStopsTraversal
+              - StructuredOutputValidation_Validate_HugeArrayOfWrongItems_IsCapped
+              - StructuredOutputValidation_Validate_NestedHugeContainers_AreCapped
+
+          - id: AgentKitCore-StructuredOutputValidation-BoundsReplyAndWork
+            title: >-
+              The unit shall refuse a reply longer than 1,048,576 characters as a single invalid-JSON
+              error that states the limit and quotes nothing, before parsing, indexing or walking it.
+            justification: |
+              Parsing, locating and walking a reply cost time and memory in proportion to its length, and
+              the provider's output is bounded only if the caller set an output-token ceiling, which is
+              optional. A fixed ceiling on the reply far above any realistic typed answer bounds the
+              work whatever the provider returns, and the one error it reports names the limit so the
+              correction is actionable without carrying any of the reply back to the model.
+            tests:
+              - StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutParsing
 
           - id: AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
             title: >-
@@ -120,11 +141,15 @@ sections:
           - id: AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed
             title: >-
               The unit shall compose the correction message as exactly "Your reply was not valid:
-              " followed by the errors joined by semicolons and ". Reply with only JSON matching
-              the schema.", and nothing else.
+              " followed by at most twenty errors joined by semicolons, cut between errors to at most
+              4,000 characters with the words "further problems omitted" appended when any are left
+              out, and ". Reply with only JSON matching the schema.", and nothing else.
             justification: |
               A correction that is a fixed template over errors that quote nothing is the whole of
               what the model is told after a bad reply. Fixing the wording makes it testable
-              byte for byte and leaves no place for other text to enter.
+              byte for byte and leaves no place for other text to enter. Bounding the described part,
+              cutting only between errors and saying so, keeps the correction small however many errors,
+              or however long a schema-derived list of allowed names, it would otherwise carry.
             tests:
               - StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText
+              - StructuredOutputValidation_CorrectionMessage_ManyLongErrors_IsBoundedAndKeepsTheTemplate

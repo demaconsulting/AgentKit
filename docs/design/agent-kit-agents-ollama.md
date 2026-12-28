@@ -38,7 +38,9 @@ name — the same tag can point at different weights after a pull — so the cal
 digest of the model that actually answered, which Ollama's listing of installed models carries and its
 description endpoint does not. And the Ollama client library narrows a 64-bit seed to 32 bits without
 checking, which would run a call with a different seed than the one recorded; such a seed has to be
-refused rather than changed. Both are Ollama-specific, so both live here.
+refused rather than changed. This package refuses it in the decorator, and `ChatClientProviderSessionFactory`
+declares the same range for an Ollama client and refuses it first, before a session exists; the decorator's
+refusal is defense in depth for a raw client called without that factory. Both are Ollama-specific, so both live here.
 
 Ollama will answer, and will take direction, but only through Ollama's own APIs — which is what
 makes this a package rather than a helper inside the chat-client adapter. That adapter serves every
@@ -167,7 +169,9 @@ writes nothing, and holds no state between calls beyond the call-metadata decora
 digest cache.
 
 A second, smaller risk is a call recorded as made with a seed or by a model it was not. Two measures
-bound it: **a seed Ollama would silently change is refused** before anything is sent, and **a model
+bound it: **a seed Ollama would silently change is refused** before anything is sent (first by the chat-client
+adapter's session factory, which declares the 32-bit range for an Ollama client, and then by this package's decorator
+as defense in depth), and **a model
 version is stamped only when found** — a missing digest is reported as not reported, never invented,
 and never fails the call it describes.
 

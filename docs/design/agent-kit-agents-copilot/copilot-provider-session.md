@@ -70,14 +70,17 @@ session's event handler would answer turns and report no occupancy at all. See
   `Capabilities`. Invariant: always the credit limit (`MaxAiCredits`); the tool-turn limit
   (`MaxToolTurns`) only when the runtime version is verified to honor it (`CopilotCli.HonorsMaxToolTurns`);
   never output tokens, temperature, seed, JSON response or JSON schema, which the Copilot SDK has no
-  setting for.
+  setting for. Its `Limits.MinAiCredits` is `MinimumAiCredits`. Built by the internal static
+  `CapabilitiesFor(honorsMaxToolTurns)`, which `CopilotProviderSessionFactory` also uses for its own
+  `Capabilities`, so a factory can never declare more than its sessions honor.
 - **`_runtimeVersion`** (`string?`) — The runtime's version as it reported, recorded on every call's
   metadata; null when it reported none, in which case the version the runtime states at session start
   is used.
 - **`_requestedModel`** (`string?`) — The model the host asked for, the last fallback for the metadata's
   model.
 - **`_timeProvider`** (`TimeProvider`) — The clock timing each call; the system clock outside a test.
-- **`MinimumAiCredits`** (`const double`, 30) — The smallest credit limit the SDK documents accepting.
+- **`MinimumAiCredits`** (`const double`, 30) — The smallest credit limit the SDK documents accepting,
+  declared as the `MinAiCredits` limit of the capabilities rather than checked inside `SendAsync`.
 - **`IsReleased`** (`bool`) — Whether this session has been released. Invariant: once true, never
   false again.
 - **`ProvisionalWindowTokens`** (`const int`, one) — The window reported before the runtime has
@@ -94,7 +97,7 @@ seed produced until the first turn carries it.
 ceiling where the host stated one, the composed history preamble where the seed carried history, and
 the runtime's sign-in, whose tokens the session's refusals redact, the runtime's version, whether that
 version is verified to honor a per-request tool-turn limit, the model the host asked for and the clock;
-the capabilities are derived from the last of the gate.
+the capabilities are derived from the last of the gate through `CapabilitiesFor`.
 There is nothing else to do: the confinement and the instructions were settled when the session was
 created, so a constructed session is ready to take its first turn.
 
@@ -144,8 +147,10 @@ exactly what it is. Reading it contacts nothing and cannot fail.
 
 #### Capabilities
 
-Published `ProviderCapabilities` for provider `copilot`, as above. Core's `CompleteAsync` and every
-caller read it to decide, before a session is asked anything, whether an option is honored.
+Published `ProviderCapabilities` for provider `copilot`, as above, including the credit minimum as a limit.
+`CopilotProviderSessionFactory.Capabilities` declares the same value, so Core's `CompleteAsync` refuses an
+unsupported option or an out-of-limit credit ceiling before it creates a session, and this session's own check
+in `SendAsync` is the second line, for a caller that drives a session directly.
 
 #### SendAsync(string message, CancellationToken cancellationToken)
 
@@ -157,9 +162,10 @@ Delegates to the options overload with `ProviderCallOptions.Default`.
 carry and refusing the rest.
 
 **Algorithm:** Reject a null message or options and a released session. Validate the options and check them against
-`Capabilities`: an option not declared throws `ProviderOptionNotSupportedException` naming it, **before anything is
-asked of the runtime**, and a credit limit below `MinimumAiCredits` throws `ArgumentOutOfRangeException` naming the
-minimum. Then reject a session already found unusable and a canceled token. Tell the observer a turn is starting, which
+`Capabilities` — the one check refuses both an undeclared option and an out-of-limit value: an option not declared
+throws `ProviderOptionNotSupportedException` naming it, **before anything is asked of the runtime**, and a credit
+limit below the declared minimum (`MinimumAiCredits`) throws `ArgumentOutOfRangeException` naming the minimum. Then
+reject a session already found unusable and a canceled token. Tell the observer a turn is starting, which
 discards anything the last one left behind, and take the start time. If a credit limit was asked for, set it on the
 session through the channel **before the prompt is handed over**; a failure there is relayed redacted but does **not**
 retire the session, because nothing has been sent, the seeded record has not been consumed and the runtime and the

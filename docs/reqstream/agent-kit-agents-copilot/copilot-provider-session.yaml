@@ -251,6 +251,10 @@ sections:
               the request and works only on a runtime that reads the field, so it is declared only on
               a version the library has verified, and fails closed otherwise. The Copilot SDK has no
               setting for output tokens, temperature, seed or a JSON response, so none is declared.
+              The smallest credit limit the SDK accepts is part of the declaration, as a limit, so
+              it can be checked wherever the declaration is read, including before a session exists.
+              The session builds its declaration with the same function as the factory that creates
+              it, so the two cannot disagree.
             tests:
               - CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits
               - CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns
@@ -269,19 +273,21 @@ sections:
               fault. Copilot cannot be asked to enforce a JSON schema, so a typed call on it states the
               schema in the instructions and validates the reply afterwards, and a caller that insists
               on native enforcement is refused before a session is asked anything.
+
+              The factory refuses a one-call completion's unsupported option before it creates a
+              session at all, which is the first line; the session's own refusal stays as the second,
+              for a caller that drives a session directly and for a session narrower than its factory.
             tests:
               - CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent
               - CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent
-              - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_IsRefusedWithNothingSent
               - ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession
-              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_IsRefusedBeforeAnythingIsSent
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits
             title: >-
               The session shall send an accepted tool-turn limit on the request, shall set an accepted
               credit limit on the session immediately before the prompt is sent, shall refuse a credit
-              limit below the smallest the SDK documents, and shall leave the session unchanged when
-              the runtime refuses the limit.
+              limit below the smallest the SDK documents as a limit of its declaration, and shall
+              leave the session unchanged when the runtime refuses the limit.
             justification: |
               The tool-turn limit is a property of one request and travels with it; a call without one
               sends none, so the session's own default stays in force. The credit limit is a property
@@ -289,7 +295,9 @@ sections:
               runtime that refuses it — below its minimum, or below what the session has already used
               — has seen nothing: the seeded record has not been consumed and the session is not
               retired, so the caller can retry on it. A value below the SDK's documented minimum is
-              refused with that minimum named instead of as a remote error. A failure setting the limit
+              refused with that minimum named instead of as a remote error: the minimum is a limit in
+              the session's capabilities, so the check is the declaration's, the same one that refuses
+              it before a session is created. A failure setting the limit
               is relayed redacted, like every runtime failure, because an RPC error can quote a token.
             tests:
               - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest

@@ -103,39 +103,49 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage
             title: >-
-              The unit shall, when the host asked for usage to be required, refuse a turn in which
-              no request it made reported token usage, with a message naming the missing fact and
-              what the application can do about it.
+              The unit shall, when usage is required, which its factory makes the default for a session
+              with a finite window, refuse a turn in which no request it made reported token usage, with
+              a message naming the missing fact, the window, the settings requireUsage and windowTokens,
+              and what the application can do about it, and shall change nothing in the session when it
+              refuses.
             justification: |
-              A host that drives rotation from usage depends on the figure: estimating an absent one
-              would mean guessing forever at the single fact the whole arrangement turns on, and a
-              session that quietly never rotates is the failure that host cannot see. Asking for
-              usage to be required lets such a host learn of a provider that reports none on its
-              first turn, which is the turn an application can act on, with a message that names the
-              remedy. A single later request reporting none, within a turn made of several, leaves the
-              last figure that was true standing rather than failing a turn the session was already
-              able to measure; a whole later turn reporting none is refused rather than inheriting
-              the earlier turn's figure.
+              A session with a finite window can compact only by reading how full it is from the
+              provider's usage: estimating an absent figure would mean guessing forever at the single
+              fact the whole arrangement turns on, and a session that quietly never rotates is the
+              failure its host cannot see. Requiring usage by default for a windowed session lets a host
+              learn of a provider that reports none on its first turn, which is the turn an application
+              can act on, with a message that names both settings and the remedy: a client that reports
+              usage, or an explicit opt-out for a conversation that need not compact. A single later
+              request reporting none, within a turn made of several, leaves the last figure that was
+              true standing rather than failing a turn the session was already able to measure; a whole
+              later turn reporting none is refused rather than inheriting the earlier turn's figure. An
+              explicit requirement with no window refuses too, because the host asked for it.
             tests:
               - ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws
               - ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn
+              - ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings
+              - ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
             title: >-
-              The unit shall, by default, let a turn stand when the provider reported no token
-              usage, recording that usage as not reported and leaving the occupancy at zero rather
-              than estimating it, and shall record the input and output tokens a provider did
-              report on the turn's call metadata.
+              The unit shall, for a session with no window or one whose factory opted out of requiring
+              usage, let a turn stand when the provider reported no token usage, recording that usage as
+              not reported and leaving the occupancy at zero rather than estimating it, so that a
+              windowed session that opted out never rotates, and shall record the input and output
+              tokens a provider did report on the turn's call metadata.
             justification: |
               A single, tool-free call has no conversation to compact, so refusing it for want of a
-              usage figure would punish a caller that never needed one. The audit record is where
-              usage matters for such a call, and it must say what the provider revealed and no more:
+              usage figure would punish a caller that never needed one. A host with a window that
+              explicitly opts out states that its conversation need not compact. The audit record is
+              where usage matters in both cases, and it must say what the provider revealed and no more:
               an absent figure is recorded as absent, never as zero and never as a guess, and a
               provider that reports only one of the two counts leaves the other explicitly absent. The
               occupancy stays at zero so a session over such a client never rotates on an invented
-              figure.
+              figure; compaction cannot happen without usage, and that consequence of the opt-out is
+              documented rather than hidden.
             tests:
-              - ChatClientProviderSession_Send_NoUsageReported_IsRecordedAsNotReportedByDefault
+              - ChatClientProviderSession_Send_NoWindow_NoUsageReported_IsRecordedAsNotReportedByDefault
+              - ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates
               - ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
@@ -177,7 +187,9 @@ sections:
               provider, so each option has to reach the provider in the field the chat abstraction
               maps for it. The per-call ceiling is the more specific statement, so it wins over a
               selection's. An option left unset leaves the client's and the selection's own values in
-              force rather than overwriting them with a default.
+              force rather than overwriting them with a default. Strictness travels under the key the
+              OpenAI-compatible mapping reads, strict, so a strict schema is asked for on the wire
+              rather than silently run non-strict.
             tests:
               - ChatClientProviderSession_Send_Options_AreForwardedToTheProvider
               - ChatClientProviderSession_Send_ResponseFormats_MapToChatResponseFormats
@@ -186,21 +198,25 @@ sections:
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending
             title: >-
               The unit shall validate the per-call options and check them against the capabilities
-              the factory declared before it makes any request, refusing an invalid option or one the
-              client was not declared to honor, and shall change nothing in the session when it
-              refuses.
+              the factory declared before it makes any request, refusing an invalid option, one the
+              client was not declared to honor and a value outside the limits declared, such as an
+              Ollama seed beyond 32 bits, and shall change nothing in the session when it refuses.
             justification: |
               An option the provider quietly ignores is worse than one refused: a caller who asked
               for a seed or a schema and was not told it was dropped would record a call as
-              reproducible or structured when it was neither. Refusing before anything is built or
-              sent costs no call, leaves no message the provider saw but the transcript does not
-              record, and names the option and the provider so the host can act. The runtime-only
+              reproducible or structured when it was neither, and a seed narrowed to fit a smaller
+              integer would run a different call from the one recorded. Refusing before anything is
+              built or sent costs no call, leaves no message the provider saw but the transcript does
+              not record, and names the option and the provider so the host can act. The runtime-only
               options, a tool-turn ceiling and a spend ceiling, are outside what a stateless chat
               client can honor, so the default declaration refuses them rather than ignoring them.
+              This check is the one a session used directly relies on; a one-shot call is refused
+              earlier, from the same declaration on the factory, before any session is created.
             tests:
               - ChatClientProviderSession_Send_UnsupportedOption_ThrowsBeforeAnyRequestAndChangesNothing
               - ChatClientProviderSession_Send_RuntimeOnlyOptions_AreRefusedByDefault
               - ChatClientProviderSession_Send_InvalidOption_ThrowsBeforeAnyRequest
+              - ChatClientProviderSession_Send_OllamaSeedOutsideThirtyTwoBits_ThrowsBeforeAnyRequestAndChangesNothing
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata
             title: >-

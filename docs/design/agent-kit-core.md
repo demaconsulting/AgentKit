@@ -68,9 +68,9 @@ The system consists of:
   adapter: the seed, the turn, the session that answers for its own window, and the factory
 - **InMemoryProviderSession Unit**: A provider session that contacts nothing, so the engine can be
   exercised end to end without a live model
-- **ProviderCallOptions Unit**: The per-call options a call may carry, the capabilities an adapter
-  declares for them, and the typed refusal, before anything is sent, of an option an adapter does not
-  honor
+- **ProviderCallOptions Unit**: The per-call options a call may carry, the capabilities and value limits an
+  adapter declares for them, and the typed refusal, before anything is sent, of an option or value an
+  adapter does not honor
 - **ProviderCallMetadata Unit**: What one call did, recorded for audit — provider, model, version,
   tokens with an explicit not-reported, finish reason, timing, effective options and structured-output
   mode
@@ -369,12 +369,18 @@ adapter's design to state; Core fixes only what the library asks for.
 
 **Options are honored or refused, never ignored.** A call may carry `ProviderCallOptions` (an
 output-token ceiling, temperature, seed, a JSON or JSON-schema response format, and the Copilot
-runtime's tool-turn and credit ceilings). A session declares the options it honors through
-`ProviderCapabilities`, and an option outside that set is refused with
-`ProviderOptionNotSupportedException` before any request exists. `IProviderSession` gained two default
-interface members, `Capabilities` and an options overload of `SendAsync`, whose defaults declare
-nothing and refuse every option, so an adapter written before options existed keeps compiling and fails
-safe instead of dropping an option.
+runtime's tool-turn and credit ceilings). A provider session factory declares the options its sessions
+honor, and the value limits within them (`ProviderOptionLimits`: the seed range, the minimum AI-credit
+ceiling), through `ProviderCapabilities` on `IProviderSessionFactory.Capabilities`, which is readable
+without creating a session or doing I/O. `CompleteAsync` checks the options against that declaration
+**before it creates any session**: an option outside the set is refused with
+`ProviderOptionNotSupportedException`, and a value outside a limit with `ArgumentOutOfRangeException`
+(never narrowed to fit), so a refused call creates no session and sends nothing. The session's own
+declaration is checked as well, as defense in depth: a session narrower than its factory still refuses,
+and is disposed, before anything is sent. `IProviderSession` and `IProviderSessionFactory` gained default
+interface members (`Capabilities`, and on the session an options overload of `SendAsync`), whose
+defaults declare nothing and refuse every option, so an adapter written before options existed keeps
+compiling and fails safe instead of dropping an option.
 
 **Every turn is described.** `ProviderTurn.Metadata` is never null. It records the provider, the model
 that answered, its version where the provider reveals one, the tokens consumed, the finish reason, the
@@ -384,14 +390,18 @@ distinct from unknown tokens. The record carries no message text, so it can be l
 
 **A typed reply is validated, and corrected without repeating untrusted text.** `CompleteAsync<T>`
 derives a strict schema from `T` with System.Text.Json, states it in the application's instructions, and
-asks the provider to enforce it natively when the adapter declares `JsonSchemaResponse` (otherwise the
-mode is prompt). The reply is validated by a schema-guided walk that reports every problem by JSON path,
-line and position, then by strict System.Text.Json deserialization, which is the authoritative gate,
+asks the provider to enforce it natively when the factory declares `JsonSchemaResponse` (otherwise the
+mode is prompt; the choice, and a refusal of a required native mode, are made from the factory's
+declaration before any session exists). The reply is validated by a schema-guided walk that reports every
+problem by JSON path, line and position, then by strict System.Text.Json deserialization, which is the
+authoritative gate,
 then by an optional business-rule delegate. An invalid reply is answered, in the same session, with the
 fixed message `Your reply was not valid: <errors>. Reply with only JSON matching the schema.`, at most
 `MaxCorrections` times (default 2). The errors are fixed templates filled with schema names, so nothing
 the input or the reply said travels round the loop; the only exception is a message the caller's own
-rule returns, which is the caller's responsibility. When the attempts run out a
+rule returns, which is the caller's responsibility. Validation work and the correction are bounded: a
+reply over 1,048,576 characters is refused before it is parsed, the walk stops at 20 errors, and the
+correction describes at most 4,000 characters of them. When the attempts run out a
 `StructuredOutputException` carries every attempt for audit. A type the strict subset cannot express is
 refused before anything is sent.
 

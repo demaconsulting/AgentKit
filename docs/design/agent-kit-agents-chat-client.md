@@ -72,11 +72,18 @@ builds an agent with no tools, and a session built with no tools never places a 
 even an empty list — on a request. The same session takes per-call options (an output-token ceiling,
 a temperature, a seed, a JSON or JSON-schema response) and honors or refuses each, never ignoring one:
 an `IChatClient` cannot say which options it applies, so the host declares them through the session
-factory, and an option outside that declaration is refused before a request is made. Every turn
-returns metadata naming the provider, the model, its version, the token usage, the finish reason, the
+factory, and an option outside that declaration is refused before a session is created and so before a
+request is made; the declaration also carries value limits, so an Ollama seed beyond 32 bits is refused,
+never narrowed, over a raw Ollama client as over the decorated one. A strict JSON schema is asked for under
+the key the OpenAI-compatible mapping reads (`strict`), pinned by a wire test over the real OpenAI chat
+client. Every turn returns metadata naming the provider, the model, its version, the token usage, the
+finish reason, the
 timing and the options the call ran with, and any fact the provider did not reveal is reported as not
 reported. Such a call has no conversation to compact, so the window is optional — with none the
-session never rotates — and usage is optional unless the host requires it. This is the path
+session never rotates and needs no usage. A session with a finite window requires the provider to report
+usage by default (`requireUsage` defaults from `windowTokens`), failing on the first turn with an error
+naming both settings, because without usage it would silently never compact; `requireUsage: false` opts
+out, and the session then never rotates. Usage is never estimated. This is the path
 `ProviderCompletionExtensions.CompleteAsync` takes over this adapter; see *AgentKitCore System
 Design*.
 
@@ -109,7 +116,8 @@ both exist to make one `IChatClient` usable, and neither calls the other.
   reported against an optional window, the per-call options honored or refused, and the call metadata
   every turn returns.
 - **ChatClientProviderSessionFactory (Unit)** — holds the client, the optional window, an optional
-  model selection and the host's declaration of the options the client honors, builds the pipeline
+  model selection, the host's declaration of the options the client honors (with the Ollama seed range) and
+  whether usage is required (by default, for a finite window), builds the pipeline
   each session runs on — the tool-calling loop over image promotion over the recorder, with the
   model-settings decorator beneath the recorder when a selection is supplied — and creates a session
   from a seed at the start of a conversation and again at every rotation.
@@ -143,8 +151,8 @@ src/DemaConsulting.AgentKit.Agents.ChatClient/
   provider composes, and the
   session contracts the adapter implements: `IProviderSession`, `IProviderSessionFactory`,
   `ISummarizer`, `ProviderSessionSeed`, `ProviderTurn`, `TranscriptEntry`, `ContextUsage` and
-  `ConsolidationPrompt`, and the per-call types `ProviderCallOptions`, `ProviderCapabilities` and
-  `ProviderCallMetadata`; see *AgentKitCore System Design*.
+  `ConsolidationPrompt`, and the per-call types `ProviderCallOptions`, `ProviderCapabilities`,
+  `ProviderOptionLimits` and `ProviderCallMetadata`; see *AgentKitCore System Design*.
 - **Microsoft.Agents.AI** — supplies `AIAgent` and `ChatClientAgent`, and brings the chat-client
   extensions carrying `FunctionInvokingChatClient`, the tool-calling loop the session factory
   installs, and `ChatClientBuilder`; see *Microsoft.Agents.AI Design*.

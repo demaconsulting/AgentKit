@@ -26,7 +26,8 @@ Unit tests reside in `InMemoryProviderSessionTests.cs`.
 A unit test run passes when every scenario below passes without error or exception beyond those
 explicitly asserted. Any session that contacts external services, fails to record turns, reports the
 wrong usage shape, records a canceled turn, hides disposal, accepts a malformed construction or a
-turn it cannot answer, accepts an option it cannot honor, replaces a responder's own metadata,
+turn it cannot answer, accepts an option it cannot honor or declares one on its factory, creates a
+session when the factory's declaration is read, replaces a responder's own metadata,
 reports a figure it cannot know when the responder supplied none, or fails to retain factory evidence
 constitutes a failure.
 
@@ -53,11 +54,15 @@ exercising the engine against this session meaningful.
 
 #### AgentKitCore-InMemoryProviderSession-DeclaresNoOption: An Option Is Refused, Not Ignored
 
-**Test**: `InMemoryProviderSession_Capabilities_DeclareNoOption`
+**Tests**:
+
+- `InMemoryProviderSession_Capabilities_DeclareNoOption`
+- `InMemoryProviderSessionFactory_Capabilities_DeclaresNothing`
 
 Error path. The session declares the provider `in-memory` and an empty supported set. A send asking for a
 token ceiling is refused with `ProviderOptionNotSupportedException`, and the turn count stays zero, so
-nothing was recorded.
+nothing was recorded. The factory declares the same nothing, under the same provider name, and reading that
+declaration leaves its session record empty, so a call refused from it has created no session.
 
 #### AgentKitCore-InMemoryProviderSession-DescribesItsOwnCalls: A Bare Turn Is Described as In-Memory
 

@@ -3,7 +3,8 @@
 #
 # These requirements describe the design-level behavior of the ProviderCallOptions unit: the
 # per-call options a caller may ask of a provider adapter, the declaration of the options an adapter
-# honors, and the refusal, before anything is sent, of an option it does not.
+# honors, the value limits of those options, and the refusal, before anything is sent, of an option or
+# value it does not honor.
 
 sections:
   - title: AgentKitCore Requirements
@@ -79,3 +80,25 @@ sections:
               value keeps a logged message free of anything the caller supplied.
             tests:
               - ProviderCapabilities_ThrowIfUnsupported_NamesProviderAndOptionsOnly
+
+          - id: AgentKitCore-ProviderCallOptions-DeclaresOptionLimits
+            title: >-
+              The unit shall let an adapter declare the value limits of the options it honors, a lowest
+              and highest seed and a lowest AI-credit ceiling, shall refuse a value outside a limit with
+              an out-of-range exception naming the option and the bounds and stating that nothing was
+              sent, without ever narrowing the value, shall check the limits only after reporting an
+              undeclared option, and shall reject limits that contradict themselves.
+            justification: |
+              Some providers honor an option only within a range that is a fact about the provider: an
+              Ollama request carries its seed as a 32-bit integer, and the Copilot runtime accepts no
+              credit ceiling below a minimum. A value outside the range, clamped or narrowed to fit,
+              would run a different call from the one recorded, so it is refused. Declaring the range
+              beside the supported set makes it checkable by the same preflight, before any session is
+              created. An undeclared option is reported first because it is the larger mistake, and
+              limits that cannot hold, such as a lowest seed above the highest, are refused where they
+              are declared rather than refusing every call later.
+            tests:
+              - ProviderCapabilities_Limits_SeedRange_AcceptsTheBoundsAndRefusesOutsideWithoutNarrowing
+              - ProviderCapabilities_Limits_MinAiCredits_RefusesBelowTheMinimum
+              - ProviderCapabilities_Limits_UndeclaredOptionIsReportedBeforeLimits
+              - ProviderCapabilities_Constructor_InvalidLimits_Throws

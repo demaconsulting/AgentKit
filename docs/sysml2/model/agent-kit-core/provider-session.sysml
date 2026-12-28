@@ -4,7 +4,7 @@ package AgentKitCore_ProviderSession {
     private import AgentKitCore_ProviderCallMetadata::*;
 
     part def ProviderSession {
-        doc /* The whole interface between the compaction engine and a provider adapter: the seed a fresh session is created from, what one turn produced, the minimal disposable session contract - which also answers how much of its provider's window it occupies and out of how much - and the factory that produces a replacement session at every rotation. A turn also carries call metadata, and the session declares the per-call options it honors through default interface members that fail safe for an adapter written before options existed. The engine never touches a provider API directly. */
+        doc /* The whole interface between the compaction engine and a provider adapter: the seed a fresh session is created from, what one turn produced, the minimal disposable session contract - which also answers how much of its provider's window it occupies and out of how much - and the factory that produces a replacement session at every rotation. A turn also carries call metadata, and both the session and its factory declare the per-call options they honor, and the limits within them, through default interface members that fail safe for an adapter written before options existed; the factory's declaration is readable without creating a session or doing I/O, so an unsupported option can be refused before any session exists. The engine never touches a provider API directly. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Core/ProviderSession.cs");
@@ -15,7 +15,7 @@ package AgentKitCore_ProviderSession {
         }
     }
 
-    // A session declares the options it honors and a turn carries the metadata of the call.
+    // A session and its factory declare the options they honor and a turn carries the metadata of the call.
     dependency ProviderSession to ProviderCallOptions;
     dependency ProviderSession to ProviderCallMetadata;
 

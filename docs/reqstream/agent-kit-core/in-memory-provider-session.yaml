@@ -67,15 +67,18 @@ sections:
 
           - id: AgentKitCore-InMemoryProviderSession-DeclaresNoOption
             title: >-
-              The unit shall declare no per-call option under the provider name in-memory, so a call that
-              asks for an option is refused rather than ignored.
+              The unit shall declare no per-call option under the provider name in-memory, on the session
+              and on its factory, so a call that asks for an option is refused, before any session is
+              created, rather than ignored.
             justification: |
               This session contacts nothing, so it can honor no seed, token ceiling or reply shape. A
               call that asked for one and was answered anyway would record an option that had no effect.
               Declaring nothing makes the session refuse every option, before it records anything, which
-              is the same answer a real adapter that lacks the option gives.
+              is the same answer a real adapter that lacks the option gives. The factory declares the same
+              nothing, so the call is refused before the factory creates, and records, a session.
             tests:
               - InMemoryProviderSession_Capabilities_DeclareNoOption
+              - InMemoryProviderSessionFactory_Capabilities_DeclaresNothing
 
           - id: AgentKitCore-InMemoryProviderSession-DescribesItsOwnCalls
             title: >-

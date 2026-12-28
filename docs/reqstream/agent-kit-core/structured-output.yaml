@@ -25,17 +25,20 @@ sections:
             title: >-
               The unit shall let the caller choose whether the schema is enforced natively by the
               provider or stated in the instructions, with automatic selection by default, and shall
-              make a required native enforcement the provider cannot offer fail before anything is
-              sent.
+              make a required native enforcement the provider cannot offer fail before any session is
+              created and so before anything is sent.
             justification: |
               Providers differ in whether they can enforce a schema themselves. The reply is checked
               here either way, so the choice only decides how the model is guided; letting the
               caller force either form, and refusing native enforcement that cannot be had, keeps
-              the call from quietly running in a mode the caller did not ask for.
+              the call from quietly running in a mode the caller did not ask for. The provider's
+              declaration is read from its factory, so the mode is known, and a required native mode
+              refused, before a session exists.
             tests:
               - ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema
               - ProviderCompletion_CompleteAsyncOfT_PromptOnlyProvider_UsesPromptMode
-              - ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeSending
+              - ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_ModeIsChosenFromTheFactoryDeclaration
 
           - id: AgentKitCore-StructuredOutput-ErrorsLocateWithoutQuoting
             title: >-

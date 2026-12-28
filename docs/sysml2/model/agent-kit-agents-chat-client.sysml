@@ -21,7 +21,9 @@ package AgentKitAgentsChatClient {
      * decorator and a context provider contributing AgentKit tools per conversation, with each
      * conversation's retained outputs persisted in its session. It also serves a single, tool-free
      * model call: no tool definition reaches the provider, per-call options are applied or refused
-     * before anything is sent, and every call returns metadata for audit, with no window needed.
+     * before any session is created and so before anything is sent, and every call returns metadata
+     * for audit, with no window needed. A session with a finite window requires the provider to
+     * report usage by default, since it could not otherwise compact.
      */
 
     part def AgentKitAgentsChatClientSystem {

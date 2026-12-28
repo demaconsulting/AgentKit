@@ -22,9 +22,20 @@ wants.
 
 **It also holds the host's declaration of what the client honors.** An `IChatClient` cannot say which
 per-call options it applies, so the host does, through `supportedOptions`; the factory exposes the
-result as `Capabilities`, named for the provider, and every session refuses an option outside it
-before a request is made. It also holds whether usage is required, and the clock that times each
-call.
+result as `Capabilities`, named for the provider, which implements `IProviderSessionFactory.Capabilities`.
+It is readable without creating a session, so `ProviderCompletionExtensions.CompleteAsync` refuses an
+option outside it before any session is created, and every session refuses it again before a request is
+made. When the client reports the provider name `ollama` (OllamaSharp does), the declaration also carries
+the 32-bit seed range of an Ollama request, so a seed outside it is refused, never narrowed, on every path
+to the factory. It also holds whether usage is required, and the clock that times each call.
+
+**Usage is required for a finite window.** A session can compact only by reading how full it is from the
+provider's own usage figures. A factory built with a window therefore requires usage by default, so a
+provider that reports none fails on the first turn with an error naming `requireUsage` and `windowTokens`,
+rather than leaving a session that silently never rotates. A factory with no window leaves usage optional,
+and `requireUsage: false` is the explicit opt-out for a windowed session that need not compact: usage is then
+recorded as not reported, the occupancy is zero and the session never rotates, because compaction cannot
+happen without usage. Usage is never estimated.
 
 **It also owns the pipeline each session runs on, and that is the point of it.** An application hands
 over the client it talks to its provider with; this factory wraps that client in a
@@ -66,14 +77,19 @@ session's own.
   and passed to every created session, or null when the sessions perform no compaction. Invariant:
   positive when present.
 - **`Capabilities`** (`ProviderCapabilities`) — The per-call options the sessions' client is declared
-  to honor, named for the provider. Built once at construction from `supportedOptions`, or from the
-  default set — the output-token ceiling, temperature, seed, JSON response and JSON-schema response —
-  when none was given. The adapter forwards these options but cannot verify that an arbitrary client
-  applied them, so the host that knows its client declares the set.
+  to honor, named for the provider, and the value limits within them. Built once at construction from
+  `supportedOptions`, or from the default set — the output-token ceiling, temperature, seed, JSON response
+  and JSON-schema response — when none was given; when the provider name is `ollama` (compared without
+  regard to case) it carries the seed range `int.MinValue` to `int.MaxValue`, otherwise no limit. The
+  adapter forwards these options but cannot verify that an arbitrary client applied them, so the host that
+  knows its client declares the set; a host whose other provider narrows seeds removes the seed from it.
+  Implements `IProviderSessionFactory.Capabilities`, so it is read without a session, and the sessions
+  declare exactly the same.
 - **Session settings** — the provider name (from the client's `ChatClientMetadata`, or "unknown"), the
   model the selection asks for, the client's default model identifier, the selection's output ceiling,
-  whether usage is required, and the clock (`TimeProvider.System` unless one was given). Resolved once
-  and handed to every session as one internal record.
+  whether usage is required (resolved from `requireUsage`, or from whether a window was given), and the
+  clock (`TimeProvider.System` unless one was given). Resolved once and handed to every session as one
+  internal record.
 
 The factory holds no pipeline of its own, deliberately. A recorder shared between sessions would hand
 a replacement the figure its predecessor left behind — so a session that had sent nothing would
@@ -82,7 +98,7 @@ other's reading, which the concurrency this contract promises does not allow.
 
 ### Key Methods
 
-#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int? windowTokens, ModelSelection? selection, IReadOnlyCollection&lt;ProviderCallOption&gt;? supportedOptions, bool requireUsage, TimeProvider? timeProvider)
+#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int? windowTokens, ModelSelection? selection, IReadOnlyCollection&lt;ProviderCallOption&gt;? supportedOptions, bool? requireUsage, TimeProvider? timeProvider)
 
 **Purpose:** Record the client, the optional window and the declared capabilities every created
 session will carry, and apply the user's model selection to that client when one is supplied.
@@ -91,7 +107,10 @@ session will carry, and apply the user's model selection to that client when one
 given and the selection carries `ContextWindowTokens` that differs from it, refuse the selection with
 `ArgumentException` naming `selection` ("The selection's ContextWindowTokens ({window}) differs from
 windowTokens ({windowTokens}); a session must account against the window the provider runs at.").
-Read the client's `ChatClientMetadata` for the provider name and default model. When `selection` is
+Read the client's `ChatClientMetadata` for the provider name and default model. Build the capabilities from
+`supportedOptions` (or the default set), adding the seed range `int.MinValue` to `int.MaxValue` when the
+provider name is `ollama`, and resolve whether usage is required as `requireUsage ?? windowTokens is not
+null`. When `selection` is
 supplied, wrap the client once in `new ModelSettingsChatClient(client, selection)`, directly over the
 supplied client and so beneath the recorder of every pipeline built later. Record the client, the
 window, the capabilities, the usage policy and the clock.
@@ -104,8 +123,10 @@ window there is no accounting for the selection's window to disagree with, so th
 skipped.
 
 The window is optional because a single, tool-free call has no conversation to compact: a factory
-with none creates sessions that report a window no conversation can fill and so never rotate. Usage is
-optional unless `requireUsage` is true.
+with none creates sessions that report a window no conversation can fill and so never rotate, and needs
+no usage. With a window, usage is required unless `requireUsage` is explicitly false, because a windowed
+session that cannot read its occupancy would never compact; `requireUsage: true` refuses a missing
+report even with no window.
 
 Wrapping here rather than per session costs nothing, because the decorator holds no per-conversation
 state, and it refuses a selection the client cannot apply where the host composed it: a context
@@ -155,7 +176,8 @@ disposes it at the next rotation.
 | --- | --- |
 | Null `client` | `ArgumentNullException` propagates |
 | `windowTokens` given but not positive | `ArgumentOutOfRangeException` propagates |
-| No `windowTokens` | Accepted: sessions perform no compaction |
+| No `windowTokens` | Accepted: sessions perform no compaction and need no usage |
+| `requireUsage` unset and a window given | Sessions refuse a turn that reports no usage (`InvalidOperationException`) |
 | Selection carrying a context tier, or an effort with no neutral equivalent | `ArgumentException` propagates |
 | Selection window differing from `windowTokens` | `ArgumentException` naming `selection` |
 | Selection window not applied by `client` | `ArgumentException` from `ModelSettingsChatClient` propagates |
@@ -169,8 +191,8 @@ nothing unowned.
 ### Dependencies
 
 - **AgentKitCore** — supplies `IProviderSessionFactory`, `IProviderSession`,
-  `ProviderSessionSeed`, `ProviderCallOption` and `ProviderCapabilities`; see *ProviderSession Unit
-  Design*; and `ModelSelection` and
+  `ProviderSessionSeed`, `ProviderCallOption`, `ProviderCapabilities` and `ProviderOptionLimits`; see
+  *ProviderSession Unit Design* and *ProviderCallOptions Unit Design*; and `ModelSelection` and
   `ModelSettingsChatClient`, which apply a user's model choice; see *ModelSettingsChatClient Unit
   Design*.
 - **ChatClientProviderSession** — the session this factory creates; see *ChatClientProviderSession

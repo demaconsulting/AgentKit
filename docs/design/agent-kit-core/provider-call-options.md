@@ -3,9 +3,10 @@
 ![AgentKit Core Structure](AgentKitCoreView.svg)
 
 The `ProviderCallOptions` unit holds the per-call options a caller may ask of a provider adapter and the
-mechanism that honors or refuses each one before anything is sent. It comprises the `ProviderCallOption`
-enumeration, `ProviderResponseFormat` with its `ProviderResponseFormatKind`, the `ProviderCallOptions`
-record, `ProviderCapabilities` and `ProviderOptionNotSupportedException`.
+mechanism that honors or refuses each one, and each value, before anything is sent. It comprises the
+`ProviderCallOption` enumeration, `ProviderResponseFormat` with its `ProviderResponseFormatKind`, the
+`ProviderCallOptions` record, `ProviderCapabilities`, `ProviderOptionLimits` and
+`ProviderOptionNotSupportedException`.
 
 ### Purpose
 
@@ -14,6 +15,13 @@ reply shape and is not told it was dropped would be auditing a call that did not
 recorded. An adapter therefore declares the options it honors, and a call asking for any other is refused
 with `ProviderOptionNotSupportedException` before anything is sent, so the call can be retried without the
 option, or against an adapter that honors it, with no effect to undo.
+
+**A value is honored or refused, never narrowed.** Some providers honor an option only within a range that is a
+fact about the provider: an Ollama request carries its seed as a 32-bit integer, and the Copilot runtime
+accepts no AI-credit ceiling below a minimum. An adapter declares those ranges as `ProviderOptionLimits` beside
+the options, so they are checked by the same preflight, even before a session exists, and a value outside one
+is refused with `ArgumentOutOfRangeException` rather than clamped to fit, which would run a different call
+from the one recorded.
 
 **Free text is not an option.** Free text is what every provider produces by default. Asking for it needs no
 capability, so `ProviderCallOptions.Requested` never lists it, and the default instance needs nothing from
@@ -52,7 +60,15 @@ later 0.x release. Nothing here is a stable 1.0 contract.
 - **`Requested`** (`IReadOnlyList<ProviderCallOption>`) — The options this instance sets.
 
 `ProviderCapabilities` — an immutable sealed class holding **`Provider`** (`string`, for messages and audit
-records) and **`Supported`** (`IReadOnlySet<ProviderCallOption>`, a frozen copy of what was declared).
+records), **`Supported`** (`IReadOnlySet<ProviderCallOption>`, a frozen copy of what was declared) and
+**`Limits`** (`ProviderOptionLimits`, `ProviderOptionLimits.None` unless declared).
+
+`ProviderOptionLimits` — an immutable sealed record of the value limits of the options an adapter honors:
+
+- **`MinSeed`** (`long`) — Lowest seed accepted; `long.MinValue` by default.
+- **`MaxSeed`** (`long`) — Highest seed accepted; `long.MaxValue` by default.
+- **`MinAiCredits`** (`double`) — Lowest AI-credit ceiling accepted; 0 by default.
+- **`None`** — The shared instance that limits nothing beyond each option's own range.
 
 `ProviderOptionNotSupportedException` — a sealed `NotSupportedException` carrying **`Provider`** and
 **`Options`** (a read-only copy of the options refused).
@@ -93,12 +109,14 @@ and the completion API call this on every call rather than relying on constructi
 
 **Postconditions:** A format whose `Kind` is `JsonSchema`.
 
-#### ProviderCapabilities(string provider, IEnumerable&lt;ProviderCallOption&gt; supported)
+#### ProviderCapabilities(string provider, IEnumerable&lt;ProviderCallOption&gt; supported, ProviderOptionLimits? limits)
 
-**Purpose:** Declare the options one adapter honors.
+**Purpose:** Declare the options one adapter honors, and the value limits it honors them within.
 
-**Algorithm:** Reject a blank provider name and a null option set; store the name and a frozen set of the
-options. `ProviderCapabilities.None(provider)` declares an empty set.
+**Algorithm:** Reject a blank provider name and a null option set. Take the limits, or `ProviderOptionLimits.None`
+when none; reject, with `ArgumentOutOfRangeException` naming `limits`, a minimum seed above the maximum seed
+and a minimum AI-credit ceiling that is negative or not finite. Store the name, a frozen set of the options and
+the limits. `ProviderCapabilities.None(provider)` declares an empty set.
 
 #### ProviderCapabilities.Supports, Unsupported and ThrowIfUnsupported
 
@@ -106,10 +124,17 @@ options. `ProviderCapabilities.None(provider)` declares an empty set.
 
 **Algorithm:** `Supports` reports whether one option is in the set. `Unsupported(options)` returns the
 options from `options.Requested` that are not in the set, in declaration order; it rejects null options.
-`ThrowIfUnsupported(options)` throws `ProviderOptionNotSupportedException` for the provider and those
-options when any are found, and otherwise returns.
+`ThrowIfUnsupported(options)` works in two stages, in this order:
 
-**Postconditions:** On a throw, nothing has been sent; the call asked for something this adapter does not do.
+1. Undeclared options are refused first, with `ProviderOptionNotSupportedException` for the provider and
+   those options.
+2. The declared ones are then checked against `Limits`: a seed outside `MinSeed` to `MaxSeed`, or an AI-credit
+   ceiling below `MinAiCredits`, throws `ArgumentOutOfRangeException` naming `options`, carrying the offending
+   value as the actual value, and stating the provider, the bounds and that nothing was sent; for a seed it
+   also says the seed is refused, never narrowed.
+
+**Postconditions:** On a throw, nothing has been sent; the call asked for something this adapter does not do,
+or for a value it cannot honor. The value is never changed.
 
 #### ProviderOptionNotSupportedException(string provider, IReadOnlyList&lt;ProviderCallOption&gt; options)
 
@@ -127,8 +152,10 @@ appears in the message.
 | A numeric option out of range, or a null response format | `ArgumentOutOfRangeException` from `Validate` |
 | A blank schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
+| Limits with a minimum seed above the maximum, or a negative or non-finite credit minimum | `ArgumentOutOfRangeException` |
 | An empty option list given to the exception | `ArgumentException` from the constructor |
 | A call asking for an option the adapter does not honor | `ProviderOptionNotSupportedException` |
+| A seed or credit ceiling outside the declared limits | `ArgumentOutOfRangeException`; value never narrowed |
 
 ### Dependencies
 
@@ -137,10 +164,12 @@ class library.
 
 ### Callers
 
-- **ProviderSession** — `IProviderSession.Capabilities` returns a `ProviderCapabilities`, and the default
-  `SendAsync` with options refuses any option it is given; see *ProviderSession Unit Design*.
+- **ProviderSession** — `IProviderSession.Capabilities` and `IProviderSessionFactory.Capabilities` return a
+  `ProviderCapabilities`, and the default `SendAsync` with options refuses any option it is given; see
+  *ProviderSession Unit Design*.
 - **ProviderCallMetadata** — records the options a call actually ran with; see *ProviderCallMetadata Unit
   Design*.
-- **ProviderCompletion** — validates the options, checks them against the session's capabilities before
-  sending, and sets the schema response format for a structured call; see *ProviderCompletion Unit Design*.
-- **Provider adapters** — declare their capabilities and call `ThrowIfUnsupported` before sending.
+- **ProviderCompletion** — validates the options, checks them, and their limits, against the factory's
+  capabilities before any session is created and against the session's after, and sets the schema response
+  format for a structured call; see *ProviderCompletion Unit Design*.
+- **Provider adapters** — declare their capabilities and limits and call `ThrowIfUnsupported` before sending.

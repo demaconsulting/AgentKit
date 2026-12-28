@@ -1,8 +1,8 @@
 ## ProviderCallOptions Unit Verification Design
 
 This document describes the unit-level verification strategy for the per-call option contract:
-`ProviderCallOption`, `ProviderResponseFormat`, `ProviderCallOptions`, `ProviderCapabilities` and
-`ProviderOptionNotSupportedException`.
+`ProviderCallOption`, `ProviderResponseFormat`, `ProviderCallOptions`, `ProviderCapabilities`,
+`ProviderOptionLimits` and `ProviderOptionNotSupportedException`.
 
 ### Verification Approach
 
@@ -15,10 +15,18 @@ names, the list of options a declaration lacks, and the refusal a call receives.
 a distinctive seed value and asserts that the message names the provider, the options and the fact that
 nothing was sent, and does not contain the value, so a logged message carries nothing the caller supplied.
 
+**Limits are checked at their boundaries, and a value is never narrowed.** The limit scenarios use a declaration
+that honors the seed with the 32-bit range and one that honors the credit ceiling with a minimum, and assert
+that the bounds themselves are accepted, that a value one outside is refused with
+`ArgumentOutOfRangeException` naming the option and carrying the offending value, and that the options object
+the caller passed is unchanged. A scenario that asks for an undeclared option and an out-of-range seed together
+shows the undeclared option reported first.
+
 **What remains outside automated scope.** That an adapter calls `ThrowIfUnsupported` before it sends is the
-adapter's own behavior and is verified with each adapter. The default members of `IProviderSession`, which
-apply this contract to an adapter written before options existed, are verified under the *ProviderSession
-Unit Verification Design*; their test shares the test file with this unit.
+adapter's own behavior and is verified with each adapter. The default members of `IProviderSession` and
+`IProviderSessionFactory`, which apply this contract to an adapter written before options existed, are
+verified under the *ProviderSession Unit Verification Design*; their tests share the test file with this unit,
+including the one that shows the factory default declares nothing without creating a session.
 
 Unit tests reside in `ProviderCallOptionsTests.cs`, within the `DemaConsulting.AgentKit.Core.Tests` project.
 
@@ -32,13 +40,15 @@ Unit tests reside in `ProviderCallOptionsTests.cs`, within the `DemaConsulting.A
 
 ### Acceptance Criteria
 
-A unit test run passes when all five scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all six scenarios below pass without error or exception beyond those explicitly
 asserted. Any default instance that asks for an option; any set option that is missing from the list, listed
 out of declaration order, or any free-text format listed as an option; any out-of-range value that is
 accepted, or a zero temperature or seed that is refused; any schema format built from a blank name or a
 non-object schema; any declaration that reports an honored option as unsupported, or an unhonored one as
-supported; and any refusal that omits the provider or the options, carries an option's value, or fails to say
-nothing was sent each constitute a failure.
+supported; any seed or credit ceiling outside a declared limit that is accepted, narrowed or reported after an
+undeclared option, any bound that is refused, or contradictory limits that are accepted; and any refusal that
+omits the provider or the options, carries an option's value, or fails to say nothing was sent each
+constitute a failure.
 
 ### Test Scenarios
 
@@ -94,3 +104,20 @@ Error path. A declaration of no capability refuses a call asking for a temperatu
 `424242` with `ProviderOptionNotSupportedException`, which is a `NotSupportedException`, carries the provider
 and the options in order, names the provider and `Seed` in its message, says `Nothing was sent`, and does not
 contain `424242`. The default options are accepted.
+
+#### AgentKitCore-ProviderCallOptions-DeclaresOptionLimits: A Value Outside a Declared Range Is Refused, Never Narrowed
+
+**Tests**:
+
+- `ProviderCapabilities_Limits_SeedRange_AcceptsTheBoundsAndRefusesOutsideWithoutNarrowing`
+- `ProviderCapabilities_Limits_MinAiCredits_RefusesBelowTheMinimum`
+- `ProviderCapabilities_Limits_UndeclaredOptionIsReportedBeforeLimits`
+- `ProviderCapabilities_Constructor_InvalidLimits_Throws`
+
+Error path and boundary. With a declared seed range of 32 bits, the seeds at both bounds are accepted, and a
+seed outside either bound is refused with `ArgumentOutOfRangeException` naming the option and carrying the
+value, stating that nothing was sent, with the options object unchanged. With a declared credit minimum of 30,
+a ceiling of 30 is accepted and one just below it is refused. A call that asks for an undeclared option and
+an out-of-range seed is refused with `ProviderOptionNotSupportedException`, not the range exception. Limits
+that contradict themselves, a minimum seed above the maximum, are refused when they are declared. In every
+refusal nothing was sent, because the check runs before the adapter does anything.

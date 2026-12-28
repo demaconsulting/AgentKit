@@ -148,7 +148,13 @@ rather than asserted.
   reported none), handed to every session for its call metadata.
 - **`_honorsMaxToolTurns`** (`bool`) — Whether that version is verified to honor a per-request
   tool-turn limit (`CopilotCli.HonorsMaxToolTurns`), handed to every session so it declares the
-  `MaxToolTurns` capability only where it holds. Fails closed.
+  `MaxToolTurns` capability only where it holds. Fails closed: an empty or unparseable version is not
+  verified.
+- **`Capabilities`** (`ProviderCapabilities`) — The per-call options every session this factory creates
+  honors, declared before any session exists. Invariant: built in the constructor by
+  `CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns)` — the same function each session uses — so it is
+  never wider than a session's: `MaxAiCredits` always with the minimum of 30 as `Limits.MinAiCredits`, and
+  `MaxToolTurns` only on a verified runtime.
 - **`_timeProvider`** (`TimeProvider?`) — The clock timing each call; null for the system clock.
 - **`RecordOpening`**, **`RecordClosing`** (`const string`) — The fixed lines opening and closing a
   seeded record. Plain text rather than generated tokens, so the rendering is deterministic and a
@@ -174,7 +180,15 @@ checking it: only the runtime knows which models the signed-in user may use, so 
 is refused at session creation rather than here. Record the window ceiling through `Ceiling`, and the
 working directory without checking it: the runtime resolves it when a session is created. Record the
 selection, the runtime's sign-in (`runtime.SignIn`), which every session redacts its refusals
-with, and the runtime's version with the verdict of the tool-turn gate on it.
+with, and the runtime's version with the verdict of the tool-turn gate on it, and build `Capabilities`
+from that verdict.
+
+**Where the version comes from, and what starting the CLI means.** The runtime's version is the one the
+runtime's own status reported when the *host* called `CopilotRuntime.StartAsync`, which launches the CLI and starts
+the client; that is before any factory exists, and this constructor requires the started runtime. The
+constructor reads the stored value and does no I/O. A version the runtime did not report, or one that does not
+parse, is not verified, so `MaxToolTurns` is not declared. `CompleteAsync` over this factory therefore starts
+nothing, creates no model session and sends nothing before it refuses an unsupported option.
 
 **A session seeded with no tools is the no-tools posture**, and what a tool-free call
 (`CompleteAsync` over this factory) runs on. The seed's empty list reaches `BuildEngineSessionConfig`,
@@ -205,7 +219,8 @@ model is named at most once and a ceiling stated at most once.
 
 **Algorithm:** Reject a null opener, refuse an ambiguous selection as the public constructor does, and record the
 opener, the model, the ceiling, the working directory, the selection and the optional sign-in, runtime version,
-tool-turn verdict and clock (a test states each directly). The SDK's session type is sealed with a non-public
+tool-turn verdict and clock (a test states each directly), and build `Capabilities` from the verdict exactly as the
+public constructor does. The SDK's session type is sealed with a non-public
 constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised without a live
 runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam Exists* in
 *AgentKitAgentsCopilot System Design*.
@@ -213,6 +228,22 @@ runtime and credentials unless the opening of a session is injectable. See *Why 
 **Preconditions:** `opener` is not null.
 
 **Postconditions:** As above.
+
+#### Capabilities
+
+**Purpose:** Declare, before any session exists, the per-call options a session of this factory honors, so Core's
+`CompleteAsync` can refuse an unsupported option before it creates one.
+
+**Algorithm:** Return the value built at construction. The property reads a field: it creates no session, does no
+I/O and contacts neither the runtime nor a model. Core reads it, in `CompleteAsync` and `CompleteAsync<T>`, to refuse an
+option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits (a credit ceiling
+below 30, `ArgumentOutOfRangeException`) and to choose the structured-output mode, all before the factory is asked for a
+session. A session's own check of the same declaration stays as the second line.
+
+**Preconditions:** None.
+
+**Postconditions:** A declaration never wider than the sessions this factory creates, because both are built by
+`CopilotProviderSession.CapabilitiesFor`.
 
 #### CreateAsync(ProviderSessionSeed seed, CancellationToken cancellationToken)
 
@@ -310,6 +341,8 @@ asserts on it directly — the configuration no longer carries it.
 | Opening the session fails | Relayed as a redacted copy of the same kind (`RelayAsync`); nothing to release |
 | Two seeded tools carry one name | `ArgumentException` propagates |
 | A seeded tool carries a built-in tool's name | `ArgumentException` propagates |
+| An option the factory does not declare | `ProviderOptionNotSupportedException`; no session created |
+| A credit ceiling below 30 | `ArgumentOutOfRangeException`; no session created |
 
 ### Dependencies
 

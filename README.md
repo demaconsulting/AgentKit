@@ -122,12 +122,23 @@ Console.WriteLine($"{result.Value.Sentiment} from {result.Metadata.ModelId}");
 ```
 
 The same call runs on the GitHub Copilot runtime with `new CopilotProviderSessionFactory(runtime)`. There the empty tool
-list is a checked no-tools posture (the runtime's own tool listing must be empty or the session is refused), the
-credit limit is honored, and the options the Copilot SDK has no setting for — output tokens, temperature, seed and
-plain JSON — are refused before anything is sent.
+list builds a no-tools session whose tool listing AgentKit reads from the runtime and refuses the session unless it is
+empty, the credit limit is honored (at least 30), and the options the Copilot SDK has no setting for — output tokens,
+temperature, seed and plain JSON — are refused before any session is created and before anything is sent.
 
-Read *Tool-Free Calls and Untrusted Input* in the [User Guide][link-releases] for what is and is not guaranteed on each
-adapter, the per-call options, the supported schema subset and the migration notes.
+What that posture does not promise, stated plainly:
+
+- **Servers from a managed catalog or the signed-in account are contained, not prevented.** One may start and
+  authenticate while the session is created; AgentKit disables every server the session then lists and refuses the
+  session, before any turn, if one stays enabled.
+- **The session's MCP listing omits the built-in GitHub server**, which is kept off by name instead.
+- **The runtime's default system prompt remains.** A model can be asked, in prose, to use a tool; it has none.
+- **An arbitrary `IChatClient` decorator or provider is outside what the adapter can prove.**
+- **Unsupported options are refused before a session is created**, so a refused call creates and sends nothing.
+
+Read *The Copilot No-Tools Posture* and *Tool-Free Calls and Untrusted Input* in the [User Guide][link-releases] for
+what is and is not guaranteed on each adapter, the per-call options, the supported schema subset and the migration
+notes.
 
 ## Architecture
 

@@ -23,7 +23,12 @@ The call-metadata behavior is verified at the unit level only. The system requir
 two scenarios from *OllamaCallMetadataChatClient Unit Verification Design*, described below, because
 the decorator's whole behavior — the digest read from a stubbed installed-model listing and the seed it
 refuses — is observable at its own boundary and a system-level run would add a server without adding
-an assertion.
+an assertion. The seed refusal is also verified one level up, where it is first enforced: the chat-client
+package's system test
+`AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
+drives a raw Ollama client through `CompleteAsync` and asserts the out-of-range seed is refused before any session
+exists and nothing reaches the wire, so this package's guard is defense in depth (see *AgentKitAgentsChatClient System
+Verification Design*).
 
 The precedence is verified rather than trusted because its failure mode is silent. A session told a
 window larger than the instance is running keeps going until the provider has already truncated the
@@ -127,6 +132,8 @@ Verifies `AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheS
 first serves a listing of two installed models over the real Ollama client and asserts a response from
 one of them carries that model's digest under the model-version key the chat-client adapter reads. The
 second asserts a seed that does not fit in 32 bits is refused before anything is forwarded, and one
-that fits reaches the wrapped client unchanged. The remaining scenarios — the cache, a failed lookup,
+that fits reaches the wrapped client unchanged. The refusal is this unit's own, the second line of defense: the
+chat-client package's session factory declares the same range for an Ollama client and refuses first, before any
+session exists, as the system verification of that package shows. The remaining scenarios — the cache, a failed lookup,
 a model the server does not list, and the composition guards — are in *OllamaCallMetadataChatClient
 Unit Verification Design*.

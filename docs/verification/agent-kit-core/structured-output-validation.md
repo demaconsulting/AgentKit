@@ -24,9 +24,18 @@ shows its location comes from schema names.
 **Rules are observed by counting.** The business-rule scenario counts calls to show the rule runs only
 on a structurally valid reply, and feeds it blank, multi-line, overlong and numerous messages.
 
+**Bounds are shown with oversized replies.** The cap scenarios build replies with tens of thousands of
+unexpected properties, wrong array items or containers nested in items, and assert that exactly twenty errors
+result, that every one is of the expected kind, and that the walk stopped (the tests finish in bounded time
+and memory; the reply is not walked past the cap). The length scenario passes a rules delegate that fails the
+test if it is called, and a reply longer than the limit, and asserts one `InvalidJson` error that states the
+limit, carries no location and quotes none of the reply. The correction scenario hands the correction builder
+a thousand long errors directly, since the validator itself never produces more than twenty.
+
 **What remains outside automated scope.** The flow of a correction through the completion loop is
 verified under *StructuredOutput Unit Verification Design*, where the same property is asserted on
-what the model is sent.
+what the model is sent; the bounded size of a correction that reaches the model after a huge reply is
+asserted under *ProviderCompletion Unit Verification Design*.
 
 Unit tests reside in `StructuredOutputValidationTests.cs` within the
 `DemaConsulting.AgentKit.Core.Tests` project.
@@ -41,10 +50,12 @@ Unit tests reside in `StructuredOutputValidationTests.cs` within the
 
 ### Acceptance Criteria
 
-A unit test run passes when all twenty-four scenarios below pass without error or exception beyond those
+A unit test run passes when all twenty-five scenarios below pass without error or exception beyond those
 explicitly asserted. A valid reply that yields errors, or an invalid reply that yields a value; loose
-JSON that is accepted; a problem that is missed, reported at the wrong place, or reported in the wrong kind; more than
-twenty errors; a business rule that runs on an invalid reply, or whose messages are not flattened,
+JSON that is accepted; a problem that is missed, reported at the wrong place, or reported in the wrong kind;
+more than twenty errors, or a walk that continues past the twentieth; a reply over the length limit that is
+parsed; a correction whose described part exceeds its bound or that drops the template; a business rule that
+runs on an invalid reply, or whose messages are not flattened,
 capped in length and count, and filtered of blanks; a correction that is not exactly the template; or
 any error or correction that contains text from the reply, including an unexpected property's name,
 an offending value, the text of a syntax error or the text of a number that could not be read, each
@@ -195,9 +206,26 @@ canary.
 
 #### AgentKitCore-StructuredOutputValidation-CapsErrorCount: Many Problems Are Capped
 
-**Test**: `StructuredOutputValidation_Validate_ManyProblems_AreCapped`
+**Tests**:
 
-Boundary value. Fifty items with two wrong values each yield exactly twenty errors.
+- `StructuredOutputValidation_Validate_ManyProblems_AreCapped`
+- `StructuredOutputValidation_Validate_HugeObjectOfUnexpectedProperties_IsCappedAndStopsTraversal`
+- `StructuredOutputValidation_Validate_HugeArrayOfWrongItems_IsCapped`
+- `StructuredOutputValidation_Validate_NestedHugeContainers_AreCapped`
+
+Boundary value. Fifty items with two wrong values each yield exactly twenty errors. An object of one hundred
+thousand unexpected properties yields exactly twenty `UnexpectedProperty` errors with none of the property
+names, the walk stopping at the twentieth before any key or error is built for the rest. An array of wrong
+items far beyond the cap yields exactly twenty errors, and huge containers nested inside array items are
+capped to the same twenty.
+
+#### AgentKitCore-StructuredOutputValidation-BoundsReplyAndWork: An Oversized Reply Is Refused Unparsed
+
+**Test**: `StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutParsing`
+
+Boundary and error path. A reply longer than 1,048,576 characters yields one `InvalidJson` error at `$` with no
+location whose message states the limit and contains no part of the reply. The rules delegate, which fails the
+test if called, is never called, and no value is returned, so nothing was parsed, indexed or walked.
 
 #### AgentKitCore-StructuredOutputValidation-BoundedBusinessRules: Rules Are Bounded and Run Only on a Valid Reply
 
@@ -210,7 +238,12 @@ yields no business-rule error.
 
 #### AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed: The Correction Is the Template
 
-**Test**: `StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText`
+**Tests**:
+
+- `StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText`
+- `StructuredOutputValidation_CorrectionMessage_ManyLongErrors_IsBoundedAndKeepsTheTemplate`
 
 Each correction starts with "Your reply was not valid: " and ends with ". Reply with only JSON matching
-the schema."; for the broken reply it equals the template over its single syntax error exactly.
+the schema."; for the broken reply it equals the template over its single syntax error exactly. Handed a
+thousand long errors, the builder describes no more than twenty of them within 4,000 characters, cut only
+between errors, says "further problems omitted", and still starts and ends with the fixed template.

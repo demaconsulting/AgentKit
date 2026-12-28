@@ -346,20 +346,19 @@ leave every session on the unverified default or with no version, and nothing el
 - `CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent` (one case each for
   the output-token limit, temperature, seed, a JSON response and a JSON schema response)
 - `CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent`
-- `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_IsRefusedWithNothingSent`
 - `ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession`
-- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_IsRefusedBeforeAnythingIsSent`
 
 Each option the Copilot SDK has no setting for is set in turn and the typed exception is asserted to name
 exactly that option, with **no operation of any kind recorded on the channel** — neither a limit update
 nor a send — and with the session still answering a following turn, because the caller's mistake is not
-the session's. The tool-turn limit is asserted refused the same way on an unverified runtime. The
-high-level API is checked through the real extension method: two unsupported options at once are both
-named and the session it opened is released with nothing asked of it. The typed call proves prompt mode
+the session's. The tool-turn limit is asserted refused the same way on an unverified runtime. These are the
+session's own refusal, the second line of defense: a one-call completion is refused earlier, from the factory's
+declaration and before any session is created, which is verified in *CopilotProviderSessionFactory Unit Verification
+Design* (`ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing` and
+`ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession`). The typed call proves prompt mode
 end to end — the schema appears in the instructions of a session created with an empty allow-list and
 excluded built-ins, the hostile-looking input does not, the reply is validated and the metadata records
-the prompt mode — and a caller that insists on native enforcement is refused before a session is asked
-anything.
+the prompt mode.
 
 #### AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits: Limits Set Just in Time, and a Refusal Costs Nothing
 
@@ -374,7 +373,9 @@ anything.
 The channel records the order of its operations, so the assertions are about what the runtime was asked:
 the tool-turn limit is on the request that carried it and absent from the next; the credit limit update
 is recorded **before** the send, and a call without a limit records none. A value below the SDK's
-documented minimum is refused naming it with nothing recorded. The runtime's refusal of the limit is
+documented minimum is refused naming it with nothing recorded; the minimum is a limit in the session's
+capabilities, and a one-call completion is refused on it before any session is created (see
+*CopilotProviderSessionFactory Unit Verification Design*). The runtime's refusal of the limit is
 scripted: the call fails with the runtime's message, **no send was recorded**, the session is not
 retired, and the retry sends the seeded record — which would be gone had the failure been treated like a
 failure of the send. A limit failure quoting a known secret reaches the caller with the secret redacted.

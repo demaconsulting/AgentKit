@@ -24,7 +24,11 @@ base's, not this unit's.
 automated: the stub serves the payload shape as Ollama documents it, so a future Ollama that moved the
 digest would not be detected until the payload was re-captured. That OllamaSharp narrows an out-of-range
 seed without a check is a fact about version 5.5.2 recorded in the unit design; what the tests prove is
-that this unit refuses such a seed before anything is forwarded.
+that this unit refuses such a seed before anything is forwarded. The unit's refusal is defense in depth: the
+chat-client package's session factory declares the same 32-bit range for a client reporting the provider
+`ollama` and refuses an out-of-range seed first, before any session exists, with or without this decorator; that
+is verified in the chat-client package, and the two ranges are duplicated on purpose because the packages do not
+reference each other.
 
 Unit tests reside in `OllamaCallMetadataChatClientTests.cs` within the
 `DemaConsulting.AgentKit.Agents.Ollama.Tests` project.
@@ -93,7 +97,8 @@ A theory over six seeds. A small seed and both bounds of the 32-bit range are ac
 unchanged and seen by the wrapped client with the same value. One above the range, one below it and the
 largest 64-bit value are each refused with `NotSupportedException`, the wrapped client having received
 no request, and the streaming path is asserted to refuse them as well, again with nothing forwarded.
-The bounds are included so the refusal is no wider than the fault.
+The bounds are included so the refusal is no wider than the fault. This is the unit's own guard, exercised
+without the chat-client factory; it is not the first check on the factory path.
 
 #### AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments: Bad Composition Is Refused
 

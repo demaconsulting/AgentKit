@@ -202,15 +202,24 @@ signed-in account may start while a session is created and are contained, not pr
 default system prompt remains (only the environment section is removed); and the runtime's own network
 traffic is the runtime's.
 
-**Options are honored or refused before anything is sent.** The Copilot SDK has no maximum output
-tokens, temperature, seed or JSON response setting on a request, so `CopilotProviderSession` does not
-declare them and a call that sets one is refused with `ProviderOptionNotSupportedException`. It
-declares the AI-credit limit, applied to the session immediately before the prompt (the SDK's limit is
-the session's), and the tool-turn limit, which rides on the request but is declared **only on a runtime
-version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that
-the installed CLI the suite ran against ignores the field and the runtime bundled with the SDK honors it,
-so the gate fails closed everywhere unverified. A structured reply on Copilot runs in prompt mode: the
-schema is stated in the instructions and the reply validated afterwards; the metadata says so.
+**Options are honored or refused before a session is created.** The Copilot SDK has no maximum output
+tokens, temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
+`CopilotProviderSessionFactory` declares them, and a call that sets one is refused with
+`ProviderOptionNotSupportedException`. Both declare the AI-credit limit, applied to the session
+immediately before the prompt (the SDK's limit is the session's) and bounded below by the SDK's minimum of
+30 as a limit of the declaration (`ArgumentOutOfRangeException` below it), and the tool-turn limit, which
+rides on the request but is declared **only on a runtime version verified to honor it**
+(`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that the installed CLI the suite ran against
+ignores the field and the runtime bundled with the SDK honors it, so the gate fails closed everywhere
+unverified, including a version the runtime did not report or that does not parse.
+
+The factory declares from the version the runtime already reported to the *host's* earlier
+`CopilotRuntime.StartAsync`, which launches the CLI and starts the client before any factory exists, so
+`CompleteAsync` starts nothing, creates no model session and sends nothing before an unsupported option is
+refused. Factory and session build their declaration with one function (`CapabilitiesFor`), so the factory
+is never wider than its sessions; the session still checks its own declaration as the second line. A
+structured reply on Copilot runs in prompt mode: the schema is stated in the instructions and the reply
+validated afterwards; the metadata says so.
 
 **The call is auditable from what the runtime reported.** `CopilotSessionObserver` reads each model
 call's usage event (model, tokens, finish reason, the provider's returned model identifier) and the

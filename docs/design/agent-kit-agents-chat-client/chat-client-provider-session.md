@@ -28,18 +28,25 @@ then the calls and their results are part of what is being sent; a `PromptSizeRe
 installed beneath the loop sees each request separately and holds that figure. See
 *PromptSizeRecordingChatClient Unit Design*.
 
-Usage is optional by default. A provider that reports none leaves the turn standing, with usage
-recorded as not reported on the call metadata and the occupancy at zero, so a session over it never
-rotates and nothing is estimated. A host that drives rotation from usage asks the factory to require
-it and is refused the turn instead of silently never rotating. The window is optional too: with none,
-the session reports a window no conversation can fill, which is what a single, tool-free call wants.
+**Usage is required for a finite window.** A session with a window can compact only by reading how full it
+is from the provider's usage, so the factory requires usage by default whenever it was given a window. A
+turn the provider answers without reporting any is refused, on the first turn, with an error naming
+`requireUsage` and `windowTokens` (the provider was reached; the session is left unchanged), rather than
+leaving a session that silently never rotates; nothing is estimated. Usage stays optional for a session
+with no window, which has nothing to compact, and for a host that explicitly builds the factory with
+`requireUsage: false`: the turn then stands, with usage recorded as not reported on the call metadata and
+the occupancy at zero, so a session over it **never rotates**, because compaction cannot happen without
+usage. The window is optional too: with none, the session reports a window no conversation can fill, which
+is what a single, tool-free call wants.
 
 **Per-call options are honored or refused, never ignored.** `SendAsync` takes `ProviderCallOptions`
-and forwards them through `ChatOptions`, but only those the factory declared in `Capabilities`; any
-other is refused before a request is made. The adapter cannot verify that an arbitrary client applied
-what it was handed — the host that knows its client declares the set. Every turn returns metadata that
-names the provider, the model, its version, the usage, the finish reason, the timing and the options
-the call ran with, reporting anything the provider did not reveal as not reported.
+and forwards them through `ChatOptions`, but only those the factory declared in `Capabilities`, and only
+within the limits it declared, such as the Ollama 32-bit seed range; any other is refused before a request
+is made. A one-shot call through `ProviderCompletionExtensions` is refused earlier still, from the same
+declaration on the factory, before this session is created. The adapter cannot verify that an arbitrary
+client applied what it was handed — the host that knows its client declares the set. Every turn returns
+metadata that names the provider, the model, its version, the usage, the finish reason, the timing and the
+options the call ran with, reporting anything the provider did not reveal as not reported.
 
 **A session built with no tools sends no tool definition.** Its request options never carry
 `ChatOptions.Tools`, even when other options are set, so a call over untrusted text offers the model
@@ -154,22 +161,27 @@ the call.
 **Algorithm:**
 
 1. Reject a null message and null options, a released session and a canceled token.
-2. Validate the options, then check them against `Capabilities`. An invalid option, or one the client
-   was not declared to honor, throws before anything is built or sent, so the session is unchanged.
-3. Append the message to the conversation and send the whole conversation through the pipeline with
-   the options built by `BuildChatOptions`, timing the call with the settings' clock.
-4. Where the host required usage and the recorder still holds no prompt size — no request this session
-   made reported usage at all — refuse the turn, before anything is recorded.
-5. Append every message the pipeline produced — which, for a tool-using turn, includes the calls and
-   the results the loop obtained for them — so the next turn sends again a history the provider has
+2. Validate the options, then check them against `Capabilities`. An invalid option, one the client
+   was not declared to honor, or a value outside a declared limit (an Ollama seed beyond 32 bits) throws
+   before anything is built or sent, so the session is unchanged.
+3. Send the whole conversation plus the message through the pipeline with the options built by
+   `BuildChatOptions`, timing the call with the settings' clock; neither joins the conversation yet.
+4. Where usage is required (the factory's default for a finite window) and the recorder still holds no
+   prompt size — no request this session made reported usage at all — refuse the turn with
+   `InvalidOperationException`, before anything is recorded. The message states that the session cannot
+   tell when its window (given in tokens, when there is one) is filling and would never compact, and names
+   `requireUsage: false` as the opt-out and `windowTokens` as the setting a single call does not need.
+5. Append the message and every message the pipeline produced — which, for a tool-using turn, includes the
+   calls and the results the loop obtained for them — so the next turn sends again a history the provider has
    already seen.
 6. Map each produced message to the transcript entries it contributes and return them with the answer
    and the metadata built by `BuildMetadata`.
 
 The occupancy needs no recording step here: the recorder already holds it, having seen the last
-request go past on its way to the provider. Where usage was not required and none was reported, the
-turn stands with usage recorded as not reported and the occupancy stays at zero, so the session never
-rotates on a guess.
+request go past on its way to the provider. Where usage is not required — a session with no window, or a
+factory built with `requireUsage: false` — and none was reported, the turn stands with usage recorded as not
+reported and the occupancy stays at zero, so the session never rotates on a guess, and, having no figure to
+compact from, never rotates at all.
 
 **Preconditions:** `message` and `options` are not null; the session is not released; cancellation has
 not been requested.
@@ -187,7 +199,9 @@ that was not asked for. Otherwise create chat options, set the tools only when t
 so a session with no tools never sets `ChatOptions.Tools`, with or without other options — and set the
 output-token ceiling, temperature and seed from the call. Map a JSON response to the JSON response
 format, and a JSON-schema response to a schema format carrying the schema, its name and description,
-with the strict flag under the `strictJsonSchema` key the OpenAI-compatible mapping reads.
+with the strict flag under the `strict` key, which `Microsoft.Extensions.AI.OpenAI` reads to send
+`"strict": true` in the request's `json_schema`; other providers ignore the key. A wire test over the real
+OpenAI chat client pins it, because a different key was once silently ignored and the schema ran non-strict.
 
 The values are set only when the call supplied them, so a call that asks for nothing leaves the
 client's and the selection's own values in force. The selection decorator fills the output ceiling
@@ -291,14 +305,17 @@ arguments are recorded for what they say about the call rather than to be parsed
 | Cancellation before the turn | `OperationCanceledException` propagates |
 | An out-of-range option | `ArgumentOutOfRangeException` propagates, before anything is sent |
 | An option the client is not declared to honor | `ProviderOptionNotSupportedException`, before anything is sent |
-| No usage reported, and usage is required | `InvalidOperationException` propagates |
+| A value outside a declared limit (Ollama seed) | `ArgumentOutOfRangeException`, before anything is sent |
+| No usage reported, and usage is required (default for a window) | `InvalidOperationException` propagates |
 | No usage reported, and usage is not required | Not an error: usage is recorded as not reported |
 
 The refusal of a turn that leaves no prompt size recorded is the one condition here that is not a
-programming error, and it applies only where the host asked for usage to be required: such a host
-drives rotation from usage, so an absent figure means something the application can see and fix. The
-message names the missing fact and the remedies — use a chat client that reports usage, wrap one in an
-implementation that does, or build the factory without requiring it. A provider that reports usage on
+programming error, and it applies wherever usage is required, which is the default for a finite window:
+such a session compacts from usage, so an absent figure means something the application can see and fix.
+The message names the missing fact, the window and the settings involved — `requireUsage` and
+`windowTokens` — and the remedies: use a chat client that reports usage, wrap one in an implementation that
+does, or, if the conversation need not compact, build the factory with `requireUsage: false`, after which
+the session never rotates. A provider that reports usage on
 no request at all is caught on its first turn, which is the turn an application can act on; a later
 request that reports none leaves the last figure that was true standing rather than failing a turn the
 session was already able to measure. See *PromptSizeRecordingChatClient Unit Design*.
@@ -309,7 +326,7 @@ is built, so a refused call costs nothing and leaves the session as it was.
 ### Dependencies
 
 - **AgentKitCore** — supplies `IProviderSession`, `ProviderSessionSeed`, `ProviderTurn`,
-  `TranscriptEntry`, `ContextUsage`, `ProviderCallOptions`, `ProviderCapabilities` and
+  `TranscriptEntry`, `ContextUsage`, `ProviderCallOptions`, `ProviderCapabilities`, `ProviderOptionLimits` and
   `ProviderCallMetadata`; see *ProviderSession Unit Design* and *ContextUsage Unit Design*.
 - **PromptSizeRecordingChatClient** — holds the prompt size, and the facts of the last raw response,
   this session answers with; see *PromptSizeRecordingChatClient Unit Design*.

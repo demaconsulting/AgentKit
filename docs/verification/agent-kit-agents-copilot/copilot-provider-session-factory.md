@@ -53,7 +53,9 @@ message weights it as it would weight the turns it replaces is unverifiable offl
 such rather than implied.
 
 Unit tests reside in `CopilotProviderSessionFactoryTests.cs`, with the scripted runtime in
-`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
+`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project. The
+completion scenarios that prove a refused call creates no session reside in `CopilotProviderSessionCallTests.cs`
+in the same project, over the same scripted runtime.
 
 ### Test Environment
 
@@ -79,7 +81,8 @@ creation that was already canceled, any opened session left unreleased when the 
 any session created without a selection's model, effort or tier, any window not capped at the
 selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the requested
 model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an output
-limit that is accepted, or any failure to open a session reaching the caller as the SDK's own
+limit that is accepted, any declaration wider than what its sessions honor, any unsupported option or credit ceiling
+below 30 that creates a session or sends anything, or any failure to open a session reaching the caller as the SDK's own
 exception or carrying a token anywhere in its chain constitutes a failure.
 
 ### Test Scenarios
@@ -232,6 +235,47 @@ call's start. The facts reach the session through `CreateAsync` for a session se
 exactly as for any other, which is how a tool-free call reports them; the no-tools posture itself
 is verified in *CopilotAgentFactory Unit Verification Design* and the call options in *CopilotProviderSession
 Unit Verification Design*.
+
+#### AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession: Refused With No Session
+
+**Test**: `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
+
+Builds factories through the internal constructor with the tool-turn verdict false and true, and through the verdict
+`CopilotCli.HonorsMaxToolTurns` gives for a version below the minimum, a version at the minimum, an empty version and a
+version that does not parse. Asserts the declaration names provider `copilot`, always declares the AI-credit limit with
+a minimum of 30, declares the tool-turn limit only where the verdict is true — so an empty or unparseable version
+declares none — and equals what a session built with the same verdict declares. Reading it creates no channel and
+opens no session.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
+
+A theory over every option Copilot cannot carry — maximum output tokens, temperature, seed, JSON response and JSON
+schema response, and the tool-turn limit on a runtime whose version is not verified. Calls `CompleteAsync` over the
+factory and asserts `ProviderOptionNotSupportedException` naming the option, and over the scripted runtime that no
+session configuration was recorded (no create request), no channel was opened and nothing was prompted. This is the
+"no session created, nothing sent" evidence; the session-level refusals stay as defense in depth, as described in
+*CopilotProviderSession Unit Verification Design*.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession`
+
+A call asking for a temperature and a seed together is refused with `ProviderOptionNotSupportedException` naming both,
+and the scripted runtime records no session configuration and no channel.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_MaxAiCreditsBelowTheMinimum_CreatesNoSession`
+
+Calls `CompleteAsync` with a credit ceiling below 30 and asserts `ArgumentOutOfRangeException` naming the minimum, with
+no session configuration recorded and nothing prompted.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession`
+
+The positive control: a credit ceiling at the minimum, and the tool-turn limit on a verified runtime, each run through
+`CompleteAsync` and each create exactly one session, send one prompt and release the session, so the preflight refuses
+only what is unsupported.
+
+**Test**: `ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession`
+
+A typed call that insists on native structured output, which Copilot does not declare, is refused before any session
+exists: no configuration recorded, no channel opened, nothing prompted.
 
 #### AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection: Each Choice Stated Once
 

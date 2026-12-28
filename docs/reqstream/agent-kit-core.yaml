@@ -807,27 +807,33 @@ sections:
         title: >-
           The library shall let a call carry per-call options - an output-token ceiling, temperature,
           seed, a JSON or JSON-schema response format, and the Copilot runtime's tool-turn and credit
-          ceilings - and shall honor each one the provider adapter declares or refuse it before
-          anything is sent, never silently ignoring one.
+          ceilings - and shall honor each one the provider adapter declares or refuse it, together
+          with any value outside the limits the adapter declares, before any session is created and so
+          before anything is sent, never silently ignoring one.
         tags: [system]
         justification: |
           A caller who asks for a seed, a ceiling or a response shape and is not told it was dropped
           is auditing a call that did not happen the way it was recorded. Adapters differ in what
-          they can do, so each declares the options it honors and the library refuses the rest with a
-          typed exception that names the provider and the options, before a request exists. A session
-          written before options existed inherits defaults that declare nothing and refuse every
-          option, so the safe behavior needs no change to existing code.
+          they can do, so each declares the options it honors, and the ranges it honors them in, and
+          the library refuses the rest with a typed exception that names the provider and the options,
+          before a request exists. The declaration is made by the factory, readable without creating a
+          session, so a refused call creates no session and sends nothing; the session's own
+          declaration is checked as well, in case it is narrower. A factory or session written before
+          options existed inherits defaults that declare nothing and refuse every option, so the safe
+          behavior needs no change to existing code.
         children:
           - AgentKitCore-ProviderCallOptions-ListsWhatIsRequested
           - AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
           - AgentKitCore-ProviderCallOptions-ClosedResponseFormats
           - AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored
+          - AgentKitCore-ProviderCallOptions-DeclaresOptionLimits
           - AgentKitCore-ProviderCallOptions-RefusesBeforeSending
           - AgentKitCore-ProviderCompletion-HonorsOrRefusesOptionsBeforeSending
           - AgentKitCore-ProviderSession-DefaultMembersFailSafe
+          - AgentKitCore-ProviderSession-FactoryDeclaresCapabilities
           - AgentKitCore-InMemoryProviderSession-DeclaresNoOption
         tests:
-          - ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeSendingAndDisposes
+          - ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession
           - IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls
 
       - id: AgentKitCore-CallMetadata-AuditableCalls
@@ -889,6 +895,7 @@ sections:
           - AgentKitCore-StructuredOutputValidation-SerializerIsAuthoritative
           - AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply
           - AgentKitCore-StructuredOutputValidation-CapsErrorCount
+          - AgentKitCore-StructuredOutputValidation-BoundsReplyAndWork
           - AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
           - AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed
           - AgentKitCore-ProviderCompletion-ChoosesEnforcementMode

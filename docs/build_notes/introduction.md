@@ -36,9 +36,30 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
 - **The window is optional.** `ChatClientProviderSessionFactory` takes `int? windowTokens` (it was `int`), and
   `ChatClientProviderSession.WindowTokens` is `int?`. This is binary-breaking and source compatible. A session with no
   window performs no compaction.
-- **Usage is optional.** A turn whose provider reports no token usage no longer throws `InvalidOperationException`; it
-  is recorded as not reported. A windowed session over a client that reports no usage never rotates. Pass
-  `requireUsage: true` to keep the refusal.
+- **A finite window requires usage by default.** `requireUsage` is a `bool?` that defaults to whether a window was
+  given. A windowed session over a provider that answers without reporting token usage throws
+  `InvalidOperationException` naming `requireUsage` and `windowTokens`, as 0.2.0 did, because the session cannot tell
+  when it is filling and AgentKit never estimates. A session with no window (a single call) needs no usage. Pass
+  `requireUsage: false` to run a windowed session over such a provider; usage is then recorded as not reported and the
+  session never rotates, since compaction cannot happen without usage.
+- **Options are refused before a session is created.** `IProviderSessionFactory` gains a default interface member,
+  `Capabilities` (binary compatible; a factory that does not override it declares nothing and refuses every option,
+  while plain calls still work). `CompleteAsync` and `CompleteAsync<T>` read it and refuse an unsupported option, or an
+  out-of-limit value, before they create a session, so nothing is created or sent; the session's own check stays as a
+  second line. The structured-output mode is chosen from the factory's declaration too.
+- **Option limits are part of the declaration.** A new `ProviderOptionLimits` record (`MinSeed`, `MaxSeed`,
+  `MinAiCredits`) is carried by `ProviderCapabilities.Limits`, and a value outside a limit throws
+  `ArgumentOutOfRangeException`. `ChatClientProviderSessionFactory` declares the 32-bit seed range for a client that
+  reports the provider `ollama`, so an out-of-range Ollama seed is refused on every path before anything is sent;
+  `OllamaCallMetadataChatClient` keeps its own refusal as a second line. Copilot declares its credit minimum of 30
+  as a limit, so a smaller ceiling is refused before a session exists.
+- **Behavior change: native structured output over an OpenAI-compatible client is now strict.** AgentKit set the
+  wrong `ChatOptions` key (`strictJsonSchema`), so the OpenAI mapping silently sent the JSON-schema response format
+  without `strict`. The key is now `strict`, and wire tests assert `strict` and the output-token ceiling on the
+  request and that no `tools` are sent.
+- **Structured-output validation is bounded.** A reply longer than 1,048,576 characters is refused before it is parsed,
+  the walk stops after 20 recorded problems, and the correction sent to the model describes at most 4,000
+  characters of them.
 - **`ProviderTurn` carries metadata.** The constructor gains an optional `metadata` parameter, which is
   binary-breaking, and `IProviderSession` gains two default interface members (`Capabilities` and an options overload
   of `SendAsync`), which are source compatible and refuse every option for an implementation that does not override
@@ -59,8 +80,8 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   default system prompt remains.
 - **Copilot per-call options and metadata** (issues 73 and 74). `CopilotProviderSession` declares the AI-credit
   limit, and the tool-turn limit only on a runtime version verified to honor it (it fails closed); output tokens,
-  temperature, seed and JSON response are refused before anything is sent. Each turn carries metadata: the model, the
-  runtime version, tokens summed over the turn (or not reported), the finish reason, timing and options.
+  temperature, seed and JSON response are refused before any session is created. Each turn carries metadata: the
+  model, the runtime version, tokens summed over the turn (or not reported), the finish reason, timing and options.
 - **A Copilot `ModelSelection` now sends the catalog's capabilities** for the selected model (issue 49): tool calling,
   vision and reasoning effort where stated, the maximum output tokens and the vision limits, on create and resume. The
   context window and prompt limit are not sent. Why the runtime's own model-list fetch fails on `*.ghe.com` accounts is
