@@ -148,9 +148,17 @@ public sealed class ProviderTurn
     ///     empty records the turn as the answer alone. Supplying the answer as the final entry is
     ///     accepted and does not record it twice. Must contain no <see langword="null"/> entry.
     /// </param>
+    /// <param name="metadata">
+    ///     What the call did, for audit. <see langword="null"/> records
+    ///     <see cref="ProviderCallMetadata.Unreported"/>, so <see cref="Metadata"/> is never
+    ///     <see langword="null"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="responseText"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="entries"/> contains a <see langword="null"/> entry.</exception>
-    public ProviderTurn(string responseText, IReadOnlyList<TranscriptEntry>? entries = null)
+    public ProviderTurn(
+        string responseText,
+        IReadOnlyList<TranscriptEntry>? entries = null,
+        ProviderCallMetadata? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(responseText);
 
@@ -160,6 +168,7 @@ public sealed class ProviderTurn
         }
 
         ResponseText = responseText;
+        Metadata = metadata ?? ProviderCallMetadata.Unreported();
 
         // Copy into storage this turn owns, exposed only as a read-only view, for the same reason
         // the seed does: the entries are what the engine records as history, and a turn is
@@ -177,6 +186,17 @@ public sealed class ProviderTurn
     ///     empty.
     /// </summary>
     public IReadOnlyList<TranscriptEntry> Entries { get; }
+
+    /// <summary>
+    ///     Gets what the call did: provider, model, tokens, finish reason, timing and the options it
+    ///     ran with. Never <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     An adapter that reveals nothing about its calls yields
+    ///     <see cref="ProviderCallMetadata.Unreported"/>, in which every optional fact is explicitly
+    ///     not reported rather than absent.
+    /// </remarks>
+    public ProviderCallMetadata Metadata { get; }
 
     /// <summary>
     ///     Builds the entries this turn records, ending with the answer exactly once.
@@ -251,6 +271,56 @@ public interface IProviderSession : IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Sends one message with per-call options and returns what the provider produced.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>An option is honored or refused, never ignored.</b> An implementation that honors
+    ///     options declares them through <see cref="Capabilities"/>, and refuses a call asking for
+    ///     any other with <see cref="ProviderOptionNotSupportedException"/> <em>before sending
+    ///     anything</em>. The default implementation, which an adapter written before options existed
+    ///     inherits, honors none: it refuses any option that is set and otherwise forwards to
+    ///     <see cref="SendAsync(string, CancellationToken)"/>, so existing implementations keep
+    ///     compiling and fail safe.
+    ///     </para>
+    ///     <para>
+    ///     Everything <see cref="SendAsync(string, CancellationToken)"/> says about history, disposal
+    ///     and cancellation applies unchanged.
+    ///     </para>
+    /// </remarks>
+    /// <param name="message">The message to send. Must not be <see langword="null"/>.</param>
+    /// <param name="options">The per-call options. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the turn.</param>
+    /// <returns>The provider's answer, the history entries the turn produced, and its metadata.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message"/> or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ProviderOptionNotSupportedException">
+    ///     An option is set that <see cref="Capabilities"/> does not declare. Nothing was sent.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // The default honors nothing: an option is refused rather than dropped.
+        Capabilities.ThrowIfUnsupported(options);
+
+        return SendAsync(message, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Gets the per-call options this session honors.
+    /// </summary>
+    /// <remarks>
+    ///     The default declares none, under the provider name <c>unknown</c>, so an implementation
+    ///     written before options existed refuses every option instead of ignoring it.
+    /// </remarks>
+    ProviderCapabilities Capabilities => ProviderCapabilities.None("unknown");
 
     /// <summary>
     ///     Gets this session's account of how much of the provider's context window it occupies.

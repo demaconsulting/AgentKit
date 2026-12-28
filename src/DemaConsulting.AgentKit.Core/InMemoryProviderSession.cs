@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 
 namespace DemaConsulting.AgentKit.Core;
 
@@ -85,6 +86,11 @@ public sealed class InMemoryProviderSession : IProviderSession
     ///     framing a real provider wraps around a message or a declaration.
     /// </summary>
     private const int PerItemTokens = 4;
+
+    /// <summary>
+    ///     The provider name this session reports in its capabilities and metadata.
+    /// </summary>
+    private const string ProviderName = "in-memory";
 
     /// <summary>
     ///     Counts the tokens a run of text occupies, at four characters to the token.
@@ -198,6 +204,9 @@ public sealed class InMemoryProviderSession : IProviderSession
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var started = DateTimeOffset.UtcNow;
+        var timestamp = Stopwatch.GetTimestamp();
+
         // Answer first, record second. Recording the incoming message ahead of the responder would
         // leave a ghost message behind whenever the responder failed, and a real provider that
         // rejects a turn holds nothing either.
@@ -213,6 +222,23 @@ public sealed class InMemoryProviderSession : IProviderSession
         // message and an answer for a turn the caller was told had been canceled.
         cancellationToken.ThrowIfCancellationRequested();
 
+        // A responder that supplied no metadata is described the way a session that contacts
+        // nothing can be: the provider is in-memory, the timings are real, and every other fact is
+        // explicitly not reported. A responder that did supply metadata keeps it, so a test can
+        // script exactly what an auditor would read.
+        if (turn.Metadata == ProviderCallMetadata.Unreported())
+        {
+            turn = new ProviderTurn(
+                turn.ResponseText,
+                turn.Entries,
+                new ProviderCallMetadata
+                {
+                    Provider = ProviderName,
+                    StartedAt = started,
+                    Duration = Stopwatch.GetElapsedTime(timestamp),
+                });
+        }
+
         // Both halves of the turn are appended together, so the history a caller can observe never
         // holds a message without the turn that answered it.
         _history.Add(TranscriptEntry.User(message));
@@ -220,6 +246,13 @@ public sealed class InMemoryProviderSession : IProviderSession
         TurnCount++;
         return Task.FromResult(turn);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     Declares no option: this session contacts nothing, so it can honor none, and a call that
+    ///     asks for one is refused rather than ignored.
+    /// </remarks>
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None(ProviderName);
 
     /// <inheritdoc/>
     /// <remarks>

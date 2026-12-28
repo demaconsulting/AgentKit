@@ -1,0 +1,488 @@
+using System.Collections.Frozen;
+using System.Text.Json;
+
+namespace DemaConsulting.AgentKit.Core;
+
+/// <summary>
+///     A per-call option an adapter may or may not be able to honor.
+/// </summary>
+/// <remarks>
+///     <para>
+///     Each member names one thing a caller can ask of a single call. An adapter declares the ones
+///     it honors through <see cref="ProviderCapabilities"/>; asking for one it did not declare is
+///     refused <em>before anything is sent</em> with a <see cref="ProviderOptionNotSupportedException"/>.
+///     An option is never silently ignored, because a caller who asked for a seed, a token ceiling or
+///     a response shape and was not told it was dropped would be auditing a call that did not happen
+///     the way it was recorded.
+///     </para>
+///     <para>
+///     The library's API is 0.x. The members of this enumeration may grow or change in a later 0.x
+///     release; nothing here is a stable 1.0 contract.
+///     </para>
+/// </remarks>
+public enum ProviderCallOption
+{
+    /// <summary>
+    ///     A ceiling on the tokens the model may generate for the call.
+    /// </summary>
+    MaxOutputTokens,
+
+    /// <summary>
+    ///     The sampling temperature.
+    /// </summary>
+    Temperature,
+
+    /// <summary>
+    ///     A sampling seed, for a provider that can make a call repeatable.
+    /// </summary>
+    Seed,
+
+    /// <summary>
+    ///     A reply constrained to be a JSON value, with no schema.
+    /// </summary>
+    JsonResponse,
+
+    /// <summary>
+    ///     A reply constrained to a JSON schema by the provider itself (native enforcement).
+    /// </summary>
+    JsonSchemaResponse,
+
+    /// <summary>
+    ///     A ceiling on the tool-calling rounds the runtime may make for the call.
+    /// </summary>
+    MaxToolTurns,
+
+    /// <summary>
+    ///     A ceiling on the AI credits the call may consume.
+    /// </summary>
+    MaxAiCredits,
+}
+
+/// <summary>
+///     The kind of reply a call asks the model to produce.
+/// </summary>
+public enum ProviderResponseFormatKind
+{
+    /// <summary>
+    ///     Free text; the provider's default and not an option an adapter must declare.
+    /// </summary>
+    Text,
+
+    /// <summary>
+    ///     A JSON value with no schema.
+    /// </summary>
+    Json,
+
+    /// <summary>
+    ///     A JSON value matching a schema.
+    /// </summary>
+    JsonSchema,
+}
+
+/// <summary>
+///     The shape of the reply a call asks for: free text, JSON, or JSON matching a schema.
+/// </summary>
+/// <remarks>
+///     Obtain an instance from <see cref="Text"/>, <see cref="Json"/> or
+///     <see cref="JsonSchema(string, JsonElement, string?, bool)"/>. Only the schema form carries
+///     data, through <see cref="JsonSchemaFormat"/>.
+/// </remarks>
+public abstract record ProviderResponseFormat
+{
+    /// <summary>
+    ///     The single shared free-text format.
+    /// </summary>
+    private static readonly ProviderResponseFormat TextFormat = new PlainFormat(ProviderResponseFormatKind.Text);
+
+    /// <summary>
+    ///     The single shared plain-JSON format.
+    /// </summary>
+    private static readonly ProviderResponseFormat JsonFormat = new PlainFormat(ProviderResponseFormatKind.Json);
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ProviderResponseFormat"/> class.
+    /// </summary>
+    /// <remarks>
+    ///     Not public: the set of formats is closed so an adapter can handle every one of them.
+    /// </remarks>
+    private protected ProviderResponseFormat()
+    {
+    }
+
+    /// <summary>
+    ///     Gets the kind of reply asked for.
+    /// </summary>
+    public abstract ProviderResponseFormatKind Kind { get; }
+
+    /// <summary>
+    ///     Gets the free-text format, the default.
+    /// </summary>
+    public static ProviderResponseFormat Text => TextFormat;
+
+    /// <summary>
+    ///     Gets the plain-JSON format, which asks the provider for a JSON value and nothing more.
+    /// </summary>
+    public static ProviderResponseFormat Json => JsonFormat;
+
+    /// <summary>
+    ///     Creates a format asking the provider to constrain the reply to a JSON schema.
+    /// </summary>
+    /// <param name="name">
+    ///     The schema name. Must not be blank; providers accept letters, digits, underscores and
+    ///     hyphens.
+    /// </param>
+    /// <param name="schema">The JSON schema. Must be a JSON object.</param>
+    /// <param name="description">What the schema describes, or <see langword="null"/>.</param>
+    /// <param name="strict">Whether the provider should enforce the schema strictly.</param>
+    /// <returns>The format.</returns>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="name"/> is blank, or <paramref name="schema"/> is not a JSON object.
+    /// </exception>
+    public static ProviderResponseFormat JsonSchema(
+        string name,
+        JsonElement schema,
+        string? description = null,
+        bool strict = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (schema.ValueKind != JsonValueKind.Object)
+        {
+            throw new ArgumentException("The schema must be a JSON object.", nameof(schema));
+        }
+
+        return new JsonSchemaFormat(name, schema.Clone(), description, strict);
+    }
+
+    /// <summary>
+    ///     A format that carries no data.
+    /// </summary>
+    private sealed record PlainFormat : ProviderResponseFormat
+    {
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="PlainFormat"/> record.
+        /// </summary>
+        /// <param name="kind">The kind, either text or plain JSON.</param>
+        public PlainFormat(ProviderResponseFormatKind kind) => Kind = kind;
+
+        /// <inheritdoc/>
+        public override ProviderResponseFormatKind Kind { get; }
+    }
+
+    /// <summary>
+    ///     A reply constrained to a JSON schema.
+    /// </summary>
+    /// <param name="Name">The schema name.</param>
+    /// <param name="Schema">The JSON schema.</param>
+    /// <param name="Description">What the schema describes, or <see langword="null"/>.</param>
+    /// <param name="Strict">Whether the provider should enforce the schema strictly.</param>
+    public sealed record JsonSchemaFormat(string Name, JsonElement Schema, string? Description, bool Strict)
+        : ProviderResponseFormat
+    {
+        /// <inheritdoc/>
+        public override ProviderResponseFormatKind Kind => ProviderResponseFormatKind.JsonSchema;
+    }
+}
+
+/// <summary>
+///     The options one call to a provider may carry.
+/// </summary>
+/// <remarks>
+///     <para>
+///     Every member is optional; the default instance asks for nothing and so needs no capability
+///     from any adapter. An adapter refuses an option it did not declare
+///     (<see cref="ProviderCapabilities.ThrowIfUnsupported"/>) before sending, and reports the
+///     options it actually applied on the turn (<see cref="ProviderCallMetadata.EffectiveOptions"/>).
+///     </para>
+///     <para>
+///     Because this is a record, <c>with</c> expressions bypass property validation; an adapter
+///     therefore calls <see cref="Validate"/> on every call.
+///     </para>
+///     <para>
+///     Instances are immutable and safe for concurrent use.
+///     </para>
+/// </remarks>
+public sealed record ProviderCallOptions
+{
+    /// <summary>
+    ///     Gets the instance that asks for nothing.
+    /// </summary>
+    public static ProviderCallOptions Default { get; } = new();
+
+    /// <summary>
+    ///     Gets the ceiling on generated tokens, or <see langword="null"/> for the provider's own.
+    /// </summary>
+    public int? MaxOutputTokens { get; init; }
+
+    /// <summary>
+    ///     Gets the sampling temperature, or <see langword="null"/> for the provider's own.
+    /// </summary>
+    public float? Temperature { get; init; }
+
+    /// <summary>
+    ///     Gets the sampling seed, or <see langword="null"/> for none.
+    /// </summary>
+    public long? Seed { get; init; }
+
+    /// <summary>
+    ///     Gets the shape of the reply asked for. Free text by default.
+    /// </summary>
+    public ProviderResponseFormat ResponseFormat { get; init; } = ProviderResponseFormat.Text;
+
+    /// <summary>
+    ///     Gets the ceiling on tool-calling rounds, or <see langword="null"/> for the runtime's own.
+    /// </summary>
+    public int? MaxToolTurns { get; init; }
+
+    /// <summary>
+    ///     Gets the ceiling on AI credits for the call, or <see langword="null"/> for none.
+    /// </summary>
+    public double? MaxAiCredits { get; init; }
+
+    /// <summary>
+    ///     Gets the options this instance sets, in declaration order.
+    /// </summary>
+    /// <remarks>
+    ///     Free text is the default shape and is not an option; asking for it needs no capability.
+    /// </remarks>
+    public IReadOnlyList<ProviderCallOption> Requested
+    {
+        get
+        {
+            var requested = new List<ProviderCallOption>(capacity: 4);
+
+            if (MaxOutputTokens is not null)
+            {
+                requested.Add(ProviderCallOption.MaxOutputTokens);
+            }
+
+            if (Temperature is not null)
+            {
+                requested.Add(ProviderCallOption.Temperature);
+            }
+
+            if (Seed is not null)
+            {
+                requested.Add(ProviderCallOption.Seed);
+            }
+
+            switch (ResponseFormat?.Kind)
+            {
+                case ProviderResponseFormatKind.Json:
+                    requested.Add(ProviderCallOption.JsonResponse);
+                    break;
+                case ProviderResponseFormatKind.JsonSchema:
+                    requested.Add(ProviderCallOption.JsonSchemaResponse);
+                    break;
+                default:
+                    break;
+            }
+
+            if (MaxToolTurns is not null)
+            {
+                requested.Add(ProviderCallOption.MaxToolTurns);
+            }
+
+            if (MaxAiCredits is not null)
+            {
+                requested.Add(ProviderCallOption.MaxAiCredits);
+            }
+
+            return requested;
+        }
+    }
+
+    /// <summary>
+    ///     Checks every set option is within the range it is defined for.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A numeric option is outside its range: <see cref="MaxOutputTokens"/> not positive,
+    ///     <see cref="Temperature"/> negative or not finite, <see cref="MaxToolTurns"/> below one, or
+    ///     <see cref="MaxAiCredits"/> not positive or not finite.
+    /// </exception>
+    
+    public void Validate()
+    {
+        if (ResponseFormat is null)
+        {
+            throw OutOfRange(nameof(ResponseFormat), "null", "Must not be null.");
+        }
+
+        if (MaxOutputTokens is { } tokens && tokens <= 0)
+        {
+            throw OutOfRange(nameof(MaxOutputTokens), tokens, "Must be positive.");
+        }
+
+        if (Temperature is { } temperature && (!float.IsFinite(temperature) || temperature < 0f))
+        {
+            throw OutOfRange(nameof(Temperature), temperature, "Must be finite and not negative.");
+        }
+
+        if (MaxToolTurns is { } turns && turns < 1)
+        {
+            throw OutOfRange(nameof(MaxToolTurns), turns, "Must be at least 1.");
+        }
+
+        if (MaxAiCredits is { } credits && (!double.IsFinite(credits) || credits <= 0d))
+        {
+            throw OutOfRange(nameof(MaxAiCredits), credits, "Must be finite and positive.");
+        }
+    }
+    /// <summary>
+    ///     Builds the exception for an option outside its range, naming the option.
+    /// </summary>
+    /// <param name="option">The option's name.</param>
+    /// <param name="value">The offending value.</param>
+    /// <param name="message">What the option must satisfy.</param>
+    /// <returns>The exception to throw.</returns>
+    private static ArgumentOutOfRangeException OutOfRange(string option, object value, string message) =>
+        new(option, value, message);
+}
+
+/// <summary>
+///     The per-call options one adapter honors.
+/// </summary>
+/// <remarks>
+///     <para>
+///     A session reports its capabilities through <see cref="IProviderSession.Capabilities"/>. The
+///     declaration is what makes "fail before sending" possible: the caller's options are checked
+///     against it, and any option outside it is refused, never ignored.
+///     </para>
+///     <para>
+///     Instances are immutable and safe for concurrent use.
+///     </para>
+/// </remarks>
+public sealed class ProviderCapabilities
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ProviderCapabilities"/> class.
+    /// </summary>
+    /// <param name="provider">The provider's name, for messages and audit records. Must not be blank.</param>
+    /// <param name="supported">The options the adapter honors. Must not be <see langword="null"/>.</param>
+    /// <exception cref="ArgumentException"><paramref name="provider"/> is blank.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="supported"/> is <see langword="null"/>.</exception>
+    public ProviderCapabilities(string provider, IEnumerable<ProviderCallOption> supported)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentNullException.ThrowIfNull(supported);
+
+        Provider = provider;
+        Supported = supported.ToFrozenSet();
+    }
+
+    /// <summary>
+    ///     Gets the provider's name.
+    /// </summary>
+    public string Provider { get; }
+
+    /// <summary>
+    ///     Gets the options the adapter honors.
+    /// </summary>
+    public IReadOnlySet<ProviderCallOption> Supported { get; }
+
+    /// <summary>
+    ///     Creates the declaration of an adapter that honors no option.
+    /// </summary>
+    /// <param name="provider">The provider's name. Must not be blank.</param>
+    /// <returns>A declaration with an empty supported set.</returns>
+    /// <exception cref="ArgumentException"><paramref name="provider"/> is blank.</exception>
+    public static ProviderCapabilities None(string provider) => new(provider, []);
+
+    /// <summary>
+    ///     Determines whether an option is honored.
+    /// </summary>
+    /// <param name="option">The option.</param>
+    /// <returns><see langword="true"/> when the adapter honors it.</returns>
+    public bool Supports(ProviderCallOption option) => Supported.Contains(option);
+
+    /// <summary>
+    ///     Lists the options a call asks for that this adapter does not honor.
+    /// </summary>
+    /// <param name="options">The call's options. Must not be <see langword="null"/>.</param>
+    /// <returns>The unsupported options, in declaration order; empty when every one is honored.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public IReadOnlyList<ProviderCallOption> Unsupported(ProviderCallOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return [.. options.Requested.Where(option => !Supported.Contains(option))];
+    }
+
+    /// <summary>
+    ///     Refuses a call asking for an option this adapter does not honor.
+    /// </summary>
+    /// <remarks>
+    ///     The message names the provider and the options, never any option's value.
+    /// </remarks>
+    /// <param name="options">The call's options. Must not be <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ProviderOptionNotSupportedException">
+    ///     At least one requested option is not honored.
+    /// </exception>
+    public void ThrowIfUnsupported(ProviderCallOptions options)
+    {
+        var unsupported = Unsupported(options);
+        if (unsupported.Count > 0)
+        {
+            throw new ProviderOptionNotSupportedException(Provider, unsupported);
+        }
+    }
+}
+
+/// <summary>
+///     Thrown, before anything is sent, when a call asks for an option the provider adapter does not
+///     honor.
+/// </summary>
+/// <remarks>
+///     Nothing was sent to the provider when this is thrown, so the call can be retried without the
+///     option, or against an adapter that honors it, with no effect to undo.
+/// </remarks>
+public sealed class ProviderOptionNotSupportedException : NotSupportedException
+{
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ProviderOptionNotSupportedException"/> class.
+    /// </summary>
+    /// <param name="provider">The provider's name. Must not be blank.</param>
+    /// <param name="options">The unsupported options. Must not be <see langword="null"/> or empty.</param>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="provider"/> is blank or <paramref name="options"/> is empty.
+    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public ProviderOptionNotSupportedException(string provider, IReadOnlyList<ProviderCallOption> options)
+        : base(BuildMessage(provider, options))
+    {
+        Provider = provider;
+        Options = Array.AsReadOnly([.. options]);
+    }
+
+    /// <summary>
+    ///     Gets the provider's name.
+    /// </summary>
+    public string Provider { get; }
+
+    /// <summary>
+    ///     Gets the options the provider does not honor.
+    /// </summary>
+    public IReadOnlyList<ProviderCallOption> Options { get; }
+
+    /// <summary>
+    ///     Composes the message from the provider and the option names only.
+    /// </summary>
+    /// <param name="provider">The provider's name.</param>
+    /// <param name="options">The unsupported options.</param>
+    /// <returns>The message.</returns>
+    private static string BuildMessage(string provider, IReadOnlyList<ProviderCallOption> options)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.Count == 0)
+        {
+            throw new ArgumentException("At least one option is required.", nameof(options));
+        }
+
+        return $"The provider '{provider}' does not support the requested option(s): "
+            + $"{string.Join(", ", options)}. Nothing was sent; remove the option(s) or use a provider that "
+            + "supports them.";
+    }
+}
