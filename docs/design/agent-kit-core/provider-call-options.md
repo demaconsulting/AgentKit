@@ -152,7 +152,7 @@ appears in the message.
 
 | Condition | Handling |
 | --- | --- |
-| A numeric option out of range, a null response format, or a schema format built directly with a blank name or a non-object schema | `ArgumentOutOfRangeException` from `Validate` |
+| A numeric option out of range, or a null or bad response format | `ArgumentOutOfRangeException` from `Validate` |
 | A blank schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
 | Limits with a minimum seed above the maximum, or a bad credit minimum | `ArgumentOutOfRangeException` |
