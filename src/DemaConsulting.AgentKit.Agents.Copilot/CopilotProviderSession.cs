@@ -109,6 +109,37 @@ public sealed class CopilotProviderSession : IProviderSession
     private readonly CopilotSignInPlan? _signIn;
 
     /// <summary>
+    ///     The per-call options this session's runtime is declared to honor.
+    /// </summary>
+    private readonly ProviderCapabilities _capabilities;
+
+    /// <summary>
+    ///     The version of the runtime this session runs on, as it reported when it started, or
+    ///     <see langword="null"/> when it reported none.
+    /// </summary>
+    private readonly string? _runtimeVersion;
+
+    /// <summary>
+    ///     The model the host asked for, reported on the call's metadata only when the runtime named none.
+    /// </summary>
+    private readonly string? _requestedModel;
+
+    /// <summary>
+    ///     The clock that times each call.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    ///     The smallest AI-credit limit the SDK documents the runtime accepting.
+    /// </summary>
+    /// <remarks>
+    ///     "When setting a limit, the value must be at least 30" — the SDK's own statement for
+    ///     <c>SessionLimitsConfig.MaxAiCredits</c>. Checked here so a smaller value fails before anything
+    ///     is sent, with a message that names the minimum, instead of as a remote error.
+    /// </remarks>
+    internal const double MinimumAiCredits = 30;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CopilotProviderSession"/> class.
     /// </summary>
     /// <remarks>
@@ -133,6 +164,18 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     The sign-in of the runtime the session runs on, whose tokens are redacted from the runtime
     ///     text a refusal quotes, or <see langword="null"/> to redact the process environment's secrets and token-shaped text only.
     /// </param>
+    /// <param name="runtimeVersion">
+    ///     The version the runtime reported (<see cref="CopilotRuntime.RuntimeVersion"/>), reported on every
+    ///     call's metadata, or <see langword="null"/>/empty to fall back to the version the runtime states
+    ///     at session start.
+    /// </param>
+    /// <param name="honorsMaxToolTurns">
+    ///     Whether the runtime is verified to honor a per-request tool-turn limit (see
+    ///     <see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>). When <see langword="false"/> the
+    ///     <see cref="ProviderCallOption.MaxToolTurns"/> option is refused before anything is sent.
+    /// </param>
+    /// <param name="requestedModel">The model the host asked for, if any.</param>
+    /// <param name="timeProvider">The clock timing each call, or <see langword="null"/> for the system clock.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="channel"/> or <paramref name="observer"/> is <see langword="null"/>.
     /// </exception>
@@ -141,7 +184,11 @@ public sealed class CopilotProviderSession : IProviderSession
         CopilotSessionObserver observer,
         int? maxWindowTokens = null,
         string? historyPreamble = null,
-        CopilotSignInPlan? signIn = null)
+        CopilotSignInPlan? signIn = null,
+        string? runtimeVersion = null,
+        bool honorsMaxToolTurns = false,
+        string? requestedModel = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(observer);
@@ -152,12 +199,38 @@ public sealed class CopilotProviderSession : IProviderSession
         _maxWindowTokens = maxWindowTokens;
         _historyPreamble = historyPreamble;
         _signIn = signIn;
+        _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
+        _requestedModel = string.IsNullOrWhiteSpace(requestedModel) ? null : requestedModel;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _capabilities = new ProviderCapabilities(
+            CopilotModelCatalog.ProviderId,
+            honorsMaxToolTurns
+                ? [ProviderCallOption.MaxAiCredits, ProviderCallOption.MaxToolTurns]
+                : [ProviderCallOption.MaxAiCredits]);
     }
 
     /// <summary>
     ///     Gets a value indicating whether this session has been released.
     /// </summary>
     public bool IsReleased { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     <para>
+    ///     Copilot honors two per-call options: <see cref="ProviderCallOption.MaxAiCredits"/>, always, and
+    ///     <see cref="ProviderCallOption.MaxToolTurns"/> only on a runtime version verified to honor it
+    ///     (<see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>; unverified versions fail closed, because a
+    ///     limit the runtime ignores would be a silent one).
+    ///     </para>
+    ///     <para>
+    ///     <b>Never supported:</b> the maximum output tokens, temperature, seed, JSON response and JSON
+    ///     schema response. The SDK offers no such setting on a request. Setting one is refused with
+    ///     <see cref="ProviderOptionNotSupportedException"/> before anything is sent. A structured-output
+    ///     call on this provider runs in prompt mode: the schema is stated in the instructions and the reply
+    ///     is validated afterwards.
+    ///     </para>
+    /// </remarks>
+    public ProviderCapabilities Capabilities => _capabilities;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -180,7 +253,7 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     <b>Before the runtime has reported, the session occupies nothing</b> out of
     ///     <see cref="ProvisionalWindowTokens"/> — see that constant for why the placeholder is safe
     ///     and why it is not a plausible-looking number. A turn that completes with no reading at all
-    ///     is refused by <see cref="SendAsync"/> rather than reported from here, because reporting is
+    ///     is refused by <see cref="SendAsync(string, CancellationToken)"/> rather than reported from here, because reporting is
     ///     not allowed to fail and that condition must not pass silently.
     ///     </para>
     /// </remarks>
@@ -238,10 +311,53 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <exception cref="TimeoutException">
     ///     The turn timed out in the SDK, raised as a redacted copy.
     /// </exception>
-    public async Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default)
+    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     <para>
+    ///     The options are validated and checked against <see cref="Capabilities"/> before anything else
+    ///     happens, so an option Copilot cannot honor fails with nothing sent. An accepted
+    ///     <see cref="ProviderCallOptions.MaxToolTurns"/> travels on the request
+    ///     (<c>MessageOptions.MaxToolTurns</c>). An accepted <see cref="ProviderCallOptions.MaxAiCredits"/>
+    ///     is a session limit in the SDK, so it is set on the session immediately before the prompt is
+    ///     sent; a runtime that refuses it (below its minimum, or below what the session has already
+    ///     used) fails the call before anything reaches the model, and the session stays usable. The
+    ///     limit then stays in force for the session's later calls, because it is the session's.
+    ///     </para>
+    ///     <para>
+    ///     The metadata on the returned turn is built from what the runtime reported during the turn: the
+    ///     model, tokens summed over its model calls, the finish reason, and the runtime version. A fact
+    ///     the runtime did not report is recorded as not reported.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ProviderOptionNotSupportedException">
+    ///     An option was set that this session does not honor; nothing was sent.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     An option is out of range, or <see cref="ProviderCallOptions.MaxAiCredits"/> is below the
+    ///     smallest limit the runtime accepts; nothing was sent.
+    /// </exception>
+    public async Task<ProviderTurn> SendAsync(
+        string message,
+        ProviderCallOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(IsReleased, this);
+
+        // Refused before anything is built or sent: an option is honored or refused, never ignored.
+        options.Validate();
+        _capabilities.ThrowIfUnsupported(options);
+        if (options.MaxAiCredits is { } credits && credits < MinimumAiCredits)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                credits,
+                $"The Copilot runtime accepts an AI-credit limit of at least {MinimumAiCredits:0}.");
+        }
 
         // A session is refused before it is used again, not only after the failure that spoiled it.
         // Once the runtime has seen a turn this session could not record, everything it holds is
@@ -258,6 +374,17 @@ public sealed class CopilotProviderSession : IProviderSession
         // so what is drained below is this turn's work and no other's.
         _observer.BeginTurn();
 
+        var startedAt = _timeProvider.GetUtcNow();
+        var timestamp = _timeProvider.GetTimestamp();
+
+        // The limit is set before the prompt is handed over, so a runtime that refuses it has seen
+        // nothing: the session is unchanged and the seeded record has not been consumed, which is why
+        // a failure here, unlike one after the send, does not retire the session.
+        if (options.MaxAiCredits is { } limit)
+        {
+            await SetLimitsAsync(limit, cancellationToken).ConfigureAwait(false);
+        }
+
         // The send is inside the guard, not before it. Once the prompt has been handed to the
         // runtime this session cannot tell whether it arrived, so a failure here is as uncertain as
         // one after: the runtime may hold a turn the transcript does not, and on a first turn the
@@ -270,7 +397,13 @@ public sealed class CopilotProviderSession : IProviderSession
         try
         {
             answer = await _channel
-                .SendAndWaitAsync(new MessageOptions { Prompt = TakeMessageToSend(message) }, cancellationToken)
+                .SendAndWaitAsync(
+                    new MessageOptions
+                    {
+                        Prompt = TakeMessageToSend(message),
+                        MaxToolTurns = options.MaxToolTurns is { } turns ? (uint)turns : null,
+                    },
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception failure)
@@ -289,9 +422,11 @@ public sealed class CopilotProviderSession : IProviderSession
             throw relayed;
         }
 
+        var duration = _timeProvider.GetElapsedTime(timestamp);
+
         try
         {
-            return CompleteTurn(answer);
+            return CompleteTurn(answer, BuildMetadata(options, startedAt, duration));
         }
         catch (Exception failure)
         {
@@ -299,6 +434,100 @@ public sealed class CopilotProviderSession : IProviderSession
             MarkUnusable(failure.Message);
             throw;
         }
+    }
+
+    /// <summary>
+    ///     Sets the session's AI-credit limit before a send, relaying a failure redacted.
+    /// </summary>
+    /// <remarks>
+    ///     A failure here is not a reason to retire the session: nothing has been sent, so the runtime and
+    ///     the transcript still agree.
+    /// </remarks>
+    /// <param name="maxAiCredits">The ceiling to set.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>A task that completes when the runtime has accepted the limit.</returns>
+    private async Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _channel.SetLimitsAsync(maxAiCredits, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure)
+        {
+            var relayed = CopilotSignIn.RedactRelayed(failure, _signIn);
+            if (ReferenceEquals(relayed, failure))
+            {
+                throw;
+            }
+
+            throw relayed;
+        }
+    }
+
+    /// <summary>
+    ///     Describes one finished call for audit, reporting only what the runtime revealed.
+    /// </summary>
+    /// <param name="options">The options the call was made with.</param>
+    /// <param name="startedAt">When the call started.</param>
+    /// <param name="duration">How long the call took.</param>
+    /// <returns>The call's metadata; every fact the runtime did not report is explicitly absent.</returns>
+    private ProviderCallMetadata BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration)
+    {
+        var call = _observer.CurrentCall;
+        var modelId = call.Model ?? _observer.StartedModel ?? _requestedModel;
+        var (finish, rawFinish) = MapFinishReason(call.FinishReason, call.ContentFilterTriggered);
+
+        return new ProviderCallMetadata
+        {
+            Provider = CopilotModelCatalog.ProviderId,
+            ModelId = modelId,
+
+            // The model identifier the provider itself returned, when it names more than the model
+            // that was asked for (a dated or versioned name). Not a digest: Copilot publishes none.
+            ModelVersion = call.ResponseModel is { } returned
+                && !string.Equals(returned, modelId, StringComparison.OrdinalIgnoreCase)
+                    ? returned
+                    : null,
+            RuntimeVersion = _runtimeVersion ?? _observer.StartedRuntimeVersion,
+            Usage = new ProviderTokenUsage(call.InputTokens, call.OutputTokens),
+            FinishReason = finish,
+            RawFinishReason = rawFinish,
+            StartedAt = startedAt,
+            Duration = duration,
+            EffectiveOptions = options,
+            StructuredOutput = StructuredOutputMode.None,
+        };
+    }
+
+    /// <summary>
+    ///     Maps the runtime's finish reason to the library's, keeping the raw string for one it has no
+    ///     name for.
+    /// </summary>
+    /// <remarks>
+    ///     The runtime normalizes to the OpenAI vocabulary (<c>stop</c>, <c>length</c>, <c>tool_calls</c>,
+    ///     <c>content_filter</c>). A call it flagged as cut by content filtering is a content-filter finish
+    ///     whatever string accompanied it.
+    /// </remarks>
+    /// <param name="reason">The runtime's finish reason, if it gave one.</param>
+    /// <param name="contentFilterTriggered">Whether the runtime flagged the call as cut by content filtering.</param>
+    /// <returns>The mapped reason and, for an unnamed one, the runtime's own string.</returns>
+    internal static (ProviderFinishReason Reason, string? Raw) MapFinishReason(string? reason, bool contentFilterTriggered)
+    {
+        if (contentFilterTriggered)
+        {
+            return (ProviderFinishReason.ContentFilter, null);
+        }
+
+        return reason?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => (ProviderFinishReason.NotReported, null),
+            "stop" => (ProviderFinishReason.Stop, null),
+            "length" => (ProviderFinishReason.Length, null),
+            "content_filter" => (ProviderFinishReason.ContentFilter, null),
+            "tool_calls" => (ProviderFinishReason.ToolCalls, null),
+            "error" => (ProviderFinishReason.Error, null),
+            _ => (ProviderFinishReason.Other, reason),
+        };
     }
 
     /// <summary>
@@ -322,12 +551,13 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     session rather than the end of a turn.
     /// </remarks>
     /// <param name="answer">What the runtime answered with, which may be nothing.</param>
+    /// <param name="metadata">The call's metadata, recorded on the turn once it is accepted.</param>
     /// <returns>The recorded turn.</returns>
     /// <exception cref="InvalidOperationException">
     ///     The runtime rewrote this session's history, went idle without answering, or answered
     ///     without reporting its occupancy.
     /// </exception>
-    private ProviderTurn CompleteTurn(AssistantMessageEvent? answer)
+    private ProviderTurn CompleteTurn(AssistantMessageEvent? answer, ProviderCallMetadata metadata)
     {
         // Checked first, because it invalidates everything else. AgentKit raises the runtime's
         // compaction threshold clear of the engine's rotation point on a session its own engine
@@ -371,7 +601,7 @@ public sealed class CopilotProviderSession : IProviderSession
                 + "be compacted.");
         }
 
-        return new ProviderTurn(content, _observer.DrainEntries());
+        return new ProviderTurn(content, _observer.DrainEntries(), metadata);
     }
 
     /// <inheritdoc/>

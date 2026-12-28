@@ -69,6 +69,20 @@ internal interface ICopilotTurnChannel : IAsyncDisposable
     /// </returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Sets the session's AI-credit limit, immediately before a send that asked for one.
+    /// </summary>
+    /// <remarks>
+    ///     The SDK's limit is a property of the session's current accounting window, not of one request,
+    ///     so a per-call ceiling is applied here, on the session, just before the prompt is handed over.
+    ///     A runtime that refuses the limit — below its minimum, or below what the session has already
+    ///     used — fails this call, and because it is made before the send, nothing has reached the model.
+    /// </remarks>
+    /// <param name="maxAiCredits">The ceiling to set.</param>
+    /// <param name="cancellationToken">Cancels the update.</param>
+    /// <returns>A task that completes when the runtime has accepted the limit.</returns>
+    Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -135,8 +149,9 @@ internal delegate Task<ICopilotTurnChannel> CopilotChannelResumer(
 ///     server the runtime discovers is disabled, so none is started; once it exists, its
 ///     installed plugins are cleared and any MCP server still enabled is disabled; and a session
 ///     in which a server stays enabled is refused — a created one released and deleted, a resumed
-///     one only detached, so a conversation is never destroyed. A server the SDK cannot enumerate
-///     before creation, such as a managed catalog's or a signed-in account's, may still start
+///     one only detached, so a conversation is never destroyed. A session opened with an empty
+///     allow-list (the no-tools posture) is also refused unless the runtime's own tool listing is
+///     present and empty, by the same rule. A server the SDK cannot enumerate before creation, such as a managed catalog's or a signed-in account's, may still start
 ///     during session creation; the seal then contains it rather than preventing it. The session's
 ///     MCP listing does not report the built-in GitHub server even while it runs, so that server is
 ///     kept from starting by name, before creation, rather than by the seal. These steps need the
@@ -264,6 +279,18 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
     /// </remarks>
     public Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken) =>
         _session.SendAndWaitAsync(message, Timeout.InfiniteTimeSpan, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken) =>
+        _session.Rpc.Options.UpdateAsync(execution: CreateLimitsPatch(maxAiCredits), cancellationToken: cancellationToken);
+
+    /// <summary>
+    ///     Creates the session-options patch that sets the session's AI-credit limit.
+    /// </summary>
+    /// <param name="maxAiCredits">The ceiling to set.</param>
+    /// <returns>The patch, which changes nothing but the limit.</returns>
+    internal static SessionUpdateExecutionOptions CreateLimitsPatch(double maxAiCredits) =>
+        new() { Limits = new SessionLimitsConfig { MaxAiCredits = maxAiCredits } };
 
     /// <inheritdoc/>
     /// <remarks>
@@ -401,13 +428,23 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
     /// <param name="listConfigured">Lists the session's effective MCP configuration.</param>
     /// <param name="disable">Disables one named MCP server for the session.</param>
     /// <param name="cancellationToken">Cancels the seal.</param>
+    /// <param name="listTools">
+    ///     Lists the names of the tools the session exposes, or returns <see langword="null"/> when the
+    ///     runtime has not initialized them; supplied only for a session created with an empty allow-list
+    ///     (the no-tools posture), whose seal then also proves that no tool is exposed. <see langword="null"/>
+    ///     for a session that was given tools.
+    /// </param>
     /// <returns>A task that completes when the session is sealed.</returns>
-    /// <exception cref="InvalidOperationException">An MCP server remained enabled after it was disabled.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     An MCP server remained enabled after it was disabled; or, for a no-tools session, the runtime
+    ///     lists a tool, or reports none could be listed.
+    /// </exception>
     internal static async Task SealAsync(
         Func<CancellationToken, Task> clearInstalledPlugins,
         Func<CancellationToken, Task<IList<McpConfiguredServer>>> listConfigured,
         Func<string, CancellationToken, Task> disable,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<IReadOnlyList<string>?>>? listTools = null)
     {
         await clearInstalledPlugins(cancellationToken).ConfigureAwait(false);
 
@@ -426,6 +463,61 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
                 + "confined agent receives no MCP server. Check for MCP servers provided by a managed catalog or "
                 + "by the signed-in account or its organization, and for an owned MCP installation, which a "
                 + "session cannot disable by name.");
+        }
+
+        if (listTools is not null)
+        {
+            await VerifyNoToolsAsync(listTools, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Refuses a no-tools session that exposes any tool, or whose tools cannot be listed.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>Turns "an empty allow-list means no tools" from an assumption into a checked fact.</b> The
+    ///     SDK documents the allow-list as "only these tools will be available when specified" and says
+    ///     nothing about an empty one, so AgentKit does not rely on the runtime reading <c>[]</c> as
+    ///     "none". The runtime's own listing of the session's current tools is read instead, after every
+    ///     MCP server has been disabled, and the session is refused if it names anything at all — built-in,
+    ///     MCP, plugin or custom.
+    ///     </para>
+    ///     <para>
+    ///     <b>An unlisted session is refused too.</b> The listing is documented to be absent while the
+    ///     runtime has not initialized the session's tools, and an absent listing proves nothing; a
+    ///     no-tools posture that cannot be verified is not offered.
+    ///     </para>
+    ///     <para>
+    ///     The messages name tool identifiers the runtime reported, never anything from a model or from
+    ///     user input.
+    ///     </para>
+    /// </remarks>
+    /// <param name="listTools">Lists the session's tool names, or <see langword="null"/> when not initialized.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <returns>A task that completes when the session is proven to expose no tool.</returns>
+    /// <exception cref="InvalidOperationException">The session lists a tool, or no listing was available.</exception>
+    private static async Task VerifyNoToolsAsync(
+        Func<CancellationToken, Task<IReadOnlyList<string>?>> listTools,
+        CancellationToken cancellationToken)
+    {
+        var listed = await listTools(cancellationToken).ConfigureAwait(false);
+        if (listed is null)
+        {
+            throw new InvalidOperationException(
+                "The Copilot runtime reported no tool listing for a session created with no tools, so the "
+                + "session was refused: AgentKit offers the no-tools posture only when it can verify that the "
+                + "session exposes no tool.");
+        }
+
+        if (listed.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The Copilot runtime exposes the tool(s) "
+                + string.Join(", ", listed.Select(name => $"'{name}'"))
+                + " on a session created with no tools, so the session was refused: a no-tools call must be "
+                + "unable to act. Check for tools provided by the runtime itself, a managed catalog or the "
+                + "signed-in account or its organization.");
         }
     }
 
@@ -475,7 +567,7 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
             config,
             token => DiscoverMcpServerNamesAsync(runtime, config.WorkingDirectory, token),
             token => runtime.Client.CreateSessionAsync(config, token),
-            SealSessionAsync,
+            (session, token) => SealSessionAsync(session, token, IsNoTools(config)),
             session => ReleaseAsync(
                 session.DisposeAsync,
                 () => runtime.Client.DeleteSessionAsync(session.SessionId, CancellationToken.None)),
@@ -509,7 +601,7 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
             config,
             token => DiscoverMcpServerNamesAsync(runtime, config.WorkingDirectory, token),
             token => runtime.Client.ResumeSessionAsync(sessionId, config, token),
-            SealSessionAsync,
+            (session, token) => SealSessionAsync(session, token, IsNoTools(config)),
             session => ReleaseAsync(session.DisposeAsync, delete: null),
             cancellationToken);
     }
@@ -556,13 +648,33 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
     /// </remarks>
     /// <param name="session">The session to seal.</param>
     /// <param name="cancellationToken">Cancels the seal.</param>
+    /// <param name="expectNoTools">
+    ///     <see langword="true"/> for a session created with an empty allow-list, whose seal also proves
+    ///     it exposes no tool.
+    /// </param>
     /// <returns>A task that completes when the session is sealed.</returns>
-    internal static Task SealSessionAsync(CopilotSession session, CancellationToken cancellationToken) =>
+    internal static Task SealSessionAsync(CopilotSession session, CancellationToken cancellationToken, bool expectNoTools = false) =>
         SealAsync(
             token => session.Rpc.Options.UpdateAsync(plugins: CreateNoInstalledPluginsPatch(), cancellationToken: token),
             async token => (await session.Rpc.Mcp.ListConfiguredAsync(token).ConfigureAwait(false)).Servers,
             (name, token) => session.Rpc.Mcp.DisableAsync(name, cancellationToken: token),
-            cancellationToken);
+            cancellationToken,
+            expectNoTools ? async token => ToolNames(await session.Rpc.Tools.GetCurrentMetadataAsync(token).ConfigureAwait(false)) : null);
+
+    /// <summary>
+    ///     Names the tools a metadata snapshot lists.
+    /// </summary>
+    /// <param name="metadata">The runtime's current tool metadata.</param>
+    /// <returns>The names, or <see langword="null"/> when the runtime has not initialized the session's tools.</returns>
+    internal static IReadOnlyList<string>? ToolNames(ToolsGetCurrentMetadataResult metadata) =>
+        metadata.Tools is { } tools ? [.. tools.Select(tool => tool.Name)] : null;
+
+    /// <summary>
+    ///     Determines whether a configuration was created with an empty allow-list: the no-tools posture.
+    /// </summary>
+    /// <param name="config">The session configuration.</param>
+    /// <returns><see langword="true"/> when the configured allow-list is present and empty.</returns>
+    internal static bool IsNoTools(SessionOptionsBase config) => config.Tools.AvailableTools is { Count: 0 };
 
     /// <summary>
     ///     Names the servers a listing reports enabled.

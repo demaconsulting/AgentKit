@@ -21,6 +21,31 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 internal sealed record CopilotUsageReading(long CurrentTokens, long TokenLimit, long? ConversationTokens);
 
 /// <summary>
+///     What the runtime reported about the model calls of one turn, for the call's audit record.
+/// </summary>
+/// <remarks>
+///     A turn can make several model calls (a tool loop), so tokens are summed over them and the model,
+///     provider-returned model and finish reason are those of the <em>last</em> call, the one that
+///     produced the answer. A figure the runtime did not report stays <see langword="null"/>: it is
+///     never estimated and never zero.
+/// </remarks>
+/// <param name="InputTokens">The input tokens summed over the turn's calls, or <see langword="null"/> when none reported any.</param>
+/// <param name="OutputTokens">The output tokens summed over the turn's calls, or <see langword="null"/> when none reported any.</param>
+/// <param name="Model">The model the last call used, or <see langword="null"/> when no call reported one.</param>
+/// <param name="ResponseModel">The model identifier the provider returned for the last call, or <see langword="null"/>.</param>
+/// <param name="FinishReason">The last call's finish reason in the runtime's vocabulary, or <see langword="null"/>.</param>
+/// <param name="ContentFilterTriggered">Whether the last call reported being cut by content filtering.</param>
+/// <param name="ModelCalls">How many model calls the runtime reported for the turn.</param>
+internal sealed record CopilotCallFacts(
+    long? InputTokens,
+    long? OutputTokens,
+    string? Model,
+    string? ResponseModel,
+    string? FinishReason,
+    bool ContentFilterTriggered,
+    int ModelCalls);
+
+/// <summary>
 ///     Watches one Copilot session's event stream, holding what the adapter above it cannot
 ///     otherwise see: how full the session is, what the current turn did, and whether the runtime
 ///     rewrote history behind AgentKit's back.
@@ -91,6 +116,102 @@ internal sealed class CopilotSessionObserver
     ///     cause.
     /// </summary>
     private string? _lastErrorMessage;
+
+    /// <summary>
+    ///     The input tokens the current turn's model calls reported, or <see langword="null"/> when none did.
+    /// </summary>
+    private long? _callInputTokens;
+
+    /// <summary>
+    ///     The output tokens the current turn's model calls reported, or <see langword="null"/> when none did.
+    /// </summary>
+    private long? _callOutputTokens;
+
+    /// <summary>
+    ///     The model the current turn's last call used.
+    /// </summary>
+    private string? _callModel;
+
+    /// <summary>
+    ///     The model identifier the provider returned for the current turn's last call.
+    /// </summary>
+    private string? _callResponseModel;
+
+    /// <summary>
+    ///     The finish reason of the current turn's last call.
+    /// </summary>
+    private string? _callFinishReason;
+
+    /// <summary>
+    ///     Whether the current turn's last call reported being cut by content filtering.
+    /// </summary>
+    private bool _callContentFiltered;
+
+    /// <summary>
+    ///     How many model calls the current turn reported.
+    /// </summary>
+    private int _modelCalls;
+
+    /// <summary>
+    ///     The model the session was started with, as the runtime reported at session start. Session state:
+    ///     never cleared between turns.
+    /// </summary>
+    private string? _startedModel;
+
+    /// <summary>
+    ///     The runtime's own version, as it reported at session start. Session state.
+    /// </summary>
+    private string? _startedRuntimeVersion;
+
+    /// <summary>
+    ///     Gets what the runtime reported about the current turn's model calls.
+    /// </summary>
+    internal CopilotCallFacts CurrentCall
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return new CopilotCallFacts(
+                    _callInputTokens,
+                    _callOutputTokens,
+                    _callModel,
+                    _callResponseModel,
+                    _callFinishReason,
+                    _callContentFiltered,
+                    _modelCalls);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the model the runtime reported the session started with, or <see langword="null"/> when it
+    ///     reported none (an automatic choice, or a session whose start event was not seen).
+    /// </summary>
+    internal string? StartedModel
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _startedModel;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the runtime version the runtime reported at session start, or <see langword="null"/>.
+    /// </summary>
+    internal string? StartedRuntimeVersion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _startedRuntimeVersion;
+            }
+        }
+    }
 
     /// <summary>
     ///     Gets the most recent usage reading, or <see langword="null"/> when the runtime has
@@ -246,10 +367,51 @@ internal sealed class CopilotSessionObserver
                 Record(() => _lastErrorMessage = error.Message);
                 break;
 
+            // One model call the runtime made for this session's own agent. Tokens are summed over the
+            // turn's calls; the model, the provider's returned model and the finish reason are the last
+            // call's. Nothing is estimated: a figure the runtime left out stays absent.
+            case AssistantUsageEvent { Data: { } call }:
+                Record(() =>
+                {
+                    _modelCalls++;
+                    _callInputTokens = Add(_callInputTokens, call.InputTokens);
+                    _callOutputTokens = Add(_callOutputTokens, call.OutputTokens);
+                    _callModel = NullIfBlank(call.Model) ?? _callModel;
+                    _callResponseModel = NullIfBlank(call.ResponseModel) ?? _callResponseModel;
+                    _callFinishReason = NullIfBlank(call.FinishReason);
+                    _callContentFiltered = call.ContentFilterTriggered == true;
+                });
+                break;
+
+            // Session-level facts, stated once when the session starts.
+            case SessionStartEvent { Data: { } start }:
+                Record(() =>
+                {
+                    _startedModel = NullIfBlank(start.SelectedModel);
+                    _startedRuntimeVersion = NullIfBlank(start.CopilotVersion);
+                });
+                break;
+
             default:
                 break;
         }
     }
+
+    /// <summary>
+    ///     Adds a reported figure to a running total, keeping the total absent until something reports.
+    /// </summary>
+    /// <param name="total">The total so far, or <see langword="null"/> when nothing has reported.</param>
+    /// <param name="reported">The figure a call reported, or <see langword="null"/>.</param>
+    /// <returns>The new total.</returns>
+    private static long? Add(long? total, long? reported) =>
+        reported is null ? total : (total ?? 0) + reported;
+
+    /// <summary>
+    ///     Normalizes a blank string to <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The string.</param>
+    /// <returns>The string, or <see langword="null"/> when it is null or blank.</returns>
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>
     ///     Starts a turn, discarding anything the previous one left behind.
@@ -270,6 +432,13 @@ internal sealed class CopilotSessionObserver
             _entries.Clear();
             _lastErrorMessage = null;
             _usageReportedThisTurn = false;
+            _callInputTokens = null;
+            _callOutputTokens = null;
+            _callModel = null;
+            _callResponseModel = null;
+            _callFinishReason = null;
+            _callContentFiltered = false;
+            _modelCalls = 0;
         }
     }
 

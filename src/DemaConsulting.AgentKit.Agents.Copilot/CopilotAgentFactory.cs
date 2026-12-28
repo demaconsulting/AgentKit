@@ -226,8 +226,10 @@ public static class CopilotAgentFactory
     ///     factory builds ever disposes it, and a run made after it was disposed fails.
     /// </param>
     /// <param name="tools">
-    ///     The tools the agent may call. Must not be <see langword="null"/> or empty, must contain
-    ///     no <see langword="null"/> entry, and must carry no two tools of the same name. The
+    ///     The tools the agent may call. Must not be <see langword="null"/>, must contain
+    ///     no <see langword="null"/> entry, and must carry no two tools of the same name. May be
+    ///     empty: that is the deliberate no-tools posture, an agent that offers the model nothing to
+    ///     call and whose session is proven by the runtime's own listing to expose no tool. The
     ///     session's allow-list is derived from this collection.
     /// </param>
     /// <param name="instructions">The system instructions for the agent, if any.</param>
@@ -266,6 +268,10 @@ public static class CopilotAgentFactory
     ///     window, so there is nothing for a ceiling to lower; use
     ///     <see cref="CopilotProviderSessionFactory"/> to cap the window a conversation accounts
     ///     against. A selection carrying an output limit is refused because the runtime takes none.
+    ///     The catalog's capabilities for the model — tool calling, vision and reasoning effort where it
+    ///     has them, its maximum output tokens and its vision limits — are passed to every session the
+    ///     selection creates or resumes, so a runtime that could not fetch its own model list does not
+    ///     run the model on default capabilities; the context window and the prompt limit are not passed.
     ///     Pass this or <paramref name="model"/>, not both.
     /// </param>
     /// <returns>An agent that runs on the supplied runtime with only the supplied tools available.</returns>
@@ -275,7 +281,7 @@ public static class CopilotAgentFactory
     /// </exception>
     /// <exception cref="ObjectDisposedException"><paramref name="runtime"/> has been disposed.</exception>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="tools"/> is empty, two tools carry the same name, or a tool carries the
+    ///     Two tools carry the same name, or a tool carries the
     ///     name of one of the Copilot runtime's built-in tools — <c>view</c>, <c>powershell</c>,
     ///     <c>bash</c> and the like, compared case-insensitively. Rename such a tool. Also thrown when
     ///     both <paramref name="model"/> and <paramref name="selection"/> are passed, or the
@@ -399,7 +405,7 @@ public static class CopilotAgentFactory
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="tools"/> is empty, or two tools carry the same name.
+    ///     Two tools carry the same name, or a tool carries a built-in tool's name.
     /// </exception>
     internal static CopilotAgent CreateAgent(
         IList<AIFunction> tools,
@@ -473,7 +479,7 @@ public static class CopilotAgentFactory
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="tools"/> is empty, or two tools carry the same name.
+    ///     Two tools carry the same name, or a tool carries a built-in tool's name.
     /// </exception>
     internal static CreateSessionOptions BuildSessionConfig(
         IList<AIFunction> tools,
@@ -522,7 +528,7 @@ public static class CopilotAgentFactory
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="tools"/> is empty, or two tools carry the same name.
+    ///     Two tools carry the same name, or a tool carries a built-in tool's name.
     /// </exception>
     internal static ResumeSessionOptions BuildResumeSessionConfig(
         IList<AIFunction> tools,
@@ -577,11 +583,12 @@ public static class CopilotAgentFactory
     ///     one arrives. That turns a silent divergence into a diagnosable failure.
     ///     </para>
     ///     <para>
-    ///     <b>An empty tool list is accepted here and refused on the agent path.</b> A consolidation
-    ///     runs on a session that must offer no tools at all, which is a correct engine-driven
-    ///     session and an incorrect agent. The confinement is identical either way: an empty tool
-    ///     list derives an empty allow-list and a permission handler that approves nothing, which is
-    ///     the strongest confinement this factory can express rather than the weakest.
+    ///     <b>An empty tool list is accepted on every path.</b> A consolidation, and an application's
+    ///     tool-free call over untrusted text, run on a session that must offer no tools at all. The
+    ///     confinement is the same either way: an empty tool list derives an empty allow-list, excludes
+    ///     every built-in tool by name, and installs a permission handler that approves nothing; the
+    ///     production channel then proves, from the runtime's own listing, that the session exposes no
+    ///     tool. That is the strongest confinement this factory can express rather than the weakest.
     ///     </para>
     /// </remarks>
     /// <param name="tools">
@@ -732,6 +739,12 @@ public static class CopilotAgentFactory
                 config.Inference ??= new SessionInferenceOptions();
                 config.Inference.ContextTier = new ContextTier(tier);
             }
+
+            if (CreateCapabilitiesOverride(selection.Model) is { } capabilities)
+            {
+                config.Inference ??= new SessionInferenceOptions();
+                config.Inference.Capabilities = capabilities;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(workingDirectory))
@@ -746,6 +759,130 @@ public static class CopilotAgentFactory
             config.SystemMessage!.Content = instructions;
         }
     }
+
+    /// <summary>
+    ///     Builds the capability override a catalog model carries into a session, or
+    ///     <see langword="null"/> when the catalog stated nothing worth sending.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>Why the catalog's facts are sent at all.</b> A runtime that cannot fetch its own model list
+    ///     (reported for <c>*.ghe.com</c> accounts) runs the model on <em>default</em> capabilities. The
+    ///     SDK deep-merges <c>Inference.Capabilities</c> over the runtime's own, so the facts the host
+    ///     already read from <see cref="CopilotModelCatalog"/> are passed back: tool calling, vision and
+    ///     reasoning effort where the catalog says the model has them, the model's maximum output tokens,
+    ///     and its vision limits. Why the runtime's own list fails on such an account is the runtime's
+    ///     concern and outside AgentKit.
+    ///     </para>
+    ///     <para>
+    ///     <b>Deliberately not copied: the context window and the prompt limit.</b> They depend on the
+    ///     context tier the session runs on, and a wrong value would be worse than the runtime's own
+    ///     default; the window a conversation accounts against is the provider-session factory's
+    ///     ceiling, not a session option. <b>Only positive capabilities are sent:</b> a model description
+    ///     cannot tell "reported as unsupported" from "not reported" (a hand-built one carries none), and
+    ///     sending <c>false</c> could switch off a capability the runtime would have used.
+    ///     </para>
+    /// </remarks>
+    /// <param name="model">The catalog description of the selected model.</param>
+    /// <returns>The override, or <see langword="null"/> when there is nothing to send.</returns>
+    internal static ModelCapabilitiesOverride? CreateCapabilitiesOverride(Core.ModelInfo model)
+    {
+        var supports = new ModelCapabilitiesOverrideSupports();
+        var hasSupports = false;
+
+        if (model.Supports(Core.ModelCapabilities.ToolCalls))
+        {
+            supports.ToolCalls = true;
+            hasSupports = true;
+        }
+
+        if (model.Supports(Core.ModelCapabilities.Vision))
+        {
+            supports.Vision = true;
+            hasSupports = true;
+        }
+
+        if (model.ReasoningEfforts.Count > 0)
+        {
+            supports.ReasoningEffort = true;
+            hasSupports = true;
+        }
+
+        var limits = new ModelCapabilitiesOverrideLimits();
+        var hasLimits = false;
+
+        if (model.MaxOutputTokens is { } maxOutput)
+        {
+            limits.MaxOutputTokens = maxOutput;
+            hasLimits = true;
+        }
+
+        if (CreateVisionLimits(model) is { } vision)
+        {
+            limits.Vision = vision;
+            hasLimits = true;
+        }
+
+        if (!hasSupports && !hasLimits)
+        {
+            return null;
+        }
+
+        return new ModelCapabilitiesOverride
+        {
+            Supports = hasSupports ? supports : null,
+            Limits = hasLimits ? limits : null,
+        };
+    }
+
+    /// <summary>
+    ///     Reads the catalog's vision limits from a model description's additional properties.
+    /// </summary>
+    /// <param name="model">The catalog description.</param>
+    /// <returns>The limits, or <see langword="null"/> when the catalog stated none.</returns>
+    private static ModelCapabilitiesOverrideLimitsVision? CreateVisionLimits(Core.ModelInfo model)
+    {
+        if (model.AdditionalProperties is not { } properties)
+        {
+            return null;
+        }
+
+        var vision = new ModelCapabilitiesOverrideLimitsVision();
+        var found = false;
+
+        if (ReadWholeNumber(properties, "vision_max_prompt_images") is { } images)
+        {
+            vision.MaxPromptImages = images;
+            found = true;
+        }
+
+        if (ReadWholeNumber(properties, "vision_max_prompt_image_size") is { } size)
+        {
+            vision.MaxPromptImageSize = size;
+            found = true;
+        }
+
+        if (properties.TryGetValue("vision_supported_media_types", out var types)
+            && types is IEnumerable<string> mediaTypes
+            && mediaTypes.ToList() is { Count: > 0 } listed)
+        {
+            vision.SupportedMediaTypes = listed;
+            found = true;
+        }
+
+        return found ? vision : null;
+    }
+
+    /// <summary>
+    ///     Reads a whole number a catalog stored in a model description's additional properties.
+    /// </summary>
+    /// <param name="properties">The additional properties.</param>
+    /// <param name="key">The property's name.</param>
+    /// <returns>The number, or <see langword="null"/> when absent or not a whole number.</returns>
+    private static long? ReadWholeNumber(IReadOnlyDictionary<string, object?> properties, string key) =>
+        properties.TryGetValue(key, out var value) && value is IConvertible convertible and (int or long or short or uint or ulong or byte)
+            ? convertible.ToInt64(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
 
     /// <summary>
     ///     Confines a session to the supplied tools: derives the allow-list from them, withholds the
@@ -783,6 +920,17 @@ public static class CopilotAgentFactory
         // by parsing names, so a colliding name cannot spoof the qualifier.
         config.Tools.Definitions = [.. tools];
         config.Tools.AvailableTools = [.. tools.Select(tool => QualifyCustomToolName(tool.Name))];
+
+        // The no-tools posture: an empty allow-list is the deliberate state of a session that must be
+        // unable to act (a call over untrusted text). The SDK documents the allow-list as "only these
+        // tools will be available when specified" and does not say what an empty one means, so the
+        // posture does not rest on it alone. Every built-in name AgentKit knows is also excluded, in
+        // case the runtime reads [] as "no allow-list"; and the production channel proves the outcome
+        // by reading the runtime's own tool listing after creation (CopilotSessionChannel.SealAsync).
+        if (tools.Count == 0)
+        {
+            config.Tools.ExcludedTools = [.. ReservedBuiltInToolNames];
+        }
 
         // Every runtime-side transformation of a tool result is switched off. AgentKit's tools
         // bound their own output (ToolLimits); a runtime that diverted a large result to a temp
@@ -1021,8 +1169,10 @@ public static class CopilotAgentFactory
     ///     Rejects a tool list that a well-formed agent could not be built from.
     /// </summary>
     /// <remarks>
-    ///     A missing, empty, or malformed tool list is a defect in the composing application. Two
-    ///     tools sharing a name would make both the published tool set and the derived allow-list
+    ///     A missing or malformed tool list is a defect in the composing application. An <em>empty</em>
+    ///     list is not: it is the deliberate no-tools posture, an agent that offers the model nothing to
+    ///     call, which is how an application feeds untrusted text to a model that must be unable to act.
+    ///     Two tools sharing a name would make both the published tool set and the derived allow-list
     ///     ambiguous, so the collision is refused here.
     /// </remarks>
     /// <param name="tools">The tool list to validate.</param>
@@ -1030,30 +1180,17 @@ public static class CopilotAgentFactory
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
     /// </exception>
     /// <exception cref="ArgumentException">
-    ///     <paramref name="tools"/> is empty, or two tools carry the same name.
+    ///     Two tools carry the same name, or a tool carries the name of one of the runtime's built-in tools.
     /// </exception>
-    internal static void ValidateTools(IList<AIFunction> tools)
-    {
-        ArgumentNullException.ThrowIfNull(tools);
-
-        if (tools.Count == 0)
-        {
-            throw new ArgumentException("At least one tool is required.", nameof(tools));
-        }
-
-        ValidateToolNames(tools);
-    }
+    internal static void ValidateTools(IList<AIFunction> tools) => ValidateToolNames(tools);
 
     /// <summary>
     ///     Rejects a tool list whose entries could not produce an unambiguous allow-list.
     /// </summary>
     /// <remarks>
-    ///     Split out from <see cref="ValidateTools"/> because emptiness is the one rule the two
-    ///     paths disagree about: an agent publishing no tools is a defect in its host, while a
-    ///     session the engine drives for a consolidation must offer none. Everything else — a
-    ///     missing list, a null entry, a duplicated name, a name the runtime reserves for a built-in
-    ///     tool — is a defect on either path and is refused here for both, before any session
-    ///     exists.
+    ///     A missing list, a null entry, a duplicated name, or a name the runtime reserves for a built-in
+    ///     tool is a defect and is refused here, before any session exists. An empty list is valid on
+    ///     every path (see <see cref="ValidateTools"/>).
     /// </remarks>
     /// <param name="tools">The tool list to validate.</param>
     /// <exception cref="ArgumentNullException">

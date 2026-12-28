@@ -414,4 +414,124 @@ public class CopilotSessionObserverTests
         // Assert
         Assert.Equal("model unavailable", observer.LastErrorMessage);
     }
+
+    /// <summary>
+    ///     Proves the tokens of a turn's model calls are summed and the model, the provider's returned
+    ///     model and the finish reason are those of the last call, the one that produced the answer.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act: a tool loop of two model calls
+        observer.OnEvent(CopilotEvents.AssistantUsage(1000, 20, model: "first", finishReason: "tool_calls"));
+        observer.OnEvent(CopilotEvents.AssistantUsage(1500, 30, model: "second", responseModel: "second-dated", finishReason: "stop"));
+
+        // Assert
+        var call = observer.CurrentCall;
+        Assert.Equal(2500, call.InputTokens);
+        Assert.Equal(50, call.OutputTokens);
+        Assert.Equal("second", call.Model);
+        Assert.Equal("second-dated", call.ResponseModel);
+        Assert.Equal("stop", call.FinishReason);
+        Assert.Equal(2, call.ModelCalls);
+        Assert.False(call.ContentFilterTriggered);
+    }
+
+    /// <summary>
+    ///     Proves a turn in which the runtime reported no model call has no figures, rather than zero
+    ///     tokens: absent is not zero, and an audit record must be able to tell them apart.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_CurrentCall_NoModelCall_HasNoFigures()
+    {
+        // Act
+        var call = new CopilotSessionObserver().CurrentCall;
+
+        // Assert
+        Assert.Null(call.InputTokens);
+        Assert.Null(call.OutputTokens);
+        Assert.Null(call.Model);
+        Assert.Null(call.FinishReason);
+        Assert.Equal(0, call.ModelCalls);
+    }
+
+    /// <summary>
+    ///     Proves the call facts are the turn's alone: starting a turn clears them, while the session's own
+    ///     facts from its start event persist for every turn.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_BeginTurn_ClearsTheCallFactsButKeepsTheSessionStartFacts()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+        observer.OnEvent(CopilotEvents.SessionStart("start-model", "1.2.3"));
+        observer.OnEvent(CopilotEvents.AssistantUsage(100, 10, finishReason: "length"));
+
+        // Act
+        observer.BeginTurn();
+
+        // Assert
+        Assert.Equal(new CopilotCallFacts(null, null, null, null, null, false, 0), observer.CurrentCall);
+        Assert.Equal("start-model", observer.StartedModel);
+        Assert.Equal("1.2.3", observer.StartedRuntimeVersion);
+    }
+
+    /// <summary>
+    ///     Proves a nested agent's model calls and session facts are not this session's: an event carrying a
+    ///     sub-agent's identity changes nothing the observer holds.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act
+        observer.OnEvent(CopilotEvents.AssistantUsage(9999, 999, model: "nested", agentId: "call-1"));
+
+        // Assert
+        Assert.Equal(0, observer.CurrentCall.ModelCalls);
+        Assert.Null(observer.CurrentCall.InputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a model call that omits its token counts leaves them absent, and one that reports only one
+    ///     of the two reports only that one.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ModelCallWithoutTokens_LeavesThemAbsent()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act
+        observer.OnEvent(new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 70 } });
+
+        // Assert
+        Assert.Equal(70, observer.CurrentCall.InputTokens);
+        Assert.Null(observer.CurrentCall.OutputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a call the runtime flags as cut by content filtering is recorded so the finish reason can
+    ///     say so whatever string accompanied it.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ContentFilteredCall_IsRecorded()
+    {
+        // Arrange
+        var observer = new CopilotSessionObserver();
+
+        // Act
+        observer.OnEvent(new AssistantUsageEvent
+        {
+            Data = new AssistantUsageData { Model = "m", ContentFilterTriggered = true, FinishReason = "stop" },
+        });
+
+        // Assert
+        Assert.True(observer.CurrentCall.ContentFilterTriggered);
+    }
 }

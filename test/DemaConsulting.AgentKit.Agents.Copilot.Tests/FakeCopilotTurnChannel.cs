@@ -89,6 +89,29 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
     /// </summary>
     internal int DisposeCount { get; private set; }
 
+    /// <summary>
+    ///     Gets the AI-credit limits this channel was asked to set, in order.
+    /// </summary>
+    internal List<double> Limits { get; } = [];
+
+    /// <summary>
+    ///     Gets the order of the operations this channel performed: <c>limits</c> and <c>send</c>.
+    /// </summary>
+    internal List<string> Operations { get; } = [];
+
+    /// <summary>
+    ///     Gets or sets the failure a limit update throws, or <see langword="null"/> to accept it.
+    /// </summary>
+    internal Exception? SetLimitsFailure { get; set; }
+
+    /// <inheritdoc/>
+    public Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken)
+    {
+        Operations.Add("limits");
+        Limits.Add(maxAiCredits);
+        return SetLimitsFailure is null ? Task.CompletedTask : Task.FromException(SetLimitsFailure);
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     ///     The token is deliberately not observed by the channel itself. The production channel hands
@@ -101,6 +124,7 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
     {
         Messages.Add(message);
         Prompts.Add(message.Prompt);
+        Operations.Add("send");
 
         // A turn beyond the script dispatches nothing and answers nothing, which is the shape a test
         // wants when it is asserting that no further turn was taken.
@@ -288,17 +312,50 @@ internal static class CopilotEvents
     /// </summary>
     /// <param name="inputTokens">The request's input tokens.</param>
     /// <param name="outputTokens">The request's output tokens.</param>
+    /// <param name="model">The model the call used.</param>
+    /// <param name="responseModel">The model identifier the provider returned, or <see langword="null"/>.</param>
+    /// <param name="finishReason">The call's finish reason, or <see langword="null"/>.</param>
+    /// <param name="agentId">The sub-agent instance that made the call, when it belongs to one.</param>
     /// <returns>The assistant usage event.</returns>
-    internal static AssistantUsageEvent AssistantUsage(long inputTokens, long outputTokens) =>
+    internal static AssistantUsageEvent AssistantUsage(
+        long inputTokens,
+        long outputTokens,
+        string? model = "test-model",
+        string? responseModel = null,
+        string? finishReason = null,
+        string? agentId = null) =>
         new()
         {
             Data = new AssistantUsageData
             {
-                Model = "test-model",
+                Model = model!,
+                ResponseModel = responseModel,
+                FinishReason = finishReason,
                 InputTokens = inputTokens,
                 OutputTokens = outputTokens,
                 CacheReadTokens = 7,
                 CacheWriteTokens = 3,
+            },
+            AgentId = agentId,
+        };
+
+    /// <summary>
+    ///     Builds the event the runtime raises when a session starts.
+    /// </summary>
+    /// <param name="selectedModel">The model the session was started with, or <see langword="null"/> for none.</param>
+    /// <param name="copilotVersion">The runtime's version, or <see langword="null"/> for none.</param>
+    /// <returns>The session start event.</returns>
+    internal static SessionStartEvent SessionStart(string? selectedModel, string? copilotVersion) =>
+        new()
+        {
+            Data = new SessionStartData
+            {
+                SessionId = "session-start",
+                Producer = "copilot-agent",
+                StartTime = DateTimeOffset.UtcNow,
+                Version = 1,
+                SelectedModel = selectedModel,
+                CopilotVersion = copilotVersion!,
             },
         };
 
