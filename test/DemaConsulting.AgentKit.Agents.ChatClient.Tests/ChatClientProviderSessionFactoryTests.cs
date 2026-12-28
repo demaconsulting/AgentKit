@@ -228,11 +228,10 @@ public class ChatClientProviderSessionFactoryTests
     ///     behind, which is what makes a replacement report occupying nothing until it has spoken.
     /// </summary>
     /// <remarks>
-    ///     The factory builds the recording pipeline once per session for this reason. Shared, it
-    ///     would hand a replacement the figure that provoked the rotation - so the engine would
-    ///     rotate a session that had sent nothing, again and again - and two sessions run at once
-    ///     would overwrite each other's reading, which the concurrency this contract promises does
-    ///     not allow.
+    ///     The occupancy belongs to the session that made the turn, not to the factory or the pipeline
+    ///     every session shares. Were it held anywhere shared, a replacement would inherit the figure
+    ///     that provoked the rotation - so the engine would rotate a session that had sent nothing,
+    ///     again and again.
     /// </remarks>
     [Fact]
     public async Task ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing()
@@ -255,6 +254,30 @@ public class ChatClientProviderSessionFactoryTests
         Assert.Equal(3000, occupiedBefore);
         Assert.Equal(0, usage.UsedTokens);
         Assert.Equal(Window, usage.WindowTokens);
+    }
+
+    /// <summary>
+    ///     Proves two sessions from one factory, which share one pipeline, each report only their own
+    ///     turns, whatever order they speak in.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns()
+    {
+        // Arrange: one factory, a client answering 100 tokens then 300, and two sessions
+        var client = new RecordingChatClient().Queue("one", inputTokens: 100).Queue("two", inputTokens: 300);
+        var factory = new ChatClientProviderSessionFactory(client, Window);
+        await using var first = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+        await using var second = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Act: the first speaks, then the second, then each is read
+        var firstTurn = await first.SendAsync("a", TestContext.Current.CancellationToken);
+        var secondTurn = await second.SendAsync("b", TestContext.Current.CancellationToken);
+
+        // Assert: each reports the turn it made and nothing of the other's
+        Assert.Equal(100, first.CurrentUsage.UsedTokens);
+        Assert.Equal(300, second.CurrentUsage.UsedTokens);
+        Assert.Equal(100, firstTurn.Metadata.Usage.InputTokens);
+        Assert.Equal(300, secondTurn.Metadata.Usage.InputTokens);
     }
 
     /// <summary>
@@ -347,6 +370,113 @@ public class ChatClientProviderSessionFactoryTests
         // Act / Assert: a window of zero or below would make every session report itself full
         Assert.Throws<ArgumentOutOfRangeException>(
             () => new ChatClientProviderSessionFactory(new RecordingChatClient(), windowTokens));
+    }
+
+    /// <summary>
+    ///     Proves a factory built with no window is accepted and creates sessions that perform no
+    ///     compaction, while a window that is given is still validated.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone()
+    {
+        // Arrange and act: no window stated, even alongside a selection carrying one
+        var client = RecordingChatClient.Answering("x", 1);
+        var factory = new ChatClientProviderSessionFactory(client);
+        var selection = new ModelSettings("vision-large") { ContextWindowTokens = 8192 }
+            .Bind(ChatClientAgentFactoryTests.SelectableModel());
+        using var applying = new ChatClientAgentFactoryTests.WindowApplyingChatClient(client, 8192);
+        var withSelection = new ChatClientProviderSessionFactory(applying, selection: selection);
+        await using var session = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Null(factory.WindowTokens);
+        Assert.Null(withSelection.WindowTokens);
+        Assert.Null(Assert.IsType<ChatClientProviderSession>(session).WindowTokens);
+        Assert.Equal(int.MaxValue, session.CurrentUsage.WindowTokens);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new ChatClientProviderSessionFactory(client, windowTokens: 0));
+    }
+
+    /// <summary>
+    ///     Proves a factory given no profile declares nothing, whatever provider name its client reports -
+    ///     Ollama in any letter case included - so no name selects a capability or a limit, and a call
+    ///     asking for any option is refused as unsupported.
+    /// </summary>
+    /// <param name="provider">The provider name the client reports.</param>
+    [Theory]
+    [InlineData("ollama")]
+    [InlineData("Ollama")]
+    [InlineData("openai")]
+    [InlineData("acme")]
+    public void ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama(string provider)
+    {
+        // Arrange and act: no session is created to read the declaration
+        var client = new RecordingChatClient { Metadata = new ChatClientMetadata(provider, null, "m") };
+        var capabilities = new ChatClientProviderSessionFactory(client).Capabilities;
+
+        // Assert: nothing is declared and no limit is inferred from the name
+        Assert.Empty(capabilities.Supported);
+        Assert.Equal(long.MinValue, capabilities.Limits.MinSeed);
+        Assert.Equal(long.MaxValue, capabilities.Limits.MaxSeed);
+        Assert.Throws<ProviderOptionNotSupportedException>(
+            () => capabilities.Prepare(new ProviderCallOptions { Seed = 1 }));
+        Assert.Same(ChatResponseFormat.Text, capabilities.Prepare(ProviderCallOptions.Default).ResponseFormat);
+    }
+
+    /// <summary>
+    ///     Proves the factory passes the one immutable profile it was given to every session it creates, so
+    ///     factory and sessions cannot disagree.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession()
+    {
+        // Arrange
+        var profile = new ProviderCapabilities("acme", [ProviderCallOption.Seed]);
+        var factory = new ChatClientProviderSessionFactory(new RecordingChatClient(), Window, capabilities: profile);
+
+        // Act
+        await using var first = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+        await using var second = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Same(profile, factory.Capabilities);
+        Assert.Same(profile, first.Capabilities);
+        Assert.Same(profile, second.Capabilities);
+    }
+
+    /// <summary>
+    ///     Proves the usage requirement defaults from the window: a finite window requires usage, no
+    ///     window does not, and an explicit value overrides either default.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_Constructor_RequireUsage_DefaultsFromTheWindow()
+    {
+        // Arrange: factories over a client that reports no usage, differing only in window and setting
+        static RecordingChatClient NoUsage() => new RecordingChatClient().Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
+        async Task<bool> RefusesAsync(ChatClientProviderSessionFactory factory)
+        {
+            await using var session = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+            try
+            {
+                await session.SendAsync("hello", TestContext.Current.CancellationToken);
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
+        // Act and assert: a window defaults to required; no window to optional
+        Assert.True(await RefusesAsync(new ChatClientProviderSessionFactory(NoUsage(), Window)));
+        Assert.False(await RefusesAsync(new ChatClientProviderSessionFactory(NoUsage())));
+
+        // An explicit value overrides either default
+        Assert.False(await RefusesAsync(new ChatClientProviderSessionFactory(NoUsage(), Window, requireUsage: false)));
+        Assert.True(await RefusesAsync(new ChatClientProviderSessionFactory(NoUsage(), requireUsage: true)));
     }
 
     /// <summary>

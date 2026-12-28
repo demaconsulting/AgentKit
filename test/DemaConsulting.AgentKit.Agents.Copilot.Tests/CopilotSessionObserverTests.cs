@@ -4,9 +4,9 @@ using Microsoft.Copilot;
 namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 
 /// <summary>
-///     Unit tests for <see cref="CopilotSessionObserver"/>: the usage reading it holds, the tool
-///     traffic and answers it records for one turn, and its detection of the runtime rewriting
-///     history behind AgentKit's back.
+///     Unit tests for <see cref="CopilotSessionObserver"/>: the session-level usage reading it holds,
+///     the record it returns for each turn, and its detection of the runtime rewriting history behind
+///     AgentKit's back.
 /// </summary>
 /// <remarks>
 ///     Every event driven through the observer is a real SDK event object, so the matching under
@@ -69,6 +69,33 @@ public class CopilotSessionObserverTests
 
         // Assert
         Assert.Null(observer.LatestUsage?.ConversationTokens);
+    }
+
+    /// <summary>
+    ///     Proves the session's usage reading survives a turn boundary while the turn's report of it
+    ///     does not: a later turn that reports no usage still sees the session's occupancy, and its own
+    ///     record says it reported none.
+    /// </summary>
+    /// <remarks>
+    ///     The reading is cumulative session state, so clearing it would make a session that had
+    ///     already reported look like one that never had. Whether a turn reported is a per-turn fact
+    ///     and is answered by the turn's record alone, never by the kept reading, which would pass on
+    ///     a previous turn's figure.
+    /// </remarks>
+    [Fact]
+    public void CopilotSessionObserver_EndTurn_KeepsTheUsageReadingButNotTheTurnsReportOfIt()
+    {
+        // Arrange: a first turn that reports usage, and a second that reports none
+        var observer = new CopilotSessionObserver();
+
+        // Act
+        var first = RunTurn(observer, CopilotEvents.Usage(currentTokens: 1200, tokenLimit: 8000));
+        var second = RunTurn(observer, CopilotEvents.Assistant("quiet"));
+
+        // Assert: the session still knows its occupancy; only the first turn reported it
+        Assert.True(first.UsageReported);
+        Assert.False(second.UsageReported);
+        Assert.Equal(1200, observer.LatestUsage?.CurrentTokens);
     }
 
     /// <summary>
@@ -156,12 +183,14 @@ public class CopilotSessionObserverTests
             observer.OnEvent(sessionEvent);
         }
 
+        var record = observer.EndTurn();
+
         // Assert: no reading, no per-turn report, no rewrite, no error, no entries
         Assert.Null(observer.LatestUsage);
-        Assert.False(observer.UsageReportedThisTurn);
         Assert.False(observer.ProviderRewroteHistory);
-        Assert.Null(observer.LastErrorMessage);
-        Assert.Empty(observer.DrainEntries());
+        Assert.False(record.UsageReported);
+        Assert.Null(record.ErrorMessage);
+        Assert.Empty(record.Entries);
     }
 
     /// <summary>
@@ -175,62 +204,36 @@ public class CopilotSessionObserverTests
         // Arrange
         var observer = new CopilotSessionObserver();
 
-        // Act: a plain session event carrying nothing this adapter matches on
-        observer.OnEvent(new SessionEvent());
+        // Act: a plain session event carrying nothing this adapter matches on, during a turn
+        var record = RunTurn(observer, new SessionEvent());
 
         // Assert: no reading, no entries, no rewrite, no error
         Assert.Null(observer.LatestUsage);
-        Assert.Empty(observer.DrainEntries());
         Assert.False(observer.ProviderRewroteHistory);
-        Assert.Null(observer.LastErrorMessage);
+        Assert.Empty(record.Entries);
+        Assert.Null(record.ErrorMessage);
+        Assert.False(record.UsageReported);
     }
 
     /// <summary>
-    ///     Proves a reported error does not outlive the turn that reported it.
-    /// </summary>
-    /// <remarks>
-    ///     The error exists only to name the cause when a turn goes idle without answering. Carried
-    ///     into a later turn it would name the wrong cause in the one message whose job is to name
-    ///     the right one, and it would read as authoritative because the message says the runtime
-    ///     reported it. The cumulative usage reading is deliberately not cleared here; this is.
-    /// </remarks>
-    [Fact]
-    public void CopilotSessionObserver_BeginTurn_ClearsTheReportedError()
-    {
-        // Arrange: a turn during which the runtime reported an error
-        var observer = new CopilotSessionObserver();
-        observer.OnEvent(CopilotEvents.Error("model unavailable"));
-        observer.OnEvent(CopilotEvents.Usage(400, 8000));
-
-        // Act
-        observer.BeginTurn();
-
-        // Assert: the error is gone, the usage reading stays
-        Assert.Null(observer.LastErrorMessage);
-        Assert.NotNull(observer.LatestUsage);
-    }
-
-    /// <summary>
-    ///     Proves a turn's entries are collected in arrival order and carry the runtime's own call
+    ///     Proves a turn's entries are returned in arrival order and carry the runtime's own call
     ///     identifiers, so a rotation keeps each call with its result.
     /// </summary>
     [Fact]
-    public void CopilotSessionObserver_DrainEntries_ReturnsArrivalOrder()
+    public void CopilotSessionObserver_EndTurn_ReturnsEntriesInArrivalOrder()
     {
-        // Arrange: a turn that announces its work, calls a tool, gets a result, then answers
+        // Arrange / Act: a turn that announces its work, calls a tool, gets a result, then answers
         var observer = new CopilotSessionObserver();
-        observer.BeginTurn();
-
-        // Act
-        observer.OnEvent(CopilotEvents.Assistant("Looking that up."));
-        observer.OnEvent(CopilotEvents.ToolStart("call-1", "doc_read"));
-        observer.OnEvent(CopilotEvents.ToolComplete("call-1", "the contents"));
-        observer.OnEvent(CopilotEvents.Assistant("It says the contents."));
+        var record = RunTurn(
+            observer,
+            CopilotEvents.Assistant("Looking that up."),
+            CopilotEvents.ToolStart("call-1", "doc_read"),
+            CopilotEvents.ToolComplete("call-1", "the contents"),
+            CopilotEvents.Assistant("It says the contents."));
 
         // Assert: four entries, in the order the runtime produced them, paired by call identifier
-        var entries = observer.DrainEntries();
         Assert.Collection(
-            entries,
+            record.Entries,
             entry => Assert.Equal(TranscriptEntryKind.AssistantMessage, entry.Kind),
             entry =>
             {
@@ -248,11 +251,11 @@ public class CopilotSessionObserverTests
     }
 
     /// <summary>
-    ///     Proves draining empties the buffer, so a turn's work is recorded exactly once even if a
-    ///     caller asks twice.
+    ///     Proves ending a turn hands its work over exactly once: the observer keeps no copy, so a
+    ///     second request for the same turn has nothing to give.
     /// </summary>
     [Fact]
-    public void CopilotSessionObserver_DrainEntries_Twice_ReturnsNothingTheSecondTime()
+    public void CopilotSessionObserver_EndTurn_Twice_ReturnsNothingTheSecondTime()
     {
         // Arrange
         var observer = new CopilotSessionObserver();
@@ -260,54 +263,123 @@ public class CopilotSessionObserverTests
         observer.OnEvent(CopilotEvents.Assistant("hello"));
 
         // Act
-        var first = observer.DrainEntries();
-        var second = observer.DrainEntries();
+        var first = observer.EndTurn();
+        var second = observer.EndTurn();
 
         // Assert
-        Assert.Single(first);
-        Assert.Empty(second);
+        Assert.Single(first.Entries);
+        Assert.Empty(second.Entries);
+        Assert.Equal(new CopilotCallFacts(null, null, null, null, null, false, 0), second.Call);
     }
 
     /// <summary>
-    ///     Proves starting a turn discards whatever the previous one left behind. A turn that failed
-    ///     mid-flight leaves entries in the buffer, and attributing them to the next turn would
-    ///     record work in a turn that did not do it.
+    ///     Proves starting a turn discards a capture that was never ended. A turn that failed
+    ///     mid-flight without ending would otherwise hand its work to the next turn's record.
     /// </summary>
     [Fact]
-    public void CopilotSessionObserver_BeginTurn_ClearsThePreviousTurnsEntries()
+    public void CopilotSessionObserver_BeginTurn_DiscardsATurnThatWasNeverEnded()
     {
-        // Arrange: a turn that produced work and was never drained
+        // Arrange: a turn that produced work and was never ended
         var observer = new CopilotSessionObserver();
         observer.BeginTurn();
         observer.OnEvent(CopilotEvents.Assistant("abandoned"));
+        observer.OnEvent(CopilotEvents.Error("abandoned error"));
+        observer.OnEvent(CopilotEvents.AssistantUsage(900, 90, model: "abandoned-model"));
 
         // Act: the next turn starts
         observer.BeginTurn();
         observer.OnEvent(CopilotEvents.Assistant("this turn"));
+        var record = observer.EndTurn();
 
         // Assert: only this turn's work is recorded
-        var entry = Assert.Single(observer.DrainEntries());
-        Assert.Equal("this turn", entry.Text);
+        Assert.Equal("this turn", Assert.Single(record.Entries).Text);
+        Assert.Null(record.ErrorMessage);
+        Assert.Equal(new CopilotCallFacts(null, null, null, null, null, false, 0), record.Call);
     }
 
     /// <summary>
-    ///     Proves a usage reading survives a turn boundary, which is the deliberate difference from
-    ///     the ChatClient adapter's per-request recorder: Copilot's figure is cumulative session
-    ///     state, and clearing it would make a session that had already reported look like one that
-    ///     never had.
+    ///     Proves an event that arrives while no turn is open belongs to no turn: it is dropped rather
+    ///     than held for the next one, whether it came before the first turn or after one ended.
+    /// </summary>
+    /// <remarks>
+    ///     The session-level reading is not a turn's, so it is still taken from such an event; whether
+    ///     a turn reported usage is answered by the turn's own record and stays false.
+    /// </remarks>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_BetweenTurns_IsNotCarriedIntoAnyTurn()
+    {
+        // Arrange / Act: every kind of per-turn event, before the first turn and after one ended
+        var observer = new CopilotSessionObserver();
+        SessionEvent[] stray =
+        [
+            CopilotEvents.Assistant("stray answer"),
+            CopilotEvents.ToolStart("stray-call", "doc_read"),
+            CopilotEvents.ToolComplete("stray-call", "stray result"),
+            CopilotEvents.Error("stray error"),
+            CopilotEvents.AssistantUsage(900, 90, model: "stray-model", responseModel: "stray-model-1", finishReason: "length"),
+            CopilotEvents.Usage(currentTokens: 700, tokenLimit: 8000),
+        ];
+        foreach (var sessionEvent in stray)
+        {
+            observer.OnEvent(sessionEvent);
+        }
+
+        RunTurn(observer, CopilotEvents.Assistant("one"));
+        foreach (var sessionEvent in stray)
+        {
+            observer.OnEvent(sessionEvent);
+        }
+
+        var next = RunTurn(observer);
+
+        // Assert: the next turn's record is empty; only the session-level reading moved
+        Assert.Empty(next.Entries);
+        Assert.Null(next.ErrorMessage);
+        Assert.False(next.UsageReported);
+        Assert.Equal(new CopilotCallFacts(null, null, null, null, null, false, 0), next.Call);
+        Assert.Equal(700, observer.LatestUsage?.CurrentTokens);
+    }
+
+    /// <summary>
+    ///     Proves the invariant the observer exists to keep: a turn's record holds only that turn's
+    ///     facts, including when the turn reports nothing. The first turn reports entries, an error, a
+    ///     usage reading and model calls; the second reports nothing and gets nothing of the first's,
+    ///     while the facts the session stated once at its start stay.
     /// </summary>
     [Fact]
-    public void CopilotSessionObserver_BeginTurn_KeepsTheUsageReading()
+    public void CopilotSessionObserver_EndTurn_EachTurnReportsOnlyItsOwnFacts()
     {
-        // Arrange: a session that has reported its occupancy
+        // Arrange: a session that has started, with a first turn that reported everything
         var observer = new CopilotSessionObserver();
-        observer.OnEvent(CopilotEvents.Usage(currentTokens: 1200, tokenLimit: 8000));
+        observer.OnEvent(CopilotEvents.SessionStart("start-model", "1.2.3"));
 
-        // Act: a new turn begins
-        observer.BeginTurn();
+        // Act
+        var first = RunTurn(
+            observer,
+            CopilotEvents.Usage(currentTokens: 1200, tokenLimit: 8000),
+            CopilotEvents.ToolStart("call-1", "doc_read"),
+            CopilotEvents.ToolComplete("call-1", "result"),
+            CopilotEvents.AssistantUsage(1000, 20, model: "first", finishReason: "tool_calls"),
+            CopilotEvents.AssistantUsage(1500, 30, model: "second", responseModel: "second-dated", finishReason: "length", contentFilterTriggered: true),
+            CopilotEvents.Error("first turn error"),
+            CopilotEvents.Assistant("one"));
+        var second = RunTurn(observer);
 
-        // Assert: the reading still stands
-        Assert.Equal(1200, observer.LatestUsage?.CurrentTokens);
+        // Assert: the first turn reported all of it
+        Assert.Equal(3, first.Entries.Count);
+        Assert.Equal("first turn error", first.ErrorMessage);
+        Assert.True(first.UsageReported);
+        Assert.Equal(new CopilotCallFacts(2500, 50, "second", "second-dated", "length", true, 2), first.Call);
+
+        // Assert: the second reported nothing, so its record holds nothing
+        Assert.Empty(second.Entries);
+        Assert.Null(second.ErrorMessage);
+        Assert.False(second.UsageReported);
+        Assert.Equal(new CopilotCallFacts(null, null, null, null, null, false, 0), second.Call);
+
+        // Assert: what the session stated once is session state and stays
+        Assert.Equal("start-model", observer.StartedModel);
+        Assert.Equal("1.2.3", observer.StartedRuntimeVersion);
     }
 
     /// <summary>
@@ -318,16 +390,15 @@ public class CopilotSessionObserverTests
     [Fact]
     public void CopilotSessionObserver_OnEvent_ToolFailure_RecordsTheErrorAsTheResult()
     {
-        // Arrange
+        // Arrange / Act
         var observer = new CopilotSessionObserver();
-        observer.BeginTurn();
-
-        // Act
-        observer.OnEvent(CopilotEvents.ToolStart("call-9", "doc_read"));
-        observer.OnEvent(CopilotEvents.ToolFailure("call-9", "file not found"));
+        var record = RunTurn(
+            observer,
+            CopilotEvents.ToolStart("call-9", "doc_read"),
+            CopilotEvents.ToolFailure("call-9", "file not found"));
 
         // Assert: the result entry carries the error text under the call's own identifier
-        var entries = observer.DrainEntries();
+        var entries = record.Entries;
         Assert.Equal(2, entries.Count);
         Assert.Equal(TranscriptEntryKind.ToolResult, entries[1].Kind);
         Assert.Equal("call-9", entries[1].ToolCallId);
@@ -342,19 +413,18 @@ public class CopilotSessionObserverTests
     [Fact]
     public void CopilotSessionObserver_OnEvent_NestedAgentEvents_AreNotRecorded()
     {
-        // Arrange: this conversation's call, then a nested agent's own traffic under it
+        // Arrange / Act: this conversation's call, then a nested agent's own traffic under it
         var observer = new CopilotSessionObserver();
-        observer.BeginTurn();
-
-        // Act
-        observer.OnEvent(CopilotEvents.ToolStart("call-1", "agent_run"));
-        observer.OnEvent(CopilotEvents.ToolStart("nested-1", "doc_read", agentId: "call-1"));
-        observer.OnEvent(CopilotEvents.ToolComplete("nested-1", "nested result", agentId: "call-1"));
-        observer.OnEvent(CopilotEvents.Assistant("nested answer", agentId: "call-1"));
-        observer.OnEvent(CopilotEvents.ToolComplete("call-1", "the child reported back"));
+        var record = RunTurn(
+            observer,
+            CopilotEvents.ToolStart("call-1", "agent_run"),
+            CopilotEvents.ToolStart("nested-1", "doc_read", agentId: "call-1"),
+            CopilotEvents.ToolComplete("nested-1", "nested result", agentId: "call-1"),
+            CopilotEvents.Assistant("nested answer", agentId: "call-1"),
+            CopilotEvents.ToolComplete("call-1", "the child reported back"));
 
         // Assert: only this conversation's call and its result, not the child's three events
-        var entries = observer.DrainEntries();
+        var entries = record.Entries;
         Assert.Equal(2, entries.Count);
         Assert.Equal("call-1", entries[0].ToolCallId);
         Assert.Equal("the child reported back", entries[1].Text);
@@ -368,16 +438,15 @@ public class CopilotSessionObserverTests
     [Fact]
     public void CopilotSessionObserver_OnEvent_ToolCallWithoutAnIdentifier_IsSkipped()
     {
-        // Arrange
+        // Arrange / Act
         var observer = new CopilotSessionObserver();
-        observer.BeginTurn();
-
-        // Act
-        observer.OnEvent(CopilotEvents.ToolStart(toolCallId: null, "doc_read"));
-        observer.OnEvent(CopilotEvents.ToolStart(toolCallId: "   ", "doc_read"));
+        var record = RunTurn(
+            observer,
+            CopilotEvents.ToolStart(toolCallId: null, "doc_read"),
+            CopilotEvents.ToolStart(toolCallId: "   ", "doc_read"));
 
         // Assert: nothing recorded, and nothing thrown on the runtime's dispatch thread
-        Assert.Empty(observer.DrainEntries());
+        Assert.Empty(record.Entries);
     }
 
     /// <summary>
@@ -387,31 +456,220 @@ public class CopilotSessionObserverTests
     [Fact]
     public void CopilotSessionObserver_OnEvent_EmptyAssistantMessage_IsNotRecorded()
     {
-        // Arrange
+        // Arrange / Act
         var observer = new CopilotSessionObserver();
-        observer.BeginTurn();
-
-        // Act
-        observer.OnEvent(CopilotEvents.Assistant(string.Empty));
+        var record = RunTurn(observer, CopilotEvents.Assistant(string.Empty));
 
         // Assert
-        Assert.Empty(observer.DrainEntries());
+        Assert.Empty(record.Entries);
     }
 
     /// <summary>
-    ///     Proves a session error is remembered, so a turn that ends without an answer can name the
-    ///     cause instead of reporting only that nothing came back.
+    ///     Proves a session error is captured for the turn that reported it, so a turn that ends
+    ///     without an answer can name the cause instead of reporting only that nothing came back.
     /// </summary>
     [Fact]
-    public void CopilotSessionObserver_OnEvent_SessionError_IsRemembered()
+    public void CopilotSessionObserver_OnEvent_SessionError_IsCapturedForTheTurn()
     {
-        // Arrange
+        // Arrange / Act
         var observer = new CopilotSessionObserver();
-
-        // Act
-        observer.OnEvent(CopilotEvents.Error("model unavailable"));
+        var record = RunTurn(observer, CopilotEvents.Error("model unavailable"));
 
         // Assert
-        Assert.Equal("model unavailable", observer.LastErrorMessage);
+        Assert.Equal("model unavailable", record.ErrorMessage);
+    }
+
+    /// <summary>
+    ///     Proves the tokens of a turn's model calls are summed and the model, the provider's returned
+    ///     model and the finish reason are those of the last call, the one that produced the answer.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts()
+    {
+        // Arrange / Act: a tool loop of two model calls
+        var observer = new CopilotSessionObserver();
+        var call = RunTurn(
+            observer,
+            CopilotEvents.AssistantUsage(1000, 20, model: "first", finishReason: "tool_calls"),
+            CopilotEvents.AssistantUsage(1500, 30, model: "second", responseModel: "second-dated", finishReason: "stop")).Call;
+
+        // Assert
+        Assert.Equal(2500, call.InputTokens);
+        Assert.Equal(50, call.OutputTokens);
+        Assert.Equal("second", call.Model);
+        Assert.Equal("second-dated", call.ResponseModel);
+        Assert.Equal("stop", call.FinishReason);
+        Assert.Equal(2, call.ModelCalls);
+        Assert.False(call.ContentFilterTriggered);
+    }
+
+    /// <summary>
+    ///     Proves a last call that states no model or provider-returned model leaves them absent, rather
+    ///     than leaving an earlier call's standing as the one that answered the turn.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_LastCallOmittingTheModel_ClearsTheEarlierCallsModel()
+    {
+        // Arrange / Act: a tool loop whose first call names its models and whose last does not
+        var observer = new CopilotSessionObserver();
+        var call = RunTurn(
+            observer,
+            CopilotEvents.AssistantUsage(1000, 20, model: "first", responseModel: "first-dated", finishReason: "tool_calls"),
+            CopilotEvents.AssistantUsage(1500, 30, model: null, finishReason: "stop")).Call;
+
+        // Assert: the last call's facts are the call's, including what it left out; tokens are still summed
+        Assert.Null(call.Model);
+        Assert.Null(call.ResponseModel);
+        Assert.Equal("stop", call.FinishReason);
+        Assert.Equal(2500, call.InputTokens);
+        Assert.Equal(2, call.ModelCalls);
+    }
+
+    /// <summary>
+    ///     Proves a turn in which the runtime reported no model call has no figures, rather than zero
+    ///     tokens: absent is not zero, and an audit record must be able to tell them apart.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_EndTurn_NoModelCall_HasNoFigures()
+    {
+        // Act
+        var call = RunTurn(new CopilotSessionObserver()).Call;
+
+        // Assert
+        Assert.Null(call.InputTokens);
+        Assert.Null(call.OutputTokens);
+        Assert.Null(call.Model);
+        Assert.Null(call.FinishReason);
+        Assert.Equal(0, call.ModelCalls);
+    }
+
+    /// <summary>
+    ///     Proves the model and runtime version the runtime states when the session starts are session
+    ///     state: held for every turn, blank when the runtime stated blank, and never part of a turn's
+    ///     call facts.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_SessionStart_IsHeldForTheWholeSession()
+    {
+        // Arrange
+        var named = new CopilotSessionObserver();
+        var blank = new CopilotSessionObserver();
+
+        // Act
+        named.OnEvent(CopilotEvents.SessionStart("start-model", "1.2.3"));
+        var turn = RunTurn(named);
+        blank.OnEvent(CopilotEvents.SessionStart("  ", ""));
+
+        // Assert
+        Assert.Equal("start-model", named.StartedModel);
+        Assert.Equal("1.2.3", named.StartedRuntimeVersion);
+        Assert.Null(turn.Call.Model);
+        Assert.Null(blank.StartedModel);
+        Assert.Null(blank.StartedRuntimeVersion);
+    }
+
+    /// <summary>
+    ///     Proves a nested agent's model calls are not this session's: an event carrying a sub-agent's
+    ///     identity changes nothing the turn records.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored()
+    {
+        // Arrange / Act
+        var observer = new CopilotSessionObserver();
+        var call = RunTurn(observer, CopilotEvents.AssistantUsage(9999, 999, model: "nested", agentId: "call-1")).Call;
+
+        // Assert
+        Assert.Equal(0, call.ModelCalls);
+        Assert.Null(call.InputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a model call that omits its token counts leaves them absent, and one that reports only one
+    ///     of the two reports only that one.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ModelCallWithoutTokens_LeavesThemAbsent()
+    {
+        // Arrange / Act
+        var observer = new CopilotSessionObserver();
+        var call = RunTurn(
+            observer,
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 70 } }).Call;
+
+        // Assert
+        Assert.Equal(70, call.InputTokens);
+        Assert.Null(call.OutputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a counter that some of a turn's model calls omit is not reported as a partial subtotal,
+    ///     and that the next turn starts complete again.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_CounterOmittedByAnyCall_IsReportedAbsentNotAsASubtotal()
+    {
+        // Arrange / Act: the second call omits the output tokens
+        var observer = new CopilotSessionObserver();
+        var partial = RunTurn(
+            observer,
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 70, OutputTokens = 5 } },
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 30 } }).Call;
+
+        // Act: a turn in which the second call omits the input tokens and the first the output tokens
+        var both = RunTurn(
+            observer,
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 70 } },
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", OutputTokens = 9 } }).Call;
+
+        // Act: a turn whose calls report both
+        var next = RunTurn(
+            observer,
+            new AssistantUsageEvent { Data = new AssistantUsageData { Model = "m", InputTokens = 11, OutputTokens = 2 } }).Call;
+
+        // Assert
+        Assert.Equal(100, partial.InputTokens);
+        Assert.Null(partial.OutputTokens);
+        Assert.Null(both.InputTokens);
+        Assert.Null(both.OutputTokens);
+        Assert.Equal(11, next.InputTokens);
+        Assert.Equal(2, next.OutputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a call the runtime flags as cut by content filtering is recorded so the finish reason can
+    ///     say so whatever string accompanied it.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionObserver_OnEvent_ContentFilteredCall_IsRecorded()
+    {
+        // Arrange / Act
+        var observer = new CopilotSessionObserver();
+        var call = RunTurn(
+            observer,
+            new AssistantUsageEvent
+            {
+                Data = new AssistantUsageData { Model = "m", ContentFilterTriggered = true, FinishReason = "stop" },
+            }).Call;
+
+        // Assert
+        Assert.True(call.ContentFilterTriggered);
+    }
+
+    /// <summary>
+    ///     Runs one whole turn through an observer: opens it, dispatches the events, and closes it.
+    /// </summary>
+    /// <param name="observer">The observer.</param>
+    /// <param name="events">The events the turn dispatches, in order.</param>
+    /// <returns>The turn's record.</returns>
+    private static CopilotTurnRecord RunTurn(CopilotSessionObserver observer, params SessionEvent[] events)
+    {
+        observer.BeginTurn();
+        foreach (var sessionEvent in events)
+        {
+            observer.OnEvent(sessionEvent);
+        }
+
+        return observer.EndTurn();
     }
 }

@@ -5,7 +5,9 @@
 The AgentKitAgentsOllama system makes the context window a conversation on an Ollama model is
 accounted against the window the Ollama instance is actually using — by asking the server to run at
 a size the application chose, and by reporting the size a running instance is using when none was
-chosen — and describes the models the server holds as a model catalog.
+chosen — and describes the models the server holds as a model catalog. It also reports what the server's
+catalog says about the model that answered a call, states Ollama's wire limits as a capability profile,
+and refuses a seed Ollama would silently change, so a call recorded for audit is exact.
 
 ## Purpose
 
@@ -31,12 +33,26 @@ application with a model picker needs that list, and needs a window the model ca
 before a session starts. The catalog reads the server's own description of each model for this, and
 it reads the trained length **only** as the ceiling a stated window is refused above.
 
+A call that is to be audited needs two more things from Ollama. A tag such as `qwen3:8b` is a moving
+name — the same tag can point at different weights after a pull — so the call record carries what the
+server's catalog said about the model that answered: its name and content digest, which Ollama's listing
+of installed models carries and its description endpoint does not, and when that was observed. It is
+an observation, not a version: it says that, at observation time, this installed name had this digest,
+which does not prove the call ran those weights. And the Ollama client library narrows a 64-bit seed
+to 32 bits without checking, which would run a call with a different seed than the one recorded; such a
+seed has to be refused rather than changed. `ChatClientProviderSessionFactory` infers nothing from a
+provider's name, so this package states the Ollama limit once, as a capability profile whose seed range
+is 32 bits, and a host that passes the profile to the factory has the seed refused before a session
+exists. The decorator refuses the same seed through the same profile as defense in depth for a raw client
+called without that factory, so both compositions raise the identical exception. Both are Ollama-specific,
+so both live here.
+
 Ollama will answer, and will take direction, but only through Ollama's own APIs — which is what
 makes this a package rather than a helper inside the chat-client adapter. That adapter serves every
 `IChatClient` provider and must stay free of any one of them; see *AgentKitAgentsChatClient System
 Design*.
 
-The system deliberately stops at these three jobs. It does not wrap `ChatClientProviderSessionFactory`
+The system deliberately stops at these four jobs. It does not wrap `ChatClientProviderSessionFactory`
 in a convenience factory: once the window is known, configuring a session with it is one line of
 ordinary chat-client use, and a wrapper would add a type without adding a capability.
 
@@ -54,9 +70,10 @@ takes no reference on either provider adapter.
 
 ## Architecture
 
-The system is three units, one for each job. The reading and the decorator need nothing of each
+The system is four units, one for each job. The reading and the decorators need nothing of each
 other; the catalog and the reading share only the tag-normalization helper and the catalog's provider
-id. A subsystem layer between them would cost a requirements file, a design document, a verification document and a
+id, and the call-metadata decorator shares only that helper. A subsystem layer between them would cost
+a requirements file, a design document, a verification document and a
 review-set without removing anything anyone has to review.
 
 - **OllamaContextWindow (Unit)** — the discovered window and its source, the conservative fallback,
@@ -68,6 +85,13 @@ review-set without removing anything anyone has to review.
   agent can run on it, the efforts it accepts, and its trained length as a ceiling. It shares the
   tag-normalization helper with `OllamaContextWindow`, so a bare model name resolves the same way in
   both, and supplies the provider id the reading's selection overload checks.
+- **OllamaCallMetadataChatClient (Unit)** — a decorator over the application's Ollama chat client
+  that stamps a catalog observation of the model the response reports, read from the server's
+  installed-model listing and cached for a limited time, on the response under the catalog-observation
+  key the chat-client adapter reads, leaves it unreported rather than failing the call when it cannot
+  be found, and refuses a seed outside the 32-bit range before anything is forwarded. The unit also
+  holds `OllamaCallCapabilities`, the helper that builds the capability profile of an Ollama
+  composition with that seed range; the decorator's seed guard refuses through the same profile.
 
 The reading and the decorator meet only in the application that composes them, and only through one
 integer: the window the
@@ -97,9 +121,17 @@ that can be subtly and silently wrong — is exercisable without a server.
 - **`OllamaModelCatalog`** — inbound, constructed by the host over its Ollama client. Presents
   Core's `IModelCatalog` — `ListAsync`, `GetAsync` and `RefreshAsync` — and so serves Core's
   `SelectAsync` gate. Cached for five minutes; performs network I/O on a read.
+- **`OllamaCallMetadataChatClient`** — inbound, constructed by the host around the Ollama chat client
+  it already owns, with the Ollama client used for the lookup. Presents `IChatClient`. Performs
+  network I/O on a listing, at most once per model per lifetime; the lookup failing is not an error.
+- **`OllamaCallCapabilities.Create`** — inbound, called by the host with the options its backend
+  honors and optional ceilings. Pure; returns the `ProviderCapabilities` profile to hand to
+  `ChatClientProviderSessionFactory`.
 - **Ollama HTTP API** — outbound, through `OllamaSharp`. The running-models query, which is
-  optional; the chat requests the application sends, which carry the chosen context length; and, for
-  the catalog only, the model listing (`/api/tags`) and each model's description (`/api/show`).
+  optional; the chat requests the application sends, which carry the chosen context length; the
+  model listing (`/api/tags`), which the catalog reads for the models themselves and the call-metadata
+  decorator reads for the catalog observation; and, for the catalog only, each model's description
+  (`/api/show`).
 
 The window is delivered as a plain integer on the returned record, so a host hands it to
 `ChatClientProviderSessionFactory` directly. The decorator presents only `IChatClient`. None of this
@@ -110,13 +142,17 @@ system's types appear in the session the application goes on to build.
 - **OllamaSharp** — supplies the Ollama client interface, the running-models report, and the
   translation of a named context-length option into the Ollama request's own options block; for the
   catalog, the model listing (`ListLocalModelsAsync`) and each model's description
-  (`ShowModelAsync`); and the mapping of a provider-neutral reasoning effort to Ollama's `think`
+  (`ShowModelAsync`); for the call-metadata decorator, the digest each listed model carries; and the
+  mapping of a provider-neutral reasoning effort to Ollama's `think`
   option. See *OllamaSharp Design*.
 - **Microsoft.Extensions.AI.Abstractions** — supplies `IChatClient`, `ChatOptions` and the
   delegating chat-client base the sizing decorator is built on. Referenced directly because these
   types appear on this system's own public surface.
 - **AgentKitCore** — supplies `ModelInfo`, `CachingModelCatalog` and `ModelSelection`, which appear
-  on the catalog's surface and on the reading's selection overload.
+  on the catalog's surface and on the reading's selection overload, and `ProviderCallMetadata`, whose
+  catalog-observation key the call-metadata decorator stamps under, `ProviderCatalogObservation`, the
+  stamped value, and `ProviderCapabilities` with `ProviderOptionLimits`, which the capability profile
+  helper builds and the seed guard prepares calls against.
 
 The system depends on nothing else — not either provider adapter.
 
@@ -142,7 +178,15 @@ which loses conversation history with no error raised anywhere. Five measures bo
   would carry the confidence of a reading while being wrong, which is the worst available failure.
 
 No segregation beyond the package boundary is required: the system performs no privileged operation,
-writes nothing, and holds no state between calls.
+writes nothing, and holds no state between calls beyond the call-metadata decorator's short-lived
+observation cache.
+
+A second, smaller risk is a call recorded as made with a seed or by a model it was not. Two measures
+bound it: **a seed Ollama would silently change is refused** before anything is sent (first through the
+Ollama capability profile a host hands the chat-client adapter's session factory, and then by this package's
+decorator through the same profile, as defense in depth), and **a catalog observation is never presented as a
+model version** — a missing digest is reported as not reported, never invented, a cached observation says so
+and keeps its original time, and a failed lookup never fails the call it describes.
 
 ## Data Flow
 
@@ -176,7 +220,9 @@ it was asked to observe.
 
 - **Platform**: .NET 10 and .NET 11, on Windows, Linux and macOS.
 - **Network**: `ReadAsync` requires a reachable Ollama server to produce anything better than the
-  assumed default; `Select` requires none; the decorator performs no I/O of its own.
+  assumed default; `Select` requires none; the sizing decorator performs no I/O of its own, and the
+  call-metadata decorator reads the installed-model listing, degrading to not reported when it
+  cannot.
 - **Security**: no credentials are held or transmitted by this system; the client is the
   application's, configured and owned by it, and is never disposed by the reading.
 - **Thread safety**: the reported window is immutable and `Select` holds no state, so both are safe

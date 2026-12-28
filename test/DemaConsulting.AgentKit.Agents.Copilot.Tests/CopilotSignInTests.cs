@@ -776,13 +776,13 @@ public sealed class CopilotSignInTests : IDisposable
         WriteUserConfiguration(UserConfiguration);
         Helper.Users =
         [
-            new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = AccountHost, Login = "someone_else" }, Token = "gho_other" },
-            new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = AccountHost, Login = AccountLogin }, Token = SentinelToken },
+            new AccountAllUsers { AuthInfo = new AuthIdentity { Host = AccountHost, Login = "someone_else" }, Token = "gho_other" },
+            new AccountAllUsers { AuthInfo = new AuthIdentity { Host = AccountHost, Login = AccountLogin }, Token = SentinelToken },
         ];
 
         // Act
         var plan = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), new Hashtable());
-        Helper.Users = [new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = "https://github.com", Login = AccountLogin }, Token = "gho_other" }];
+        Helper.Users = [new AccountAllUsers { AuthInfo = new AuthIdentity { Host = "https://github.com", Login = AccountLogin }, Token = "gho_other" }];
         var none = await ResolveAsync(new CopilotRuntimeOptions(DataDirectory), new Hashtable());
 
         // Assert
@@ -1232,7 +1232,7 @@ public sealed class CopilotSignInTests : IDisposable
 
         if (source == "CopilotCli")
         {
-            Helper.Users = [new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = AccountHost, Login = AccountLogin }, Token = secret }];
+            Helper.Users = [new AccountAllUsers { AuthInfo = new AuthIdentity { Host = AccountHost, Login = AccountLogin }, Token = secret }];
         }
 
         var plan = await ResolveAsync(options, environment);
@@ -2384,7 +2384,7 @@ public sealed class CopilotSignInTests : IDisposable
         ///     Gets or sets the accounts the helper reports.
         /// </summary>
         public List<AccountAllUsers> Users { get; set; } =
-            [new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = AccountHost, Login = AccountLogin }, Token = SentinelToken }];
+            [new AccountAllUsers { AuthInfo = new AuthIdentity { Host = AccountHost, Login = AccountLogin }, Token = SentinelToken }];
 
         /// <summary>
         ///     Gets or sets the failure creating the helper raises.

@@ -91,6 +91,12 @@ Implementations are not safe for concurrent use: one channel serves one conversa
 - **`SessionId`** (`string`) — The runtime's identifier for the session the channel carries. The
   agent records it after opening a conversation's first session, so a later run — on the same agent
   instance or on a new one given the serialized session — can resume the same runtime session.
+- **`SendAndWaitAsync(MessageOptions, CancellationToken)`** — One turn; see below.
+
+There is deliberately no operation that sets the session's AI-credit limit after creation. The SDK's limit belongs to
+the session's accounting window, a later update cannot clear or restore it (the typed patch omits a null `Limits`,
+which the SDK reads as "retain the current value"), so a ceiling is not a per-call setting. The
+ceiling is set once, in the creation options `CopilotProviderSessionFactory` builds.
 
 **`CopilotChannelOpener`** (delegate) — Creates one session from `CreateSessionOptions` and presents
 it as a channel. A production opener creates a real session on a real client; a test's opener returns
@@ -205,26 +211,42 @@ Return the session.
 **Postconditions:** A sealed session; or, when discovery failed, nothing opened; or, when the seal
 failed, the session abandoned and the seal's exception propagated.
 
-#### SealAsync(clearInstalledPlugins, listConfigured, disable, CancellationToken cancellationToken)
+#### SealAsync(clearInstalledPlugins, listConfigured, disable, CancellationToken cancellationToken, listTools)
 
 **Purpose:** The sealing policy, with the session's RPC calls supplied as delegates.
 
 **Algorithm:** Await `clearInstalledPlugins`. List the configured servers and await `disable` for each
 one reported enabled. List again; if any server is still enabled, throw an
-`InvalidOperationException` naming each one and the remedy.
+`InvalidOperationException` naming each one and the remedy. Then, only when `listTools` was supplied
+(the session was created with an empty allow-list), verify the no-tools posture: await `listTools`;
+if it returns null (the runtime has not initialized the session's tools) throw an
+`InvalidOperationException` saying the posture cannot be verified; if it lists any tool throw an
+`InvalidOperationException` naming each one. The listing is read **after** the MCP servers are
+disabled, so a tool an MCP server contributed is gone first.
 
-**Preconditions:** All arguments are not null.
+**Why an absent listing is refused.** The SDK documents the listing as absent while the runtime has
+not initialized the session's tools, and an absent listing proves nothing. The no-tools posture is
+offered only when it can be verified. On the live runtime the listing is present and empty for a
+no-tools session.
 
-**Postconditions:** No configured MCP server is reported enabled, or an exception naming those that
-are.
+**Preconditions:** All arguments except `listTools` are not null.
 
-#### SealSessionAsync(CopilotSession session, CancellationToken cancellationToken)
+**Postconditions:** No configured MCP server is reported enabled and, when `listTools` was supplied,
+the runtime lists no tool — or an exception naming what it found. A refusal names tool identifiers the
+runtime reported, never anything a model or a user wrote.
+
+#### SealSessionAsync(CopilotSession session, CancellationToken cancellationToken, bool expectNoTools)
 
 **Purpose:** Seal a live session through its RPC surface.
 
 **Algorithm:** Call `SealAsync` with the session's options patch carrying
 `CreateNoInstalledPluginsPatch()`, its MCP configuration listing, and its session-scoped disable of
-one named server.
+one named server; when `expectNoTools` is true, also with a `listTools` delegate over
+`Rpc.Tools.GetCurrentMetadataAsync`, reduced to names by `ToolNames`. Both confined openers pass
+`IsNoTools(config)`, which is true when the configuration's allow-list is present and empty.
+
+**`ToolNames(ToolsGetCurrentMetadataResult)`** returns the listed names, or null when the runtime
+reported no listing, so an uninitialized listing stays distinguishable from an empty one.
 
 **Why it is internal.** The opt-in live suite drives this exact seal over a session opened without
 discovery (L12c), so the seal's own session-scoped disable is shown on the real runtime rather than

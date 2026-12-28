@@ -69,6 +69,12 @@ internal sealed class RecordingChatClient : IChatClient
     public IReadOnlyList<RecordedRequest> Requests => _requests;
 
     /// <summary>
+    ///     Gets or sets the metadata this client publishes through <see cref="IChatClient.GetService"/>,
+    ///     or <see langword="null"/> to publish none.
+    /// </summary>
+    public ChatClientMetadata? Metadata { get; init; }
+
+    /// <summary>
     ///     Gets the number of times this client was disposed.
     /// </summary>
     /// <remarks>
@@ -191,11 +197,12 @@ internal sealed class RecordingChatClient : IChatClient
     ///     Records the request and answers from the script as a stream of updates.
     /// </summary>
     /// <remarks>
-    ///     The session adapter never streams, but the prompt-size recorder installed beneath it
+    ///     The session adapter never streams, but the request-fact recorder installed beneath it
     ///     implements the streaming member of <see cref="IChatClient"/> and reads usage from the
     ///     updates rather than from a response, so streaming is scripted here rather than refused.
     ///     The same scripted answer is rendered as the stream a provider would have produced: one
-    ///     update per message, and a final update carrying the usage where the answer reported any.
+    ///     update per message carrying the answer's model identifier, the last of them its finish
+    ///     reason, and a final update carrying the usage where the answer reported any.
     /// </remarks>
     /// <param name="messages">The conversation handed to the client.</param>
     /// <param name="options">The request options, recorded so a test can assert on the tools offered.</param>
@@ -210,7 +217,11 @@ internal sealed class RecordingChatClient : IChatClient
 
         foreach (var message in response.Messages)
         {
-            yield return new ChatResponseUpdate(message.Role, message.Contents);
+            yield return new ChatResponseUpdate(message.Role, message.Contents)
+            {
+                ModelId = response.ModelId,
+                FinishReason = ReferenceEquals(message, response.Messages[^1]) ? response.FinishReason : null,
+            };
         }
 
         if (response.Usage is { } usage)
@@ -220,12 +231,13 @@ internal sealed class RecordingChatClient : IChatClient
     }
 
     /// <summary>
-    ///     Returns no service, because this client offers none.
+    ///     Returns the client's metadata when it was asked for and one was set, and nothing else.
     /// </summary>
     /// <param name="serviceType">The service being asked for.</param>
     /// <param name="serviceKey">The key qualifying the service, if any.</param>
-    /// <returns>Always <see langword="null"/>.</returns>
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    /// <returns>The metadata, or <see langword="null"/>.</returns>
+    public object? GetService(Type serviceType, object? serviceKey = null) =>
+        serviceKey is null && serviceType == typeof(ChatClientMetadata) ? Metadata : null;
 
     /// <summary>
     ///     Counts the disposal, so a test can assert one never happened.

@@ -1,0 +1,156 @@
+---
+# Software Unit Requirements for OllamaCallMetadataChatClient
+#
+# These requirements describe the design-level behavior of the OllamaCallMetadataChatClient unit,
+# including the OllamaCallCapabilities profile helper it shares a file with.
+
+sections:
+  - title: AgentKitAgentsOllama Requirements
+    sections:
+      - title: OllamaCallMetadataChatClient Requirements
+        requirements:
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-StampsACatalogObservation
+            title: >-
+              The unit shall stamp a catalog observation of the Ollama model a response reports
+              having answered - the catalog's model name, its digest, the observation time and
+              whether it came from the cache - on the response under the documented catalog
+              observation key, never under the model-version key, taking it from the server's
+              installed-model listing and matching a bare model name to its latest tag.
+            justification: |
+              A tag such as qwen3:8b is a moving name: the same tag can point at different weights
+              after a pull, so a call recorded only by tag cannot be checked later against the model
+              that really answered. The server's listing carries a content digest for each installed
+              model - the model's own description carries none, which is why the listing is read - and
+              recording it is what lets an audit compare "which model answered" with what the server
+              held. It is an observation, not a version: at observation time this installed name had
+              this digest, which does not prove the call ran those weights, so it travels under its
+              own key and never as the model version. The model that answered is the one the response
+              names, so the listing is searched for that model and not for the one the client was
+              configured with. A request naming llama3 and a server listing llama3:latest are the same
+              model, so a bare name resolves to its latest tag rather than going unreported.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_StampsACatalogObservation_NeverAModelVersion
+              - OllamaCallMetadataChatClient_GetResponse_BareNameMatchesTheLatestTag
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-MakesNoLookupWithoutAReportedModel
+            title: >-
+              The unit shall make no catalog lookup and stamp no observation when the response reports
+              no model, whatever model the request or the client was configured with, and whatever an
+              earlier call's response reported or the cache holds.
+            justification: |
+              A requested or default model name is a request, not a fact: a server may route or fall
+              back to another model, so attributing the answer to the named one would present a guess
+              as an observation. A response that does not say which model answered is therefore left
+              unobserved, and costs no listing. The same holds for a model an earlier call named: the
+              cache holds data about an installed model for a lifetime, never facts of one call, so a
+              call's response carries an observation only when that call's own response names the
+              model, and a call that names nothing is not given the previous call's.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_NoReportedModelId_MakesNoLookup
+              - OllamaCallMetadataChatClient_GetResponse_CallNCarriesOnlyCallNsObservation_IncludingWhenCallNNamesNoModel
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheObservationForALifetime
+            title: >-
+              The unit shall remember a found observation per tagged model name for a limited
+              lifetime, five minutes unless the host chose another, report a remembered one marked as
+              coming from the cache and with its original observation time, and read the listing again
+              once that lifetime has passed.
+            justification: |
+              A busy host makes many calls an hour, and listing the installed models on every one
+              would add a round trip to each call for a fact that changes only when someone pulls. A
+              lifetime keeps the cost to one listing per model per period while bounding how long a
+              pulled replacement can go unnoticed. A remembered observation is weaker than a fresh
+              one, so it says so and keeps the time it was really made rather than the time of the
+              call it is reused for, which lets a reader judge its age. The clock that ages the cache
+              is injectable so the expiry is exercised without waiting.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_CachedObservation_KeepsTheOriginalObservationTimeAndFromCacheTrue
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-MissingObservationIsNotReported
+            title: >-
+              The unit shall leave the observation unstamped, never fail the call, and never cache
+              the failure when the lookup fails or the listing does not carry the model, so the next
+              call tries again.
+            justification: |
+              The observation is audit detail, and a failure to read it must not fail the call it
+              describes: a server that is momentarily unreachable for a listing but answered the chat
+              request should still deliver the answer. The record then says nothing was observed,
+              which is true, rather than carrying an invented observation. Caching the failure would
+              leave every later call unreported for the rest of the lifetime over a fault that may
+              have lasted a moment, so only a found digest is remembered. A model the server does not
+              list, such as a remote one, is likewise not reported rather than guessed.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_LookupFails_IsNotReportedAndRetriedNextCall
+              - OllamaCallMetadataChatClient_GetResponse_ModelNotListed_IsNotReported
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-CancelledLookupKeepsTheCompletedResponse
+            title: >-
+              The unit shall return the completed response, without a catalog observation, when the
+              caller cancels during the optional catalog lookup after the model call completed, and
+              shall still propagate a cancellation of the model call itself.
+            justification: |
+              The lookup runs after the model call has already completed. If the caller's cancellation
+              during that optional lookup propagated, the chat-client session would see an exception
+              instead of a completed response and might repeat a turn that already ran, with its
+              side effects. The observation is audit detail, so losing it is the smaller harm: the
+              response is returned unstamped and nothing is cached from the cancelled lookup. Only the
+              optional lookup's cancellation is absorbed; a cancellation before or during the model
+              call is the caller's real request to stop and propagates.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_CancelledDuringTheLookup_ReturnsTheResponseWithoutAnObservation
+              - OllamaCallMetadataChatClient_GetResponse_CancelledBeforeOrDuringTheModelCall_Propagates
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
+            title: >-
+              The unit shall refuse a seed outside the 32-bit integer range with the same out-of-range
+              argument error a capability profile declaring that range raises, before anything is
+              forwarded, on a whole-response and a streamed request alike, and shall forward a seed
+              inside the range unchanged.
+            justification: |
+              The Ollama client this library uses narrows the provider-neutral 64-bit seed to a 32-bit
+              integer without a range check, so a larger seed would run with a different seed than the
+              one asked for while the call is recorded as seeded with the requested value - a quiet
+              falsehood in exactly the field that exists to make a run reproducible. Refusing it
+              before the request leaves honors the rule that an option is honored or refused, never
+              changed. A streamed request narrows the same way, so it is refused the same way; the
+              bounds of the range are accepted so the refusal is no wider than the fault.
+
+              This guard is defense in depth. A host that composes through the chat-client package's
+              session factory with an Ollama capability profile has its out-of-range seed refused
+              before a session exists, so it never reaches this guard. The guard stays because a host
+              can wrap a raw client and call it without that factory, and it refuses through the same
+              profile, so a raw and a decorated composition raise the identical exception - the same
+              type, option name, value and message.
+            tests:
+              - OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32
+              - OllamaCallMetadataChatClient_RawAndDecoratedCompositions_RejectOutOfRangeSeedsIdentically
+
+          - id: AgentKitAgentsOllama-OllamaCallCapabilities-DeclaresTheWireLimits
+            title: >-
+              The unit shall build the capability profile of an Ollama composition from the options
+              the host says its backend honors, declaring the 32-bit seed range and any output-token
+              and temperature ceilings the host gives, and shall reject a missing option set and a
+              limit that is out of range.
+            justification: |
+              The chat-client adapter infers nothing from a provider's name, so the one fact about
+              Ollama it cannot learn - that its seed is a 32-bit integer - has to be stated by the
+              host, and a profile built here states it once, correctly, instead of every host
+              re-deriving the range. The supported set stays the host's declaration of what its
+              configured backend and model honor, because a model that ignores a temperature should
+              have one refused rather than silently dropped. A malformed limit is refused where the
+              profile is built, so a bad ceiling cannot reach a call.
+            tests:
+              - OllamaCallCapabilities_Create_DeclaresTheGivenOptionsWithTheThirtyTwoBitSeedRange
+
+          - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments
+            title: >-
+              The unit shall reject a missing inner client, a missing Ollama client and a digest
+              lifetime that is not positive where the application composed it.
+            justification: |
+              Each is a defect in the composing application rather than a condition to degrade
+              around: with no inner client there is nothing to forward to, with no Ollama client there
+              is no listing to read, and a lifetime of zero or less would either cache nothing or
+              treat every entry as already expired. Refusing them at composition reports the mistake
+              at the line that wrote it rather than at some later call.
+            tests:
+              - OllamaCallMetadataChatClient_Constructor_RejectsBadArguments

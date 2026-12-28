@@ -53,7 +53,9 @@ message weights it as it would weight the turns it replaces is unverifiable offl
 such rather than implied.
 
 Unit tests reside in `CopilotProviderSessionFactoryTests.cs`, with the scripted runtime in
-`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
+`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project. The
+completion scenarios that prove a refused call creates no session reside in `CopilotProviderSessionCallTests.cs`
+in the same project, over the same scripted runtime.
 
 ### Test Environment
 
@@ -67,19 +69,21 @@ Unit tests reside in `CopilotProviderSessionFactoryTests.cs`, with the scripted 
 
 ### Acceptance Criteria
 
-A unit test run passes when every scenario below passes without error or exception beyond those
-explicitly asserted. Any allow-list that diverges from the seeded tools or carries an unqualified
-entry, any session built with a channel of runtime-injected capability open, any session built without
-the default-safe permission handler, any session built with the runtime's own compaction left at the
-runtime's default threshold, any working directory not carried — or invented when the host named
-none — any part of a seeded record appearing in a session's system message,
-any seeded record rendered in the wrong order or with an entry lost, any record composed for an
-empty history, any session created without the event handler registered, any session opened for a
-creation that was already canceled, any opened session left unreleased when the creation failed,
-any session created without a selection's model, effort or tier, any window not capped at the
-selection's ceiling, any model named twice, ceiling stated twice or selection carrying an output
-limit that is accepted, or any failure to open a session reaching the caller as the SDK's own
-exception or carrying a token anywhere in its chain constitutes a failure.
+A unit test run passes when every scenario below passes without error or exception beyond those explicitly asserted. Any
+allow-list that diverges from the seeded tools or carries an unqualified entry, any session built with a channel of
+runtime-injected capability open, any session built without the default-safe permission handler, any session built with
+the runtime's own compaction left at the runtime's default threshold, any working directory not carried — or invented
+when the host named none — any part of a seeded record appearing in a session's system message, any seeded record
+rendered in the wrong order or with an entry lost, any record composed for an empty history, any session created without
+the event handler registered, any session opened for a creation that was already canceled, any opened session left
+unreleased when the creation failed, any session created without a selection's model, effort or tier, any window not
+capped at the selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the
+requested model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an
+output limit that is accepted, any declaration wider than what its sessions honor or not the very instance its
+sessions declare, any unsupported option that creates a session or sends anything, any session-creation credit ceiling
+that is not
+carried once on the creation request or is accepted below 30, or any failure to open a session reaching the caller as
+the SDK's own exception or carrying a token anywhere in its chain constitutes a failure.
 
 ### Test Scenarios
 
@@ -214,6 +218,90 @@ The scripted runtime reports a 9,000-token limit, and the selection chose the ef
 `default` tier and a 4,000-token window. The session is created with the model, the effort and the
 tier, and after a turn it accounts against 4,000 — the selection's window, which lowers the runtime's
 figure as a ceiling.
+
+#### AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession: What a Call Reports
+
+**Tests**:
+
+- `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
+- `CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock`
+- `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
+
+The first builds a factory stating a runtime version and a verified tool-turn gate, creates a session
+and asserts the call's metadata reports that version and the session declares the tool-turn option.
+The second scripts turns that name no model and asserts the answering model is reported as none, whether the host
+named a model or a selection did, while the requested model is reported as the named model or the selection's,
+because the requested model is not a fact about the call, and that a
+fixed clock handed to the factory is the one that stamps the
+call's start. The third asserts the session the factory creates declares the very same capability profile instance the
+factory declared. The facts reach the session through `CreateAsync` for a session seeded with no tools
+exactly as for any other, which is how a tool-free call reports them; the no-tools posture itself
+is verified in *CopilotAgentFactory Unit Verification Design* and the call options in *CopilotProviderSession
+Unit Verification Design*.
+
+#### AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession: Refused With No Session
+
+**Test**: `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
+
+Builds factories through the internal constructor with the verdict `CopilotCli.HonorsMaxToolTurns` gives for a version
+below the minimum, a version at the minimum, an empty version and a
+version that does not parse. Asserts the declaration names provider `copilot`, never declares the seed option,
+declares the tool-turn limit only where the verdict is true — so an empty or unreadable version
+declares none — and is the same instance a session created with the same factory declares. Reading it creates no
+channel and opens no session.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
+
+A theory over every option Copilot cannot carry per call — maximum output tokens, temperature, seed, JSON response and
+JSON schema response, and the tool-turn limit on a runtime whose version is not verified. Calls
+`CompleteAsync` over the factory and asserts `ProviderOptionNotSupportedException` naming the option, and over the
+scripted runtime that no session configuration was recorded (no create request), no channel was opened and nothing was
+prompted. This is the "no session created, nothing sent" evidence; the session-level refusals stay as defense in depth,
+as described in *CopilotProviderSession Unit Verification Design*.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession`
+
+A call asking for a temperature and a seed together is refused with `ProviderOptionNotSupportedException` naming both,
+and the scripted runtime records no session configuration and no channel.
+
+**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession`
+
+The positive control: the tool-turn limit on a verified runtime, and no option on an unverified one, each run through
+`CompleteAsync` on a factory carrying a session ceiling at the minimum, and each create exactly one session, send one
+prompt and release the session, so the preflight refuses only what is unsupported.
+
+**Test**: `ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession`
+
+A typed call that insists on native structured output, which Copilot does not declare, is refused before any session
+exists: no configuration recorded, no channel opened, nothing prompted.
+
+#### AgentKitAgentsCopilot-CopilotProviderSessionFactory-AppliesTheCreditCeilingAtCreation: The Ceiling Rides the Creation Request Once
+
+**Test**: `CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions`
+
+A factory given a ceiling of 45.5 creates one session and sends two prompts. Asserts the one configuration the
+runtime was asked to create the session from carries `Execution.Limits.MaxAiCredits` of 45.5 and that the
+channel then recorded only the two sends: nothing touches the session's limits after creation.
+
+**Test**: `CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone`
+
+A factory given no ceiling creates a configuration that carries no limit, so the runtime's own defaults are
+unchanged, and the call's metadata reports no configured session ceiling.
+
+**Test**: `CopilotProviderSessionFactory_Constructor_MaxAiCreditsTheRuntimeCannotAccept_IsRefused`
+
+Error paths. A theory over 29.9, zero, a negative value, not-a-number and infinity: each is refused when the
+factory is constructed with `ArgumentOutOfRangeException` naming `maxAiCredits` and the minimum of 30, and no
+configuration is recorded.
+
+**Test**: `CopilotProviderSessionFactory_CreateAsync_RuntimeRefusesTheCeiling_FailsCreationRedacted`
+
+An opener that fails the creation with a message quoting a known secret. Asserts the failure reaches the caller as
+`InvalidOperationException` carrying the runtime's reason with the secret redacted from its message and chain.
+
+The opt-in live suite adds the evidence only a runtime can give (T3c): a ceiling of 1, built past the factory's
+check, rides the creation request and the runtime itself refuses the session with "Minimum session limit is 30 AI
+credits", while a ceiling of 1000 creates it; so the creation-time limit is received and enforced, not ignored.
 
 #### AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection: Each Choice Stated Once
 

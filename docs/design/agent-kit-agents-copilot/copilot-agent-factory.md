@@ -170,13 +170,22 @@ client the host built, because none of the runtime's guarantees could hold on on
 
 **Throws:** `ArgumentNullException` when `runtime` or `tools` is null, or a tool is null;
 `ObjectDisposedException` when `runtime` has been disposed;
-`ArgumentException` when `tools` is empty, two tools share a name, a tool carries a reserved
-built-in name, or `selection` is ambiguous, names another provider's model, or carries a context
+`ArgumentException` when two tools share a name, a tool carries a reserved built-in name,
+`tools` is empty and `onPermissionRequest` is supplied, or
+`selection` is ambiguous, names another provider's model, or carries a context
 window or an output limit.
+
+**An empty tool list** is the deliberate **no-tools posture**, not an error: the agent offers the
+model nothing to call. `ApplyConfinement` then derives an empty allow-list, excludes every reserved
+built-in tool by name, and installs a handler that approves nothing (a host handler supplied with an
+empty list is refused, so this is always the default-deny one); the production channel refuses
+the session unless the runtime's own tool listing shows it exposes none (see *CopilotTurnChannel
+Unit Design*). The user guide states what this does and does not guarantee.
 
 **The selection** is a `ModelSelection` the host validated against a `CopilotModelCatalog`. It names
 the model in place of `model`, and its reasoning effort and context tier, each only when chosen, are
-set on every session the agent creates or resumes. It is the last optional parameter for the same
+set on every session the agent creates or resumes; the catalog's capabilities for the model are
+passed too (see `ApplySessionSettings`). It is the last optional parameter for the same
 compatibility reason as `model` and `workingDirectory` below.
 
 **Parameter ordering.** `model` and `workingDirectory` are trailing optional parameters rather than
@@ -200,7 +209,9 @@ scripted runtime, and everything else is shared.
 **Algorithm:**
 
 1. Validate `tools` (see `ValidateTools`), so a malformed tool list fails at composition time rather
-   than on the first run.
+   than on the first run, and refuse a host permission handler supplied with an empty list (the
+   no-tools posture always uses the default-deny handler) with `ArgumentException` naming
+   `onPermissionRequest`.
 2. Snapshot the tool list, so a later change to the host's list can neither widen nor narrow sessions
    the agent opens afterwards: every run is confined to the tools validated here.
 3. Construct a `CopilotAgent` with two builder delegates — one calling `BuildSessionConfig`, one
@@ -219,14 +230,14 @@ internal method so a test can assert the safety-critical property — that the a
 from the same collection as the tool definitions — without a live `CopilotClient`, since the options
 type is a plain constructable object.
 
-**Algorithm:** Validate `tools`; build the options through `CreateSessionConfig`; turn on
-`Events.Streaming`, because an agent's caller reads a run as it happens.
+**Algorithm:** Validate `tools` (an empty list is accepted); build the options through
+`CreateSessionConfig`; turn on `Events.Streaming`, because an agent's caller reads a run as it happens.
 
 It leaves `State.InfiniteSessions` untouched, so a plain agent keeps the runtime's own compaction at
 the runtime's own threshold. See *Session Options Are Built on One Path* below.
 
 **Throws:** `ArgumentNullException` when `tools` is null or contains a null entry;
-`ArgumentException` when `tools` is empty, two tools share a name, or a tool carries a reserved name.
+`ArgumentException` when two tools share a name, or a tool carries a reserved name.
 
 #### BuildResumeSessionConfig(tools, instructions, onPermissionRequest, model, workingDirectory, selection)
 
@@ -255,11 +266,9 @@ See *The Runtime's Own Compaction Is Held Clear of Rotation* in *AgentKitAgentsC
 for the measurement behind that. Streaming is not turned on: the engine and the summarizer take only
 a turn's final answer and would gain nothing but extra events.
 
-It differs from the agent path in one further respect: it accepts an **empty** tool list. A
-consolidation runs on a session that must offer no tools at all, which is a correct engine-driven
-session and an incorrect agent. The confinement is identical either way — an empty tool list derives
-an empty allow-list and a permission handler that approves nothing, which is the strongest
-confinement this factory can express rather than the weakest.
+An **empty** tool list is accepted here, as it is on the agent path: a consolidation, and an
+application's tool-free call over untrusted text, run on a session that must offer no tools at all.
+The confinement is identical either way — see *The No-Tools Posture* below.
 
 **Throws:** `ArgumentNullException` when `tools` is null or contains a null entry;
 `ArgumentException` when two tools share a name or a tool carries a reserved built-in name.
@@ -280,11 +289,15 @@ and a resumed session share.
 
 1. Assign `Tools.Definitions` and `Tools.AvailableTools` from the same collection in two adjacent
    statements, qualifying each allow-list entry as `custom:<name>`, so no reachable state has a
-   published tool that is not allowed or an allowed name that is not published.
+   published tool that is not allowed or an allowed name that is not published. When the
+   collection is empty, also set `Tools.ExcludedTools` to every name in `ReservedBuiltInToolNames`
+   (the no-tools posture).
 2. Withhold every channel in the *Data Model* table above, disabling the built-in GitHub MCP server by name, and
    configure the system message to remove the host environment context.
 3. Pin `Permissions.Mode` to `PermissionMode.Manual`.
 4. Install the supplied handler, or the default-deny one from `CreateDefaultPermissionHandler`.
+   Before any of this, refuse a supplied handler when the collection is empty (`ArgumentException`
+   naming `onPermissionRequest`): the no-tools posture always uses the default-deny handler.
 
 **Why the qualifier.** Measured against the live runtime, and re-verified by the opt-in live suite, a
 bare-name allow-list also admits a built-in tool whose name matches — the runtime's `view` or
@@ -317,6 +330,21 @@ set. Each is sent with the catalog's own spelling of the identifier (`CanonicalE
 not chosen leaves `Inference` untouched, so the runtime's own default applies. The selection's window
 is not sent: on Copilot it is a ceiling the provider-session factory applies, not a runtime option,
 and every other caller has already refused it in `ValidateSelection`.
+
+**The catalog's capabilities (#49).** `CreateCapabilitiesOverride(ModelInfo)` turns the selected
+model's catalog entry into the SDK's capability override, set as `config.Inference.Capabilities` on
+create, resume and engine paths alike. It sends tool calling, vision and reasoning effort **only
+where the catalog states them** (a model description cannot tell "reported unsupported" from "not
+reported", and a hand-built one carries none, so sending `false` could switch off what the runtime
+would have used), the model's maximum output tokens, and its vision limits (image count, image size,
+media types) read from the description's additional properties. It never sends the context window or
+the prompt limit: both depend on the context tier the session runs on, and a wrong value would be
+worse than the runtime's own default. A model description that states nothing sends no override. The
+SDK deep-merges the override over the runtime's own capabilities, which is why a runtime that could
+not fetch its model list (reported for `*.ghe.com` accounts) no longer runs the model on defaults.
+Why that fetch fails is the runtime's concern and outside AgentKit; whether the override also stops
+the runtime's chat-completions fallback is not asserted by any test and is recorded only in the live
+log.
 
 #### ValidateSelection(string? model, ModelSelection? selection, bool windowAccounted)
 
@@ -368,15 +396,15 @@ Internal helper returning `custom:<name>`, the source-qualified allow-list entry
 
 #### ValidateTools(IList&lt;AIFunction&gt; tools)
 
-Internal helper rejecting a null or empty tool list, then applying `ValidateToolNames`. An empty list
-would produce an empty allow-list for an *agent*, which is a defect in its host.
+Internal helper rejecting a null list, then applying `ValidateToolNames`. An empty list is accepted: it
+is the no-tools posture on every path.
 
 #### ValidateToolNames(IList&lt;AIFunction&gt; tools)
 
 Internal helper rejecting a null list, a null entry, two tools sharing a name (compared ordinally) and
 a tool carrying a name in `ReservedBuiltInToolNames` (compared case-insensitively), and accepting an
-empty list. Split out from `ValidateTools` because emptiness is the one rule the paths disagree about;
-everything else it checks is a defect on every path.
+empty list. Kept as a separate helper from `ValidateTools` for the callers that validate names only;
+everything it checks is a defect on every path.
 
 ### Built-In Tool Names Are Refused
 
@@ -401,16 +429,41 @@ the runtime itself refuses at session creation. The opt-in live suite lists the 
 the platform it runs on and fails if any is missing from the reserved set, so a runtime that adds one
 is caught by the scheduled live run rather than by an application.
 
+### The No-Tools Posture
+
+An empty tool list is accepted on every builder and produces the strongest confinement this factory
+can express. Three layers, in this order, because the SDK does not say what the middle one means:
+
+1. **An empty allow-list.** `Tools.AvailableTools = []`. The SDK documents the allow-list as "only
+   these tools will be available when specified" and says nothing about an empty one. A client in
+   Empty mode refuses a session with no allow-list at all, so this is the layer the posture rests on.
+2. **Every reserved built-in excluded by name.** `Tools.ExcludedTools = ReservedBuiltInToolNames`.
+   Defense in depth, in case a runtime read `[]` as "no allow-list". A session given tools excludes
+   nothing by name; the exclusion belongs to the posture alone, and a test pins both sides.
+3. **A checked outcome.** The production channel reads the runtime's own listing of the session's
+   tools after the MCP servers are disabled and refuses the session if it lists any tool, or lists
+   none at all because the runtime has not initialized them (*CopilotTurnChannel Unit Design*).
+
+The permission handler approves nothing in this posture (it approves only supplied tool names, and
+there are none), and the environment context is removed from the system prompt as on every session.
+The handler is always the default-deny one: a host handler supplied with an empty list is refused with
+`ArgumentException` rather than installed or ignored, since it could approve a custom-tool request.
+Measured on the live runtime (the installed CLI and the runtime bundled with the SDK), an empty
+allow-list alone already lists no tool; the second and third layers are there so the claim does not
+depend on that staying true. What the posture cannot do — the runtime's default system prompt remains,
+managed-catalog and account MCP servers are contained rather than prevented, the runtime's own
+network traffic is the runtime's — is stated in the user guide.
+
 ### Session Options Are Built on One Path
 
 Every Copilot session this package creates or resumes — for an agent, for a compacting conversation,
 and for a consolidation — is configured by this class, through `ApplyConfinement` and
 `ApplySessionSettings`. The builders differ in exactly these respects, all deliberate:
 
-| | `BuildSessionConfig` | `BuildResumeSessionConfig` | `BuildEngineSessionConfig` |
+| Setting | `BuildSessionConfig` | `BuildResumeSessionConfig` | `BuildEngineSessionConfig` |
 | --- | --- | --- | --- |
 | Options type | create | resume | create |
-| Empty tool list | refused | refused | accepted |
+| Empty tool list | accepted (no-tools posture) | accepted (no-tools posture) | accepted (no-tools posture) |
 | Streaming | on | on | off |
 | Runtime's own compaction | untouched | untouched | threshold raised to 0.95 |
 | Confinement, handler, host settings | identical | identical | identical |
@@ -460,7 +513,12 @@ received. This absence is intentional and must not be "corrected".
 **Default-deny permission handling with host override.** When no handler is supplied the factory
 installs the default-deny handler. When one is supplied it is installed unchanged and **replaces** the
 default: it is not composed with it, so a host that supplies a handler forfeits default-deny unless
-its handler reproduces it. The pinned manual mode applies either way.
+its handler reproduces it. The pinned manual mode applies either way. **The no-tools posture is the
+exception:** with an empty tool list a supplied handler is **refused** with `ArgumentException`
+(parameter `onPermissionRequest`), never installed and never silently ignored, because a handler
+could approve a custom-tool request and so contradict the guarantee that a no-tools session approves
+nothing. The refusal is raised by `CreateAgent`, so `Create` fails at creation, and again by
+`ApplyConfinement`, so no builder can be reached with an empty list and a handler.
 
 **Only a runtime AgentKit owns.** `Create` takes a `CopilotRuntime`, which AgentKit started in Empty
 mode, as a child process with the host's `COPILOT_`/`GITHUB_COPILOT_` variables withheld apart from an
@@ -489,7 +547,8 @@ incentive to bypass it.
 | Disposed `runtime` | `ObjectDisposedException` propagates |
 | `runtime` disposed after the agent was built | `ObjectDisposedException` on the next run; nothing started |
 | Null `tools`, or a null tool entry | `ArgumentNullException` propagates |
-| Empty `tools` on the agent path | `ArgumentException` propagates |
+| Empty `tools` on the agent path | Accepted: the no-tools posture |
+| Empty `tools` with a host `onPermissionRequest` handler | `ArgumentException` naming the handler, at creation |
 | Two tools sharing a name | `ArgumentException` propagates |
 | A tool named like a runtime built-in | `ArgumentException` naming the tool propagates |
 | A request the default handler does not approve | Rejected with a message naming the tool or kind |

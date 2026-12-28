@@ -420,7 +420,10 @@ Reflects over the built assembly and asserts the public surface is exactly the d
 exported types, so a type becoming public is a decision someone made rather than an accident. The
 list includes the model-selection types — `ModelInfo` and its enumerations and records,
 `IModelCatalog`, `CachingModelCatalog`, `ModelQuery`, `ModelCatalogExtensions`, `ModelSettings`,
-`ModelSelection`, `ModelSettingsException` and `ModelSettingsChatClient`. The
+`ModelSelection`, `ModelSettingsException` and `ModelSettingsChatClient`, and the call-contract and
+structured-output types — `ProviderCallOptions`, `ProviderCapabilities`, `ProviderCallMetadata`,
+`ProviderCompletionExtensions`, `CompletionResult`, `StructuredOutputOptions<T>`,
+`StructuredOutputError` and `StructuredOutputException` among them. The
 companion test asserts deleted or internal compaction-core types are not exported, keeping the
 merged API boundary verifiable.
 
@@ -458,9 +461,22 @@ Verifies `AgentKitCore-ModelSelection-AppliedToEveryRequest`. A selection with a
 2,000-token output limit is applied through `ModelSettingsChatClient`, and both of two requests reach
 the provider carrying the model identifier, `ReasoningEffort.Low` and the output limit.
 
+### Tool-Free Completion: Hostile Input Reaches No Tools and No Correction
+
+**Test**: `AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection`
+
+Verifies `AgentKitCore-ToolFreeCompletion-UntrustedInputReachesNoTools` and
+`AgentKitCore-StructuredOutput-ValidatedAndCorrectedWithoutUntrustedText`. A typed completion runs over
+a recording provider session that declares native JSON-schema enforcement. The input is a hostile
+sentence carrying a canary string, and the first reply echoes it inside a well-formed object with a wrong
+type. The scenario asserts that the seed carried no tools and no history, that the canary appears only
+in the first user message and never in the instructions, that exactly one correction followed and holds
+no canary, that the second reply is returned as the typed value with the native mode recorded, and that
+the session was disposed.
+
 ## Acceptance Criteria
 
-A system-level test run passes when all forty-two scenarios above pass without error or exception
+A system-level test run passes when all forty-three scenarios above pass without error or exception
 beyond those explicitly asserted. Any unexpected exception, wrong exception type, wrong return
 value, permitted path that should have been refused, relative path resolved against the process
 working directory, escaped file appearing in a listing, denial message that fails to echo the
@@ -471,6 +487,8 @@ to a host that cannot support it constitutes a failure. For the large-tool-outpu
 preview exceeding the result ceiling, any retained line unreachable through its reference, any
 reference lost across rotation, any reader accepting a path, any change to a refusal without the
 opt-in, or any evicted reference answered as anything but no longer retained constitutes a failure.
+For the tool-free completion scenario, any tool or history in the seed, input text in the
+instructions, input or reply text in a correction, or a session left undisposed constitutes a failure.
 For the session scenarios, any session that
 stops answering as the conversation grows, any rotation that leaks a superseded provider session, any
 comparison that mixes a figure one party counted with a figure another did, any pathological
@@ -478,4 +496,5 @@ compaction that fails to terminate, any missing dropped-material signal, any los
 any public-surface drift likewise constitutes a failure. For the model-selection scenarios, a model
 listed without a required capability, a stale or incapable choice that starts a session, a problem
 not worded for a user, or a request that reaches the provider without the selection constitutes a
-failure.
+failure. For the tool-free completion scenario, any tool or history in the seed, input text in the
+instructions, input or reply text in a correction, or a session left undisposed constitutes a failure.

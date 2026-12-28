@@ -50,14 +50,58 @@ public class ChatClientAgentFactoryTests
     }
 
     /// <summary>
-    ///     Proves an empty tool list is refused: an agent with no tools is a defect in the host.
+    ///     Proves an empty tool list is accepted as the documented no-tools posture and builds an
+    ///     agent.
     /// </summary>
     [Fact]
-    public void ChatClientAgentFactory_Create_EmptyTools_Throws()
+    public void ChatClientAgentFactory_Create_EmptyTools_BuildsAnAgent()
     {
         var client = new ScriptedChatClient();
 
-        Assert.Throws<ArgumentException>(() => ChatClientAgentFactory.Create(client, []));
+        var agent = ChatClientAgentFactory.Create(client, [], instructions: "Classify the text.");
+
+        Assert.NotNull(agent);
+    }
+
+    /// <summary>
+    ///     Proves an agent built with no tools places no tool definition on any request: the options
+    ///     reaching the provider carry no tools at all, not even an empty list.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientAgentFactory_Create_EmptyTools_SendsNoToolDefinitionsToTheProvider()
+    {
+        // Arrange: a no-tools agent over a recording provider
+        var provider = RecordingChatClient.Answering("done", inputTokens: 10);
+        var agent = ChatClientAgentFactory.Create(provider, [], instructions: "Classify the text.");
+
+        // Act: run it once
+        await agent.RunAsync("some untrusted text", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the request that reached the provider declared no tools
+        var request = Assert.Single(provider.Requests);
+        Assert.True(request.Options?.Tools is null or { Count: 0 });
+        Assert.Null(request.Options?.Tools);
+    }
+
+    /// <summary>
+    ///     Proves an agent built with tools still offers them, so the no-tools change did not drop
+    ///     tools in general.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task ChatClientAgentFactory_Create_WithTools_OffersThemToTheProvider()
+    {
+        // Arrange
+        var provider = RecordingChatClient.Answering("done", inputTokens: 10);
+        var agent = ChatClientAgentFactory.Create(provider, [MakeTool("tool_one")]);
+
+        // Act
+        await agent.RunAsync("hello", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        var tools = Assert.IsAssignableFrom<IList<AITool>>(Assert.Single(provider.Requests).Options?.Tools);
+        Assert.Equal("tool_one", Assert.Single(tools).Name);
     }
 
     /// <summary>

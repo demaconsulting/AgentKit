@@ -26,6 +26,12 @@ package AgentKitCore {
     public import AgentKitCore_Summarizer::*;
     public import AgentKitCore_ProviderSession::*;
     public import AgentKitCore_InMemoryProviderSession::*;
+    public import AgentKitCore_ProviderCallOptions::*;
+    public import AgentKitCore_ProviderCallMetadata::*;
+    public import AgentKitCore_ProviderCompletion::*;
+    public import AgentKitCore_StructuredOutput::*;
+    public import AgentKitCore_StructuredOutputContract::*;
+    public import AgentKitCore_StructuredOutputValidation::*;
     public import AgentKitCore_CompactingAgentSession::*;
     public import AgentKitCore_AgentKitChatReducer::*;
     public import AgentKitCore_ModelInfo::*;
@@ -56,6 +62,13 @@ package AgentKitCore {
      * It also defines the provider-neutral model catalog an application lists a provider's models
      * through, filtered by the capabilities it requires, and the model settings it validates against
      * the selected model before a session starts, from which the host's vision declaration is derived.
+     * Finally it makes a single model call safe and auditable for untrusted text: a completion runs
+     * on a session with no tools, per-call options are honored or refused before any session is created
+     * and so before anything is sent,
+     * every turn carries call metadata that says when a fact is not reported, and a structured reply is
+     * validated against a strict contract built with System.Text.Json (its schema exported from the same
+     * metadata), corrected in the same session a
+     * bounded number of times with messages that never quote the reply or the input.
      */
 
     part def AgentKitCoreSystem {
@@ -93,6 +106,12 @@ package AgentKitCore {
         part summarizer : Summarizer;
         part providerSession : ProviderSession;
         part inMemoryProviderSession : InMemoryProviderSession;
+        part providerCallOptions : ProviderCallOptions;
+        part providerCallMetadata : ProviderCallMetadata;
+        part providerCompletion : ProviderCompletion;
+        part structuredOutput : StructuredOutput;
+        part structuredOutputContract : StructuredOutputContract;
+        part structuredOutputValidation : StructuredOutputValidation;
         part compactingAgentSession : CompactingAgentSession;
         part agentKitChatReducer : AgentKitChatReducer;
         part modelInfo : ModelInfo;

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 
 namespace DemaConsulting.AgentKit.Core;
 
@@ -85,6 +86,16 @@ public sealed class InMemoryProviderSession : IProviderSession
     ///     framing a real provider wraps around a message or a declaration.
     /// </summary>
     private const int PerItemTokens = 4;
+
+    /// <summary>
+    ///     The provider name this session reports in its capabilities and metadata.
+    /// </summary>
+    private const string ProviderName = "in-memory";
+
+    /// <summary>
+    ///     The declaration shared by the session and its factory: no option is honored.
+    /// </summary>
+    internal static ProviderCapabilities NoCapabilities { get; } = ProviderCapabilities.None(ProviderName);
 
     /// <summary>
     ///     Counts the tokens a run of text occupies, at four characters to the token.
@@ -175,6 +186,14 @@ public sealed class InMemoryProviderSession : IProviderSession
         }
     }
 
+    /// <inheritdoc cref="IProviderSession.SendAsync(string, CancellationToken)"/>
+    /// <remarks>
+    ///     Kept on the class, which has a public constructor and is held by its concrete type, because an
+    ///     interface's default member is not reachable through the class.
+    /// </remarks>
+    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
+
     /// <inheritdoc/>
     /// <remarks>
     ///     The responder runs before anything is recorded. A responder that throws, or returns
@@ -192,11 +211,21 @@ public sealed class InMemoryProviderSession : IProviderSession
     ///     session is here to model faithfully.
     ///     </para>
     /// </remarks>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default)
+    public Task<ProviderTurn> SendAsync(
+        string message,
+        ProviderCallOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
         ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+        // This session contacts nothing, so its profile declares no option: anything but the default
+        // is refused here, before the responder runs, rather than ignored.
+        Capabilities.Prepare(options);
         cancellationToken.ThrowIfCancellationRequested();
+
+        var started = DateTimeOffset.UtcNow;
+        var timestamp = Stopwatch.GetTimestamp();
 
         // Answer first, record second. Recording the incoming message ahead of the responder would
         // leave a ghost message behind whenever the responder failed, and a real provider that
@@ -213,6 +242,25 @@ public sealed class InMemoryProviderSession : IProviderSession
         // message and an answer for a turn the caller was told had been canceled.
         cancellationToken.ThrowIfCancellationRequested();
 
+        // A responder that supplied no metadata is described the way a session that contacts
+        // nothing can be: the provider is in-memory, the timings are real, and every other fact is
+        // explicitly not reported. A responder that did supply metadata keeps it - judged by whether
+        // the turn was given any, not by comparing the value, so even a supplied record equal to the
+        // unreported default (provider "unknown") is kept - letting a test script exactly what an
+        // auditor would read.
+        if (!turn.MetadataSupplied)
+        {
+            turn = new ProviderTurn(
+                turn.ResponseText,
+                turn.Entries,
+                new ProviderCallMetadata
+                {
+                    Provider = ProviderName,
+                    StartedAt = started,
+                    Duration = Stopwatch.GetElapsedTime(timestamp),
+                });
+        }
+
         // Both halves of the turn are appended together, so the history a caller can observe never
         // holds a message without the turn that answered it.
         _history.Add(TranscriptEntry.User(message));
@@ -220,6 +268,13 @@ public sealed class InMemoryProviderSession : IProviderSession
         TurnCount++;
         return Task.FromResult(turn);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     Declares no option: this session contacts nothing, so it can honor none, and a call that
+    ///     asks for one is refused rather than ignored.
+    /// </remarks>
+    public ProviderCapabilities Capabilities { get; } = NoCapabilities;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -307,6 +362,13 @@ public sealed class InMemoryProviderSessionFactory : IProviderSessionFactory
     ///     Gets the context window the created sessions pretend to have.
     /// </summary>
     public int WindowTokens { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    ///     Declares no option, exactly as the sessions it creates do, so a call that asks for one is
+    ///     refused before any session is created.
+    /// </remarks>
+    public ProviderCapabilities Capabilities => InMemoryProviderSession.NoCapabilities;
 
     /// <summary>
     ///     Gets every session created so far, oldest first.

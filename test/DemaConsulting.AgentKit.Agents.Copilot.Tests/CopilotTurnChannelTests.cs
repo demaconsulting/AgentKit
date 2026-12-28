@@ -1,5 +1,6 @@
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
+using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 
@@ -231,6 +232,114 @@ public class CopilotTurnChannelTests
 
         // Assert
         Assert.Equal(["clear-plugins", "list", "list"], steps);
+    }
+
+    /// <summary>
+    ///     Proves a no-tools session is accepted when the runtime lists no tool, and that the listing is
+    ///     read after the MCP servers were disabled, so a tool an MCP server contributed is gone first.
+    /// </summary>
+    [Fact]
+    public async Task CopilotSessionChannel_Seal_NoToolsSession_ListingNothing_IsAccepted()
+    {
+        // Arrange
+        var steps = new List<string>();
+
+        // Act: reaching the end without an exception is the acceptance
+        await CopilotSessionChannel.SealAsync(
+            _ => Task.CompletedTask,
+            _ =>
+            {
+                steps.Add("list-mcp");
+                return Task.FromResult<IList<McpConfiguredServer>>([]);
+            },
+            (_, _) => Task.CompletedTask,
+            TestContext.Current.CancellationToken,
+            listTools: _ =>
+            {
+                steps.Add("list-tools");
+                return Task.FromResult<IReadOnlyList<string>?>([]);
+            });
+
+        // Assert
+        Assert.Equal(["list-mcp", "list-mcp", "list-tools"], steps);
+    }
+
+    /// <summary>
+    ///     Proves a no-tools session that the runtime says exposes a tool is refused, naming the tool:
+    ///     the empty allow-list was an assumption about the runtime, and this is where it is checked.
+    /// </summary>
+    [Fact]
+    public async Task CopilotSessionChannel_Seal_NoToolsSession_ListingATool_IsRefusedNamingIt()
+    {
+        // Act
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotSessionChannel.SealAsync(
+            _ => Task.CompletedTask,
+            _ => Task.FromResult<IList<McpConfiguredServer>>([]),
+            (_, _) => Task.CompletedTask,
+            TestContext.Current.CancellationToken,
+            listTools: _ => Task.FromResult<IReadOnlyList<string>?>(["view", "task_complete"])));
+
+        // Assert
+        Assert.Contains("'view'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'task_complete'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("no tools", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a no-tools session whose tools the runtime has not listed is refused: an absent listing
+    ///     proves nothing, and the posture is offered only when it can be verified.
+    /// </summary>
+    [Fact]
+    public async Task CopilotSessionChannel_Seal_NoToolsSession_WithNoListing_IsRefused()
+    {
+        // Act
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => CopilotSessionChannel.SealAsync(
+            _ => Task.CompletedTask,
+            _ => Task.FromResult<IList<McpConfiguredServer>>([]),
+            (_, _) => Task.CompletedTask,
+            TestContext.Current.CancellationToken,
+            listTools: _ => Task.FromResult<IReadOnlyList<string>?>(null)));
+
+        // Assert
+        Assert.Contains("verify", failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves the tool listing is not read for a session that was given tools: the check belongs to
+    ///     the no-tools posture, and a session with tools legitimately lists them.
+    /// </summary>
+    [Fact]
+    public async Task CopilotSessionChannel_Seal_SessionWithTools_DoesNotReadTheToolListing()
+    {
+        // Act: no listTools is supplied, as the production seal supplies none for a session with tools
+        await CopilotSessionChannel.SealAsync(
+            _ => Task.CompletedTask,
+            _ => Task.FromResult<IList<McpConfiguredServer>>([]),
+            (_, _) => Task.CompletedTask,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the posture is decided by the configuration's allow-list
+        Assert.False(CopilotSessionChannel.IsNoTools(
+            CopilotAgentFactory.BuildEngineSessionConfig([AIFunctionFactory.Create(() => "x", "doc_read")], null, null)));
+        Assert.True(CopilotSessionChannel.IsNoTools(CopilotAgentFactory.BuildEngineSessionConfig([], null, null)));
+        Assert.False(CopilotSessionChannel.IsNoTools(new CreateSessionOptions()));
+    }
+
+    /// <summary>
+    ///     Proves the runtime's tool listing is reduced to names, and an uninitialized listing stays
+    ///     distinguishable from an empty one.
+    /// </summary>
+    [Fact]
+    public void CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone()
+    {
+        // Act
+        var none = CopilotSessionChannel.ToolNames(new ToolsGetCurrentMetadataResult { Tools = null });
+        var empty = CopilotSessionChannel.ToolNames(new ToolsGetCurrentMetadataResult { Tools = [] });
+
+        // Assert
+        Assert.Null(none);
+        Assert.NotNull(empty);
+        Assert.Empty(empty);
     }
 
     /// <summary>

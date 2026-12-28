@@ -1,0 +1,159 @@
+---
+# Software Unit Requirements for StructuredOutputValidation
+#
+# These requirements describe the design-level behavior of the StructuredOutputValidation unit: the
+# strict whole-reply reading of a model's reply through the contract, the one sanitized located error,
+# the bounded business-rule check, the bounds on the reply and the report, and the fixed correction
+# message, none of which ever quotes the reply.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: StructuredOutputValidation Requirements
+        requirements:
+          - id: AgentKitCore-StructuredOutputValidation-AcceptsValidReply
+            title: >-
+              The unit shall accept a reply that satisfies the contract and read it as the requested
+              type, returning no errors, and shall return the value only when no error was found,
+              including an unsigned integer above the signed 64-bit maximum.
+            justification: |
+              The point of a structured call is a typed value the caller can use without checking
+              it again. A value handed back together with errors, or a valid reply rejected, would
+              break that contract in one direction or the other.
+            tests:
+              - StructuredOutputValidation_Validate_ValidDto_Deserializes
+              - StructuredOutputValidation_Validate_UnsignedIntegerAboveInt64_Succeeds
+
+          - id: AgentKitCore-StructuredOutputValidation-StrictWholeReply
+            title: >-
+              The unit shall reject, as an invalid reply, a reply that is empty, has duplicate
+              properties, comments, a trailing comma, Markdown fences or trailing content, has an
+              unknown member, lacks a required member (including one the C# type leaves optional),
+              has a value of the wrong type, is a null root, has null in a non-nullable member, or
+              contains an unpaired UTF-16 surrogate, as an error rather than an exception.
+            justification: |
+              Models often wrap JSON in prose or code fences, or write it loosely. A reply that
+              parses only under lenient rules would be accepted here and rejected by a stricter
+              consumer downstream. Letting the serializer's strict reading of the whole reply be the
+              single authority means a reply is accepted only when it can really be read as the type.
+            tests:
+              - StructuredOutputValidation_Validate_LooseJson_Rejects
+              - StructuredOutputValidation_Validate_ExtraMember_Rejects
+              - StructuredOutputValidation_Validate_RequiredMemberMissing_RejectsThroughContractMetadata
+              - StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath
+              - StructuredOutputValidation_Validate_NullRoot_Rejects
+              - StructuredOutputValidation_Validate_NullIntoNonNullableMember_Rejects
+              - StructuredOutputValidation_Validate_LoneSurrogate_IsOneFixedInvalidReplyError
+
+          - id: AgentKitCore-StructuredOutputValidation-OneLocatedError
+            title: >-
+              The unit shall report a reply that cannot be read as one error whose path is made only
+              of names the contract declares and array indexes, and whose location is a one-based line
+              and a one-based UTF-8 byte column.
+            justification: |
+              The serializer stops at its first failure, so a failed reply yields one error and the
+              correction loop converges over a few calls. A path built from declared names tells the
+              model where to look without carrying anything it wrote, and a byte column is what the
+              reader reports, so it is stated as such rather than converted.
+            tests:
+              - StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath
+              - StructuredOutputValidation_Validate_Location_IsOneBasedLineAndByteColumn
+
+          - id: AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply
+            title: >-
+              The unit shall never include text from the reply or the input in an error or in the
+              correction message: the error carries a fixed message, a path of declared names and
+              indexes, and a location, and the serializer's own message is never copied.
+            justification: |
+              The correction message goes back to the model. Anything an attacker wrote into the
+              input and induced the model to repeat would, if quoted, travel round the loop as a new
+              instruction. Messages built only from fixed templates and names taken from the contract
+              close that path, and planting a distinctive string wherever a reply could echo it is
+              how that is verified.
+            tests:
+              - StructuredOutputValidation_Validate_ExtraMember_Rejects
+              - StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath
+              - StructuredOutputValidation_Validate_Message_NeverCopiesTheFrameworkException
+              - StructuredOutputValidation_Validate_UnsafePropertyNamesAndValues_NeverEnterCorrectionText
+              - StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText
+
+          - id: AgentKitCore-StructuredOutputValidation-BoundsReply
+            title: >-
+              The unit shall refuse a reply longer than 1,048,576 characters as a single invalid-reply
+              error that states the limit and quotes nothing, before deserializing it, and shall read
+              a reply exactly at the limit.
+            justification: |
+              Reading a reply costs time and memory in proportion to its length, and the provider's
+              output is bounded only if the caller set an output-token ceiling, which is optional. A
+              fixed ceiling far above any realistic typed answer bounds the work whatever the provider
+              returns, and the one error names the limit so the correction is actionable without
+              carrying any of the reply back to the model.
+            tests:
+              - StructuredOutputValidation_Validate_ReplyLongerThanTheLimit_IsRefusedWithoutDeserializing
+
+          - id: AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
+            title: >-
+              The unit shall run the caller's business-rule check only on a reply that deserialized,
+              shall drop blank messages before bounding the rest, flatten each message to one line,
+              limit it to 200 characters, and take at most twenty of them from at most 1,000 inspected
+              entries, shall refuse the reply with one fixed error, rather than accept it, when the
+              list has not ended within that bound, shall report each as a
+              business-rule error, shall treat a check that yields only blank messages as having
+              found nothing, shall return the value when the check finds nothing, and shall let an
+              exception thrown by the check propagate.
+            justification: |
+              A rule needs a well-formed value to run on, and running it on anything else would make
+              the caller's check defend against shapes the contract already excludes. Its messages
+              are written by the caller and reach the model, so they are bounded in number, length
+              and form, which limits what a careless rule can inject. Blanks are dropped before the
+              bound applies so that a run of them can never push a real failure past it and let an
+              invalid value through; because the dropped blanks are not counted, a separate bound on
+              the raw entries read stops a list that never ends, and reaching it refuses the reply,
+              since an unread tail may hold the failure. A rule that throws is a programming error of
+              the caller, not a fault in the model's reply.
+            tests:
+              - StructuredOutputValidation_Validate_CallerRules_RunOnlyAfterDeserializationSucceeds
+              - StructuredOutputValidation_Validate_CallerRules_EnumerationAndMessagesAreBounded
+              - StructuredOutputValidation_Validate_CallerRules_BlankMessagesDoNotHideARealFailure
+              - StructuredOutputValidation_Validate_CallerRules_OnlyBlankMessages_Pass
+              - StructuredOutputValidation_Validate_CallerRules_EndlessBlankMessages_FailClosed
+              - StructuredOutputValidation_Validate_CallerRules_InspectionBound_IsExact
+              - StructuredOutputValidation_Validate_Rules_AcceptOrPropagate
+
+          - id: AgentKitCore-StructuredOutputValidation-NullElementsAreACallerRule
+            title: >-
+              The unit shall leave the nullability of collection elements, which the serializer does
+              not enforce, to the caller's business rule, which shall be able to refuse a null element.
+            justification: |
+              The framework does not reject a null element of a collection. Pinning that limitation
+              in a test records exactly where the contract's guarantee ends and names the caller's
+              rule as the place to state the stronger one, instead of implying a protection that is
+              not there.
+            tests:
+              - StructuredOutputValidation_Validate_NullCollectionElement_IsAFrameworkLimitation
+
+          - id: AgentKitCore-StructuredOutputValidation-ErrorsAreASnapshot
+            title: >-
+              The unit shall return the errors as a read-only list that cannot be mutated through a
+              cast.
+            justification: |
+              The errors are kept in the call's audit record and shown to the application. A list a
+              caller could change would let the record disagree with what happened.
+            tests:
+              - StructuredOutputValidation_Validate_Errors_AreAReadOnlySnapshot
+
+          - id: AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed
+            title: >-
+              The unit shall compose the correction message as exactly "Your reply was not valid:
+              " followed by at most twenty errors joined by semicolons, cut between errors to at most
+              4,000 characters with the words "further problems omitted" appended when any are left
+              out, and ". Reply with only JSON matching the schema.", and nothing else.
+            justification: |
+              A correction that is a fixed template over errors that quote nothing is the whole of
+              what the model is told after a bad reply. Fixing the wording makes it testable
+              byte for byte and leaves no place for other text to enter. Bounding the described part,
+              cutting only between errors and saying so, keeps the correction small however many errors
+              it would otherwise carry.
+            tests:
+              - StructuredOutputValidation_CorrectionMessage_IsTheTemplateAndNeverContainsReplyText
+              - StructuredOutputValidation_CorrectionMessage_ManyLongErrors_IsBoundedAndKeepsTheTemplate

@@ -210,6 +210,15 @@ description still offering it — one payload contradicting itself, which serves
 than one honest description does. The cost of the fixed description is one refusal, once, and that
 refusal enumerates the locations the agent could write to instead.
 
+**The destination is trimmed once, and that one value is the destination.** Surrounding whitespace is
+removed by `RenderDestination.Normalize`, the same rule `diagram_render` uses, and the result feeds the
+`.png` check (step 5), the write decision (step 10), the file-system checks, the write and the reported
+name, so `" panel.png "` is `panel.png` at every one of them and no step can judge a different string
+from the one written. A destination that is only whitespace normalizes to empty, has no extension and
+falls into the `.png` refusal below. The unit holds no copy of the rule: it lives in the shared
+`ImageDestination` helper, which calls `RenderDestination.Normalize` rather than holding a second copy of
+it. See *RenderDestination* in the Rendering subsystem design.
+
 **The destination must be named as a `.png` file.** A region is always encoded as PNG, so a
 destination named `.jpg` would hold PNG bytes under a name that says otherwise: a file every later
 reader, human or program, would be entitled to misread, and one this unit would have produced

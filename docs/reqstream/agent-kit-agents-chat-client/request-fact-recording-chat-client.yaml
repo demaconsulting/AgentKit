@@ -1,0 +1,108 @@
+---
+# Software Unit Requirements for RequestFactRecordingChatClient
+#
+# These requirements describe the design-level behavior of the RequestFactRecordingChatClient unit, which also
+# owns the per-turn capture type (TurnCapture) and the per-request record (RequestFacts) it fills.
+
+sections:
+  - title: AgentKitAgentsChatClient Requirements
+    sections:
+      - title: RequestFactRecordingChatClient Requirements
+        requirements:
+          - id: AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsEachRequestSeparately
+            title: >-
+              The unit shall append, for each request it passes down, one record of exactly what that
+              request's response reported - input and output tokens, model identifier, finish reason,
+              stamped model version and catalog observation, each absent when not reported - to the
+              turn capture its options carry, so that a turn made of several requests is described by
+              the last of them and not by their merge.
+            justification: |
+              A turn is not one request. When the model calls tools, the function-invoking layer above
+              this unit answers them and asks again, as many times as the model keeps calling tools, and
+              the response it finally returns merges every request it made: usage summed, with a counter a
+              request omitted counted as zero, and the model, finish reason and properties of whichever
+              response the merge kept. Read as occupancy the summed usage is wrong in the direction that
+              does harm: a tool-using agent - which is every agent this library exists for - would
+              conclude its window was full on its first turn, rotate on every turn after it, compact
+              harder each time, and eventually discard history to reclaim room it never occupied. What a
+              session needs is the prompt of the last request, by which time the tool calls and their
+              results are part of the conversation being sent. Sitting beneath the function-invoking layer
+              makes each request visible separately, and the capture traveling in the request's options
+              is what carries each record to the turn that made the request, through whatever copying of
+              the options the layers above do.
+            tests:
+              - RequestFactRecordingChatClient_GetResponse_RecordsExactlyWhatTheResponseReported
+              - RequestFactRecordingChatClient_BeneathToolInvocation_CaptureSurvivesOptionCloning
+
+          - id: AgentKitAgentsChatClient-RequestFactRecordingChatClient-CallFactsAreOnlyThatCallsFacts
+            title: >-
+              The unit shall record for each request only facts that request reported, so that a request
+              reporting nothing, whether it follows a response, a stream or an earlier request of the same
+              turn, is recorded as reporting nothing, and shall hold no fact between requests.
+            justification: |
+              The failure this guards against is one call's facts surfacing in the next: a model name from
+              an earlier call in a later call's audit record, an earlier call's prompt size standing in for
+              a later call's occupancy, a revision or catalog observation attributed to a response that
+              never carried one. Each of those is a lie in a record whose only value is that it is true,
+              and a provider that reports once and then stops would hold the occupancy frozen at that
+              first figure, never reaching the rotation threshold while the conversation grew without
+              limit. The unit therefore has no state to leak: every record is built from the one response
+              or stream in hand, and the only place facts accumulate is the capture of the turn they
+              belong to.
+            tests:
+              - RequestFactRecordingChatClient_Record_CallNFactsAreOnlyCallNFacts_IncludingWhenCallNReportsNothing
+
+          - id: AgentKitAgentsChatClient-RequestFactRecordingChatClient-CaptureNeverReachesTheProvider
+            title: >-
+              The unit shall forward each request's options without the capture's key and without
+              changing the options object it received, shall forward a request whose options carry no
+              capture with those options untouched, and shall record nothing for it.
+            justification: |
+              The capture travels in the options' additional properties, which providers map in ways this
+              library does not control: a provider that serialized an unrecognized property would put an
+              internal object on the wire. Removing the key at the unit directly above the client the
+              application supplied makes the guarantee structural rather than a property each provider
+              happens to have, and the copy leaves the caller's options intact, which matters because the
+              function-invoking layer reuses one options object for every request of a turn and a removed
+              key would blind the next request. A request outside any capture, such as a direct use of the
+              pipeline, is simply not recorded.
+            tests:
+              - RequestFactRecordingChatClient_GetResponse_WithoutACapture_RecordsNothingAndPassesThrough
+              - RequestFactRecordingChatClient_GetResponse_WithACapture_ForwardsTheOptionsWithoutItsKey
+              - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
+              - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_SendsNoToolsAndMapsOptions
+
+          - id: AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsAStreamFromItsOwnUpdates
+            title: >-
+              The unit shall describe a streamed request from its own stream alone - the sum of the usage
+              the stream carried, and the last model identifier and finish reason its updates named - shall
+              record it however the stream ended, and shall pass every update through unchanged.
+            justification: |
+              A streaming provider reports usage as one more update in the sequence rather than on a
+              response, so a unit that read only responses would record nothing for a streamed answer and
+              leave a session unable to tell when its window was filling. The usage contents are summed as
+              the library's own aggregation of updates sums them, so a provider that reports input tokens
+              at the start and output tokens at the end is read correctly. A stream carries no stamped
+              revision or catalog observation, because decorators stamp whole responses only, so a streamed
+              request is never given facts it did not state. A stream the consumer stops reading is still
+              the turn's last request and is recorded as such, rather than leaving an earlier request
+              standing in for it. Passing the updates through untouched is the other half of the same
+              obligation: this unit observes a conversation rather than participating in it.
+            tests:
+              - RequestFactRecordingChatClient_GetStreamingResponse_RecordsTheStreamsOwnFactsAndPassesUpdatesThrough
+              - RequestFactRecordingChatClient_GetStreamingResponse_UsageContentsAreSummedAndLastNamesWin
+              - RequestFactRecordingChatClient_GetStreamingResponse_AbandonedStream_IsStillRecorded
+
+          - id: AgentKitAgentsChatClient-RequestFactRecordingChatClient-SumsTurnUsageOnlyWhenComplete
+            title: >-
+              The turn capture shall report the input and output tokens a turn's requests consumed as the
+              sum of the requests, reporting a counter only when every request of the turn reported it and
+              none when no request was made.
+            justification: |
+              The tool-invoking layer above sums usage across a turn's requests and counts a request that
+              reported nothing as zero, so its total can silently understate what the turn consumed.
+              Summing from the per-request records lets a counter any request omitted be reported as not
+              reported instead of as a partial subtotal that looks like a total, which is what an audit of
+              cost or usage cannot tolerate.
+            tests:
+              - RequestFactRecordingChatClient_TurnUsage_IsReportedOnlyWhenEveryRequestReportedIt

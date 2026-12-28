@@ -68,3 +68,49 @@ sections:
             tests:
               - ProviderSessionSeed_Construct_NullArguments_Throw
               - ProviderTurn_Construct_NullArguments_Throw
+
+          - id: AgentKitCore-ProviderSession-OptionAwareSend
+            title: >-
+              The unit shall require every provider session to declare the options it honors and to
+              implement a send that takes per-call options, shall have a session refuse before sending
+              anything an option it does not honor even when its factory declared more, and shall give
+              the send without options as a member that forwards to the option-aware send with the
+              default options.
+            justification: |
+              An option is honored or refused, never ignored, so the option-aware send and the declaration
+              of what it honors are required members rather than optional extras that an implementer could
+              leave out and so silently drop an option. The send without options is only a convenience: it
+              forwards the default options, so there is one implementation of a send to get right. The
+              session prepares every call itself as defense in depth, so a session that disagrees with its
+              factory still refuses what it cannot do before sending.
+            tests:
+              - IProviderSession_SendWithoutOptions_ForwardsToTheOptionAwareMember
+              - ProviderCompletion_CompleteAsync_SessionDisagreesWithFactory_SessionRefusesBeforeSendingAndDisposes
+
+          - id: AgentKitCore-ProviderSession-FactoryDeclaresCapabilities
+            title: >-
+              The unit shall require a provider session factory to declare, without creating a session or
+              doing any I/O, the options and value limits its sessions honor, so that a call asking for
+              an option the factory does not declare is refused before any session is created.
+            justification: |
+              Refusing an unsupported option before any session exists needs the answer before a session
+              exists, and for some providers creating a session opens a model session that costs time
+              and may cost money. The factory already knows what it creates, so it declares it, never
+              wider than its sessions, and a fact only learned at run time must be known to the factory
+              when it is constructed or be left undeclared. A factory about which nothing is known
+              declares nothing, which still serves a plain call.
+            tests:
+              - InMemoryProviderSessionFactory_Capabilities_DeclaresNothing
+              - ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall
+
+          - id: AgentKitCore-ProviderSession-TurnCarriesMetadata
+            title: >-
+              The unit shall let a provider turn carry the metadata of its call, and shall give a turn
+              whose adapter supplied none the unreported record, so the metadata is never null.
+            justification: |
+              An audit record of a call must exist for every call. An adapter that reveals nothing about
+              its calls yields a record whose facts are explicitly not reported, rather than a null that
+              every consumer would have to test for, and an adapter that supplies metadata has it kept as
+              given.
+            tests:
+              - ProviderTurn_Metadata_IsNeverNull

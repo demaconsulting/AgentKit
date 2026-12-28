@@ -27,8 +27,10 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 ///     <b>The session it creates carries no tools at all.</b> A consolidation is a pure function
 ///     from material to a record of it; there is nothing for a tool to do, and a tool that could
 ///     act would be acting outside everything the conversation's own confinement was reasoned
-///     about. An empty tool list derives an empty allow-list and a permission handler that approves
-///     nothing, which is the strongest confinement this package can express.
+///     about. An empty tool list derives an empty allow-list, excludes every built-in tool by name and
+///     installs a permission handler that approves
+///     nothing, which is the strongest confinement this package can express; the opened session is then
+///     refused unless the runtime itself lists no tool on it.
 ///     </para>
 ///     <para>
 ///     <b>The runtime's own compaction is held clear of the engine's rotation point on this session

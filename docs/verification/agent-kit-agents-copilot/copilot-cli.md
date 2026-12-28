@@ -248,3 +248,30 @@ holds the secret placed so that a cut of its last 500 characters made on the raw
 a token-shaped value: the refusal quotes `redacted> failed with gho_<redacted>`, proving the output is redacted before
 it is cut, and `SecretAssert` finds neither the secret, the host's token, the secret's first or last eight characters,
 nor the token-shaped value anywhere in the chain.
+
+#### AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed: Unverified Means Refused
+
+**Tests**:
+
+- `CopilotCli_HonorsMaxToolTurns_FailsClosedBelowUnknownOrUnsetGate`
+- `CopilotCli_MaxToolTurnsMinimumVersion_IsTheVerifiedVersion_AndExcludesTheCliThatIgnoredIt`
+
+The comparison is driven with a chosen gate: the gate's own version and later ones pass; a version just
+below, an older one, an empty or null one, one that cannot be parsed and an unset gate all fail. The shipped gate
+is pinned to the version the live probe verified, and the CLI the probe found ignoring the limit is
+asserted below it, so moving the gate without the evidence fails a test rather than silently promising a
+bound a runtime may ignore.
+
+The evidence itself is the opt-in live suite's zero-turn probe (T2): an unlimited control request must make a model
+call, then a request limited to zero model turns must be taken by the runtime (its user-message event), make no model
+call, and be ended by a session error the runtime itself raised that names the limit. Zero calls alone is inconclusive,
+since a request refused client-side makes none either, and so is a request the runtime took but never explained.
+Recorded on 2026-12-28 (Windows 11, model `gpt-5.6-luna`): on the installed CLI (1.0.114) the zero-turn request made
+one model call and answered (not honored); on the runtime bundled with SDK 2.0.16 (1.0.129) it made none, the runtime
+raised "Execution failed: Reached maxToolTurns (0) before completing the request", and the verdict was honored, so the
+1.0.129 value rests on positive evidence. The probe also fails if the
+gate ever claims a runtime on which its verdict was not honored, and T3b
+exercises the option through the high-level API on both sides of the gate. A hermetic theory in the live project pins
+the classification itself, including that a missing model call with no runtime error, with an error that does not name
+the limit, or with the message never taken by the runtime is inconclusive. Were the probe unable to show positive
+evidence, the gate would be unset and the option declared for no runtime version.

@@ -1379,7 +1379,7 @@ internal static partial class CopilotSignIn
             }
 
             var token = users
-                .Where(user => user.AuthInfo is AuthInfoUser entry
+                .Where(user => user.AuthInfo is { } entry
                     && SameHost(entry.Host, account.Host)
                     && string.Equals(entry.Login, account.Login, StringComparison.OrdinalIgnoreCase))
                 .Select(user => user.Token)

@@ -23,10 +23,11 @@ carries over from the last one.
 **The session it creates carries no tools at all.** A consolidation is a pure function from material
 to a record of it; there is nothing for a tool to do, and a tool that could act would be acting
 outside everything the conversation's own confinement was reasoned about. An empty tool list derives
-an empty allow-list and a permission handler that approves nothing, which is the strongest
-confinement this package can express rather than the weakest — and it is why
-`CopilotAgentFactory.BuildEngineSessionConfig` accepts an empty list where the agent path refuses
-one.
+an empty allow-list, excludes every built-in tool by name and installs a permission handler that
+approves nothing, and the opened session is refused unless the runtime's own listing shows it
+exposes no tool: the strongest confinement this package can express rather than the weakest. It is the
+same no-tools posture a tool-free call runs on (*The No-Tools Posture* in *CopilotAgentFactory Unit
+Design*).
 
 **The runtime's own compaction is held clear of the rotation point on this session too.** A
 consolidation is one prompt and one answer; there is nothing to compact, and a runtime that reshaped

@@ -1,0 +1,129 @@
+---
+# Software Unit Requirements for ProviderCallMetadata
+#
+# These requirements describe the design-level behavior of the ProviderCallMetadata unit: the record of
+# what one call to a provider did, in which every fact the provider did not reveal is explicitly not
+# reported rather than guessed, and every fact is kept in a field of its own provenance.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: ProviderCallMetadata Requirements
+        requirements:
+          - id: AgentKitCore-ProviderCallMetadata-TokenUsageSaysWhenNotReported
+            title: >-
+              The unit shall represent token usage with each figure either reported or explicitly not
+              reported, and shall keep a figure that was not reported distinct from one that was zero.
+            justification: |
+              A provider may report neither, one or both of the input and output token counts. "The
+              provider did not say" and "none were used" are different facts, and an audit record that
+              conflates them would show a call as free that was merely unmeasured. A missing figure is
+              therefore null rather than zero, and the value for no usage at all is a named one.
+            tests:
+              - ProviderTokenUsage_NotReported_IsDistinctFromZero
+
+          - id: AgentKitCore-ProviderCallMetadata-PartialUsageIsNotASubtotal
+            title: >-
+              The unit shall record, for a call that makes several requests, a token figure only when
+              every request reported it, and shall leave the figure not reported otherwise.
+            justification: |
+              A tool-using turn makes several requests. A sum over only the requests that reported would
+              look like the call's total while being a subtotal, so an audit record would understate the
+              cost of a call the provider partly left unmeasured. The figure is therefore the complete
+              total or not reported.
+            tests:
+              - ChatClientProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal
+              - CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal
+
+          - id: AgentKitCore-ProviderCallMetadata-UnreportedMakesEveryFactExplicit
+            title: >-
+              The unit shall offer a record for an adapter that reports nothing about its calls, with the
+              provider named and every optional fact, including the timing, explicitly not reported.
+            justification: |
+              Nothing is estimated or defaulted to look plausible, so an auditor can tell what the
+              provider said from what it did not. An adapter that reveals nothing yields a record whose
+              absences are stated, not an absent record, and the provider name must still be present so
+              every record says where the call went. An unknown start time or duration is null rather
+              than a plausible default.
+            tests:
+              - ProviderCallMetadata_Unreported_LeavesEveryOptionalFactAbsent
+              - ProviderCallMetadata_Timing_IsNullWhenUnknown
+
+          - id: AgentKitCore-ProviderCallMetadata-KeepsProvenanceSeparate
+            title: >-
+              The unit shall record the model the host requested, the model that answered, a genuinely
+              reported model revision, the model the runtime selected for the session and a catalog
+              observation in separate fields, and shall leave the answering model not reported when no
+              call-level evidence named it, never filling it from another of them.
+            justification: |
+              Each of these facts is evidence of something different. A requested or configured model is an
+              intention, a session selection says nothing about which model answered a call, and a catalog
+              listing says only that an installed name had a digest at one moment, not that a call used
+              those weights. Substituting one for another would make an audit record state more than was
+              observed, so each has its own field, a dated or different model name is not a version, and
+              a call whose answering model nobody reported says so.
+            tests:
+              - ProviderCallMetadata_CatalogObservation_IsSeparateFromModelVersion
+              - ChatClientProviderSession_Send_RequestedOrDefaultModelWithoutReportedId_LeavesModelIdNull
+              - ChatClientProviderSession_Send_CallNMetadataContainsOnlyFactsFromCallN_IncludingWhenCallNReportsNothing
+              - ChatClientProviderSession_Send_CatalogObservationKey_PopulatesTheCatalogObservationOnly
+              - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel
+              - CopilotProviderSession_Send_ModelId_IsTheResponseModelThenTheCallModelAndNeverAVersion
+              - CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne
+              - OllamaCallMetadataChatClient_GetResponse_StampsACatalogObservation_NeverAModelVersion
+
+          - id: AgentKitCore-ProviderCallMetadata-RecordsRequestedAndSentOptions
+            title: >-
+              The unit shall record the options the caller requested and the options the adapter sent
+              after any default it applied, and shall report an AI-credit ceiling configured for the
+              session separately from the sent options.
+            justification: |
+              What was requested, what went on the wire and what the session was configured with can
+              differ: an adapter may apply a default, and a session ceiling belongs to the session, not
+              the call, and is cumulative over its attempts. Recording them apart lets an auditor see the
+              difference instead of reading one figure as another. The sent options are what the adapter
+              put on the request, not an independently reported backend configuration.
+            tests:
+              - ChatClientProviderSession_Send_SentOptions_ReportSelectionDefaultAndPerCallOverride
+              - CopilotProviderSession_Send_ConfiguredSessionMaxAiCredits_IsReportedSeparatelyFromSentOptions
+
+          - id: AgentKitCore-ProviderCallMetadata-PreservesTheFinishReason
+            title: >-
+              The unit shall record why a reply ended as the provider reported it, preserving an unknown
+              reason, and shall leave it not reported when none was given.
+            justification: |
+              A finish reason an adapter maps onto a fixed vocabulary loses what a newer provider said. The
+              standard chat finish reason is an open value, so an unknown one is kept as reported, and a
+              provider that gave none yields null rather than a guessed stop.
+            tests:
+              - ProviderCallMetadata_Unreported_LeavesEveryOptionalFactAbsent
+              - ChatClientProviderSession_Send_FinishReason_IsPassedThrough
+              - CopilotProviderSession_Send_FinishReason_IsPassedThrough
+
+          - id: AgentKitCore-ProviderCallMetadata-RecordsHowStructuredOutputWasEnforced
+            title: >-
+              The unit shall record, on the metadata of each attempt, whether structured output was not
+              asked for, stated in the instructions only, or requested of the provider as well.
+            justification: |
+              Whether the provider was asked to enforce the schema or only this library validated the
+              reply changes how much an auditor can rely on the first reply being well formed. The mode
+              is recorded on every attempt of a structured call so the record states what each call was
+              subject to, a call that asked for no structured output says so, and the mode records what
+              was requested rather than attesting that the backend enforced it.
+            tests:
+              - ProviderCallMetadata_Unreported_LeavesEveryOptionalFactAbsent
+              - ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema
+              - ProviderCompletion_CompleteAsyncOfT_PromptOnlyProvider_UsesPromptMode
+              - ProviderCompletion_CompleteAsyncOfT_EveryAttemptKeepsItsOwnMetadata
+
+          - id: AgentKitCore-ProviderCallMetadata-StampKeysAreStable
+            title: >-
+              The unit shall publish the keys under which a chat-client decorator stamps a reported model
+              revision and a catalog observation, distinct from each other, for an adapter to report.
+            justification: |
+              The decorator that learns a model's revision or catalog digest and the adapter that reports
+              it live in different packages. They agree only if each key is one published constant, so the
+              values are part of the contract and a test fixes them. The two keys are distinct so a
+              catalog observation can never be read as a revision the provider reported.
+            tests:
+              - ProviderCallMetadata_Keys_AreTheDocumentedStrings

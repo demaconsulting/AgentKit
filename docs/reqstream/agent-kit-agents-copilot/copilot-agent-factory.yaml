@@ -52,13 +52,35 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-HostHandlerOverride
             title: >-
               The factory shall install a host-supplied permission handler unchanged in place of the
-              default.
+              default, when the agent has tools.
             justification: |
               A host with its own permission policy must be able to govern the session itself. When
-              a handler is supplied it is the one installed on the session, so the host's policy
-              replaces the safe default rather than layering over it.
+              a handler is supplied for an agent that has tools it is the one installed on the
+              session, on the created and the resumed path alike, so the host's policy replaces the
+              safe default rather than layering over it. The no-tools posture is the exception,
+              covered by its own requirement.
             tests:
               - CopilotAgentFactory_BuildSessionConfig_HostHandler_IsInstalled
+              - CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume
+
+          - id: AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler
+            title: >-
+              The factory shall refuse a host-supplied permission handler when the tool list is
+              empty, with an argument error naming the handler parameter, on agent creation and on
+              the created-session and resumed-session builders, and shall give a no-tools session the
+              default-deny handler, which approves nothing.
+            justification: |
+              A supplied handler replaces the default-deny handler, so one supplied for a no-tools
+              session could approve a custom-tool request and contradict the guarantee that a
+              no-tools session approves nothing - the guarantee an application relies on when it
+              feeds untrusted text to a model that must be unable to act. The handler is refused
+              rather than silently ignored, so the host learns its policy is not in effect, and the
+              refusal is made where creation fails and again where every builder ends, so no path can
+              carry an empty tool list together with a handler. The no-tools posture is new in 0.3.0
+              (an empty list used to be refused), so this changes no released behavior.
+            tests:
+              - CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath
+              - CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing
 
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-WithholdsInjectedCapability
             title: >-
@@ -113,18 +135,21 @@ sections:
 
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-RejectsInvalidToolList
             title: >-
-              The factory shall reject a tool list that is missing, empty, contains a null entry, or
-              carries two tools of the same name.
+              The factory shall reject a tool list that is missing, contains a null entry, or carries
+              two tools of the same name, and shall accept an empty tool list as the no-tools posture.
             justification: |
-              An empty tool list would produce an empty allow-list, and two tools sharing a name
-              would make both the published tool set and the derived allow-list ambiguous. Each is a
-              defect in the host, refused where the application composed its tools rather than
-              discovered from a model's behavior later.
+              Two tools sharing a name would make both the published tool set and the derived
+              allow-list ambiguous, and a missing list or a null entry is a defect in the host; each
+              is refused where the application composed its tools rather than discovered from a
+              model's behavior later. An empty list is not a defect: it is the deliberate posture of a
+              call that processes text the application does not trust, where the surest guarantee is
+              that the model has nothing to call. It is accepted, and it derives an empty allow-list,
+              so it is covered by the one-confinement-path requirement rather than refused here.
             tests:
               - CopilotAgentFactory_BuildSessionConfig_NullTools_Throws
-              - CopilotAgentFactory_BuildSessionConfig_EmptyTools_Throws
               - CopilotAgentFactory_BuildSessionConfig_NullToolEntry_Throws
               - CopilotAgentFactory_BuildSessionConfig_DuplicateToolNames_Throws
+              - CopilotAgentFactory_CreateAgent_EmptyTools_BuildsAnAgent
 
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-CarriesInstructions
             title: >-
@@ -160,27 +185,57 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-OneConfinementPath
             title: >-
               The factory shall confine every Copilot session this package builds — for an agent,
-              created or resumed, for a compacting session, and for a consolidation — through one
-              derivation of the allow-list, and shall accept an empty tool list only on the
-              session-engine path.
+              created or resumed, for a compacting session, for a consolidation and for a tool-free
+              call — through one derivation of the allow-list, and shall treat an empty tool list on
+              every path as the no-tools posture: an empty allow-list, every built-in tool excluded by
+              name, and a permission handler that approves nothing.
             justification: |
               The safety property of this package is that a published tool set and the allow-list that
               suppresses the runtime's built-ins cannot drift apart. A second builder with its own
               derivation is exactly that drift, so every path ends in the same block: the tools and
               the allow-list are assigned from one collection, the skill and custom-instruction
-              channels are withheld, and a permission handler is installed. The one rule the two paths
-              disagree about is emptiness. An agent publishing no tools is a defect in its host and is
-              still refused; a consolidation must run on a session offering nothing, which produces an
-              empty allow-list and a handler that approves nothing — the strongest confinement this
-              factory can express rather than the weakest.
+              channels are withheld, and a permission handler is installed. An empty list is accepted
+              on every path and is the strongest confinement this factory can express rather than the
+              weakest, so it must not be weaker than a session built with tools: the SDK documents the
+              allow-list as "only these tools will be available when specified" and does not say what
+              an empty one means, so every built-in name the package knows is excluded as well, in case
+              the runtime read an empty list as no list. A session built with tools excludes nothing by
+              name, so the exclusion belongs to the no-tools posture alone.
             children:
               - AgentKit-OTS-MicrosoftCopilotSDK-SessionOptions
             tests:
               - CopilotAgentFactory_BothPaths_DeriveTheSameConfinement
               - CopilotAgentFactory_BuildResumeSessionConfig_DerivesTheSameConfinement
               - CopilotAgentFactory_BuildEngineSessionConfig_EmptyTools_ProducesAnEmptyAllowList
-              - CopilotAgentFactory_BuildSessionConfig_EmptyTools_Throws
+              - CopilotAgentFactory_BuildSessionConfig_EmptyTools_IsTheNoToolsPosture
+              - CopilotAgentFactory_BuildResumeSessionConfig_EmptyTools_IsTheNoToolsPosture
+              - CopilotAgentFactory_BuildSessionConfig_WithTools_ExcludesNothingByName
               - CopilotAgentFactory_BuildEngineSessionConfig_DuplicateToolNames_Throws
+
+          - id: AgentKitAgentsCopilot-CopilotAgentFactory-SelectionCarriesCatalogCapabilities
+            title: >-
+              The factory shall pass the capabilities the model catalog states for a selected model —
+              tool calling, vision and reasoning effort where the model has them, its maximum output
+              tokens and its vision limits — to every session the selection creates or resumes, and
+              shall not pass its context window or prompt limit.
+            justification: |
+              A runtime that cannot fetch its own model list, which has been reported for accounts on
+              a GitHub Enterprise Cloud host, runs the model on default capabilities, so a model that
+              takes images is treated as one that does not and a model that can write a long answer is
+              held to the default. The SDK deep-merges a capability override over the runtime's own, so
+              the facts the host already read from the catalog are passed back. The context window and
+              the prompt limit are deliberately not passed: they depend on the context tier the session
+              runs on, and a wrong value would be worse than the runtime's default. Only what the
+              catalog states positively is sent, because a model description cannot tell a capability
+              reported as unsupported from one not reported, and sending false could switch off what the
+              runtime would have used. Why the runtime's own list fails is the runtime's concern and
+              outside AgentKit.
+            tests:
+              - CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath
+              - CopilotAgentFactory_Selection_DoesNotCopyTheContextWindowOrThePromptLimit
+              - CopilotAgentFactory_Selection_CopiesTheVisionLimits
+              - CopilotAgentFactory_NoSelectionOrAnEmptyDescription_SendsNoCapabilities
+              - CopilotAgentFactory_CreateCapabilitiesOverride_SendsOnlyWhatTheCatalogStates
 
           - id: AgentKitAgentsCopilot-CopilotAgentFactory-LeavesTheAgentPathsCompactionAlone
             title: >-

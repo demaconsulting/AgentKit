@@ -55,8 +55,10 @@ record rides the first message, once, ahead of the message the engine was alread
 where a rotation actually produces one: at the factory level in *CopilotProviderSessionFactory Unit
 Verification Design*, and end to end in *AgentKitAgentsCopilot System Verification Design*.
 
-Unit tests reside in `CopilotProviderSessionTests.cs`, with the scripted runtime in
-`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
+Unit tests reside in `CopilotProviderSessionTests.cs` — the turn, the occupancy and the refusals — and
+`CopilotProviderSessionCallTests.cs` — the per-call options, the limits, the call metadata and the typed call —
+with the scripted runtime in `FakeCopilotTurnChannel.cs`, all within the
+`DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
 
 ### Test Environment
 
@@ -214,10 +216,10 @@ session with a sign-in that knows a secret of no GitHub token shape, scripts the
 quoting that secret and a `gho_` token, and asserts the refusal reads
 `The runtime reported: refused <redacted> and gho_<redacted>` with neither value in its string form.
 
-That the named cause belongs to *this* turn needs no scenario here: the observer discards the last
-turn's reported error when a turn begins — asserted directly in *CopilotSessionObserver Unit
-Verification Design* — and a turn that failed ends the session outright, so there is no second turn
-on this session that could inherit a stale cause.
+That the named cause belongs to *this* turn needs no scenario here: the cause is read from the turn's own
+record, which holds only errors the observer attributed to that turn — asserted directly in
+*CopilotSessionObserver Unit Verification Design* — and a turn that failed ends the session outright, so there
+is no second turn on this session that could inherit a stale cause.
 
 #### AgentKitAgentsCopilot-CopilotProviderSession-EndsOnATurnItCouldNotRecord: A Turn the Runtime Took Ends the Session
 
@@ -320,3 +322,113 @@ compacting session given a 2,500-token ceiling, far below any window the runtime
 three times in the recorded run and still recalled a codeword stated before the rotations. That suite
 is supplementary evidence outside the trace matrix, described in *AgentKitAgentsCopilot System
 Verification Design*.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities: Only What the Runtime Delivers Is Offered
+
+**Tests**:
+
+- `CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresNoPerCallOption`
+- `CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresOnlyMaxToolTurns`
+- `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
+- `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
+
+The first opens a session on a runtime the gate does not verify and asserts the declared set is empty: a
+declaration that promised the tool-turn limit there would let a caller rely on a bound a runtime that predates
+the field ignores. The second opens one on a verified runtime and asserts the tool-turn limit is the only option
+declared: the output-token limit, temperature, seed, JSON response and JSON schema response are all absent. The third
+drives a turn through a factory handed a runtime version and a verdict and asserts both arrive on the session — the
+version on the turn's metadata and the verdict in the capabilities — because a factory that dropped either would
+leave every session on the unverified default or with no version, and nothing else would show it. The fourth
+reads the factory's profile across the version gate without creating anything and asserts that the session the
+factory then creates declares the very same instance, so factory and session cannot disagree.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending: Nothing Is Sent for an Option That Cannot Be Honored
+
+**Tests**:
+
+- `CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent` (one case each for
+  the output-token limit, temperature, seed, a JSON response and a JSON schema response)
+- `CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent`
+- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession`
+
+Each option the Copilot SDK has no per-call setting for is set in turn and the typed exception is asserted to name
+exactly that option, with **no operation of any kind recorded on the channel** and with the session still
+answering a following turn, because the caller's mistake is not the session's. The tool-turn limit is asserted
+refused the same way on an unverified runtime. These are the
+session's own refusal, the second line of defense: a one-call completion is refused earlier, from the factory's
+declaration and before any session is created, which is verified in *CopilotProviderSessionFactory Unit Verification
+Design* (`ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing` and
+`ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession`). The typed call proves prompt mode
+end to end — the schema appears in the instructions of a session created with an empty allow-list and
+excluded built-ins, the hostile-looking input does not, the reply is validated and the metadata records
+the prompt mode.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-SendsTheToolTurnLimit: The Limit Rides on the Request
+
+**Test**: `CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest`
+
+The channel records every message it was sent, so the assertion is about what the runtime was asked: the
+tool-turn limit is on the request that carried it and absent from the next, which leaves the session's own
+default in force.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling: Every Call Reports the Ceiling It Ran Under
+
+**Tests**:
+
+- `CopilotProviderSession_Send_ConfiguredSessionMaxAiCredits_IsReportedSeparatelyFromSentOptions`
+- `CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone`
+
+A session created with a ceiling of 45 makes three calls, one of them also setting the tool-turn limit, and each
+reports 45 as its configured session AI-credit ceiling. The sent options stay separate from it: the first call's
+sent options equal the defaults and the second's carry only the tool-turn limit. A session created with no ceiling
+reports none. The SDK's ceiling is the session's and cannot be cleared or restored per request, so the
+session only reports the creation-time one.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata: The Record States What the Runtime Said
+
+**Tests**:
+
+- `CopilotProviderSession_Send_ReportsTheCallMetadata`
+- `CopilotProviderSession_Send_ModelId_IsTheResponseModelThenTheCallModelAndNeverAVersion`
+- `CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel`
+- `CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart`
+- `CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal`
+- `CopilotProviderSession_Send_CallN_ReportsOnlyCallNsFacts_EvenWhenCallNReportsNothing`
+- `CopilotProviderSession_Send_EventBetweenCalls_IsNotReportedOnTheNextCall`
+- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_CorrectedReply_CarriesOnlyItsOwnTurnsFacts`
+- `CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne`
+- `CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted`
+- `CopilotProviderSession_Send_FinishReason_IsPassedThrough`
+
+The first scripts a tool loop of two model calls and asserts every field of the metadata: the provider, the model
+identifier the provider returned (the answering model, with no model version and no session-selected model), the
+runtime version, tokens summed over both calls, the last call's finish reason, a start time and a duration read from a
+stepping clock, the options as requested and as sent, the configured session ceiling, and structured output `None`.
+The second is a table: the answering model is the provider's returned identifier, else the call's model, and a dated
+identifier is never recorded as a version. The third and fourth show the absences: no usage event leaves the tokens
+and the finish reason not reported — not zero — and the model not reported; the model the session selected at start
+appears only as the session-selected model and the model the host asked for only as the requested model, never as
+the one that answered; and the runtime version falls back to the one the start event states. The fifth drives two
+model calls, the second omitting a counter, and asserts that counter is not reported rather than a subtotal.
+
+**The invariant: call N's metadata contains only facts from call N, including when call N reports nothing.** The
+sixth scripts a session that started on a named model and runs two calls: the first reports a tool loop of two model
+calls (a model, a provider-returned model, usage, a finish reason), the second reports only the session's occupancy.
+It asserts the first call's own facts, then that the second call names no model (never the session-selected one, and
+never the first call's), reports no usage, no finish reason and no model version, while the session-selected model,
+the requested model and the runtime version are the same on both calls in their own fields. The seventh runs two
+calls and, between them, dispatches a stray model-call event and a stray error through the session's own registered
+handler, as a late runtime event would arrive: the second call reports nothing of it. The eighth drives a typed
+call on a tool-free session through its correction loop (a rejected reply whose turn reports a model, usage and a
+finish reason, then a corrected reply whose turn reports none) and asserts both turns ran on one session and the
+accepted reply's metadata carries none of the rejected turn's facts.
+
+The ninth shows a final call naming no model does not inherit an earlier call's. The tenth shows a nested agent's usage
+neither adds tokens nor names the model. The eleventh is a table: the runtime's finish reason is passed through as a
+`ChatFinishReason` (an unknown reason is kept, a content-filter flag wins, and a blank reason is not reported).
+
+The same facts are measured on the real runtime by the opt-in live suite (T3): the provider, the model
+that answered where the call-level evidence names one (and the requested and session-selected models, reported
+separately and never substituted for it), the runtime's version, reported tokens, the finish reason, the duration and
+the credit limit as applied, for a no-tools call through the high-level API. That live scenario has not been run
+against this revision.

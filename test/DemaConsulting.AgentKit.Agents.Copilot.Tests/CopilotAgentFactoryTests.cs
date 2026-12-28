@@ -22,14 +22,94 @@ public class CopilotAgentFactoryTests
     }
 
     /// <summary>
-    ///     Proves an empty tool list is refused: an agent that publishes no tools would have an
-    ///     empty allow-list, which is a defect in the host rather than a valid configuration.
+    ///     Proves an empty tool list is accepted as the deliberate no-tools posture, and that the posture is
+    ///     everything it claims: an empty allow-list, no published tool, every built-in excluded by name, the
+    ///     MCP built-in disabled, and permissions pinned to a handler that approves nothing. A host that
+    ///     builds an agent from an accidentally empty list gets that posture, not an error, so the
+    ///     posture must not be weaker than a session built with tools.
     /// </summary>
     [Fact]
-    public void CopilotAgentFactory_BuildSessionConfig_EmptyTools_Throws()
+    public async Task CopilotAgentFactory_BuildSessionConfig_EmptyTools_IsTheNoToolsPosture()
     {
-        Assert.Throws<ArgumentException>(
-            () => CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: null));
+        // Act
+        var config = CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: null);
+
+        // Assert: nothing published or allowed, every built-in excluded by name
+        Assert.Empty(config.Tools.Definitions!);
+        Assert.Empty(config.Tools.AvailableTools!);
+        Assert.Equal(
+            CopilotAgentFactory.ReservedBuiltInToolNames.Order(StringComparer.Ordinal),
+            config.Tools.ExcludedTools!.Order(StringComparer.Ordinal));
+        Assert.Contains("powershell", config.Tools.ExcludedTools!);
+        Assert.Contains("web_fetch", config.Tools.ExcludedTools!);
+
+        // Assert: the rest of the confinement is intact, and the handler rejects every request
+        Assert.Contains(CopilotAgentFactory.BuiltInGitHubMcpServer, config.Mcp.DisabledServers!);
+        Assert.Equal(PermissionMode.Manual, config.Permissions.Mode);
+        var decision = await config.Permissions.OnRequest!(
+            new PermissionRequestCustomTool { ToolName = "doc_read", ToolDescription = "reads a document" },
+            new PermissionInvocation());
+        Assert.NotEqual(PermissionDecision.ApproveOnce().Kind, decision.Kind);
+        Assert.Equal(
+            SectionOverrideAction.Remove,
+            config.SystemMessage!.Sections![SystemMessageSection.EnvironmentContext].Action);
+    }
+
+    /// <summary>
+    ///     Proves a session built with tools excludes nothing by name: the exclusion belongs to the
+    ///     no-tools posture alone, and applying it to an agent that has tools would remove the very
+    ///     built-in names its allow-list never granted for a different reason.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_BuildSessionConfig_WithTools_ExcludesNothingByName()
+    {
+        // Act
+        var config = CopilotAgentFactory.BuildSessionConfig([MakeTool("doc_read")], instructions: null, onPermissionRequest: null);
+
+        // Assert
+        Assert.Null(config.Tools.ExcludedTools);
+        Assert.Equal(["custom:doc_read"], config.Tools.AvailableTools);
+    }
+
+    /// <summary>
+    ///     Proves the resume path carries the no-tools posture too: a resumed conversation is confined
+    ///     afresh, so a no-tools conversation must not become a session with the runtime's defaults.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_BuildResumeSessionConfig_EmptyTools_IsTheNoToolsPosture()
+    {
+        // Act
+        var config = CopilotAgentFactory.BuildResumeSessionConfig([], instructions: null, onPermissionRequest: null);
+
+        // Assert
+        Assert.Empty(config.Tools.AvailableTools!);
+        Assert.NotEmpty(config.Tools.ExcludedTools!);
+        Assert.True(CopilotSessionChannel.IsNoTools(config));
+    }
+
+    /// <summary>
+    ///     Proves the agent factory entry point builds an agent from an empty tool list rather than
+    ///     refusing it.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_CreateAgent_EmptyTools_BuildsAnAgent()
+    {
+        // Arrange
+        var runtime = new FakeCopilotRuntime();
+
+        // Act
+        var agent = CopilotAgentFactory.CreateAgent(
+            [],
+            instructions: null,
+            onPermissionRequest: null,
+            name: null,
+            model: null,
+            workingDirectory: null,
+            runtime.Opener,
+            runtime.Resumer);
+
+        // Assert
+        Assert.NotNull(agent);
     }
 
     /// <summary>
@@ -83,6 +163,87 @@ public class CopilotAgentFactoryTests
         var config = CopilotAgentFactory.BuildSessionConfig(tools, instructions: null, onPermissionRequest: handler);
 
         Assert.Same(handler, config.Permissions.OnRequest);
+    }
+
+    /// <summary>
+    ///     Proves a permission handler supplied with an empty tool list is refused on every path -
+    ///     creating an agent, building a created-session configuration and building a resumed-session
+    ///     configuration - rather than installed or silently ignored, because the no-tools posture's
+    ///     handler must approve nothing.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath()
+    {
+        // Arrange
+        Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>> handler =
+            (_, _) => Task.FromResult(PermissionDecision.ApproveOnce());
+        var runtime = new FakeCopilotRuntime();
+
+        // Act
+        var create = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.CreateAgent(
+                [],
+                instructions: null,
+                onPermissionRequest: handler,
+                name: null,
+                model: null,
+                workingDirectory: null,
+                runtime.Opener,
+                runtime.Resumer));
+        var created = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: handler));
+        var resumed = Assert.Throws<ArgumentException>(
+            () => CopilotAgentFactory.BuildResumeSessionConfig([], instructions: null, onPermissionRequest: handler));
+
+        // Assert: each names the parameter and the posture
+        foreach (var exception in new[] { create, created, resumed })
+        {
+            Assert.Equal("onPermissionRequest", exception.ParamName);
+            Assert.Contains("no-tools", exception.Message, StringComparison.Ordinal);
+            Assert.Contains("default-deny", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Proves a no-tools session built without a handler is given the default-deny handler, which
+    ///     approves nothing - not even a custom-tool request - on both the created and resumed paths.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing()
+    {
+        // Act
+        var created = CopilotAgentFactory.BuildSessionConfig([], instructions: null, onPermissionRequest: null);
+        var resumed = CopilotAgentFactory.BuildResumeSessionConfig([], instructions: null, onPermissionRequest: null);
+
+        // Assert
+        foreach (var handler in new[] { created.Permissions.OnRequest!, resumed.Permissions.OnRequest! })
+        {
+            var decision = await handler(
+                new PermissionRequestCustomTool { ToolName = "doc_read", ToolDescription = "reads a document" },
+                new PermissionInvocation());
+            Assert.NotEqual(PermissionDecision.ApproveOnce().Kind, decision.Kind);
+        }
+    }
+
+    /// <summary>
+    ///     Proves a host handler supplied with a non-empty tool list still replaces the default on the
+    ///     created and resumed paths, so refusing it for the no-tools posture changed nothing else.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume()
+    {
+        // Arrange
+        var tools = new List<AIFunction> { MakeTool("doc_read") };
+        Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>> handler =
+            (_, _) => Task.FromResult(PermissionDecision.ApproveOnce());
+
+        // Act
+        var created = CopilotAgentFactory.BuildSessionConfig(tools, instructions: null, onPermissionRequest: handler);
+        var resumed = CopilotAgentFactory.BuildResumeSessionConfig(tools, instructions: null, onPermissionRequest: handler);
+
+        // Assert
+        Assert.Same(handler, created.Permissions.OnRequest);
+        Assert.Same(handler, resumed.Permissions.OnRequest);
     }
 
     /// <summary>
@@ -326,10 +487,9 @@ public class CopilotAgentFactoryTests
     }
 
     /// <summary>
-    ///     Proves the engine path accepts a tool list the agent path refuses. A consolidation runs on
-    ///     a session that must offer nothing, which is a correct engine-driven session and an
-    ///     incorrect agent — and the confinement it produces is the strongest this factory can
-    ///     express, not the weakest.
+    ///     Proves the engine path accepts an empty tool list and produces the same no-tools posture the
+    ///     agent path does: the summarizer and a tool-free call run on exactly this configuration, and it
+    ///     is the strongest confinement this factory can express, not the weakest.
     /// </summary>
     [Fact]
     public void CopilotAgentFactory_BuildEngineSessionConfig_EmptyTools_ProducesAnEmptyAllowList()
@@ -337,9 +497,11 @@ public class CopilotAgentFactoryTests
         // Arrange / Act
         var config = CopilotAgentFactory.BuildEngineSessionConfig([], instructions: null, model: null);
 
-        // Assert: nothing published, nothing allowed, and the injection channels still shut
+        // Assert: nothing published, nothing allowed, every built-in excluded, and the injection channels still shut
         Assert.Empty(config.Tools.Definitions!);
         Assert.Empty(config.Tools.AvailableTools!);
+        Assert.NotEmpty(config.Tools.ExcludedTools!);
+        Assert.Contains("view", config.Tools.ExcludedTools!);
         Assert.False(config.Skills.Enabled);
         Assert.True(config.Instructions.SkipCustomInstructions);
     }
@@ -647,6 +809,136 @@ public class CopilotAgentFactoryTests
         Assert.Equal("claude-haiku-5.5", config.Model);
         Assert.Null(config.Inference?.ReasoningEffort);
         Assert.Null(config.Inference?.ContextTier);
+    }
+
+    /// <summary>
+    ///     Proves a selection from the catalog carries the catalog's capabilities into the session's
+    ///     inference options on create, resume and the engine path alike (#49): tool calling, vision and
+    ///     reasoning effort the model has, and its maximum output tokens. The runtime deep-merges them
+    ///     over its own, so a runtime whose own model list failed does not fall back to defaults.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath()
+    {
+        // Arrange
+        var selection = CopilotModelCatalogTests.Selection();
+
+        // Act
+        var create = CopilotAgentFactory.BuildSessionConfig([MakeTool("doc_read")], null, null, selection: selection);
+        var resume = CopilotAgentFactory.BuildResumeSessionConfig([MakeTool("doc_read")], null, null, selection: selection);
+        var engine = CopilotAgentFactory.BuildEngineSessionConfig([], null, model: null, selection: selection);
+
+        // Assert
+        Assert.All(
+            new SessionOptionsBase[] { create, resume, engine },
+            config =>
+            {
+                var capabilities = config.Inference.Capabilities!;
+                Assert.True(capabilities.Supports!.ToolCalls);
+                Assert.True(capabilities.Supports.Vision);
+                Assert.True(capabilities.Supports.ReasoningEffort);
+                Assert.Equal(128_000, capabilities.Limits!.MaxOutputTokens);
+            });
+    }
+
+    /// <summary>
+    ///     Proves the context window and the prompt limit are deliberately not copied: both depend on the
+    ///     context tier the session runs on, and a wrong value would be worse than the runtime's default.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_Selection_DoesNotCopyTheContextWindowOrThePromptLimit()
+    {
+        // Arrange: the fixture's catalog entry states both (1,000,000 window, 936,000 prompt)
+        var selection = CopilotModelCatalogTests.Selection(window: 4000);
+
+        // Act
+        var config = CopilotAgentFactory.BuildEngineSessionConfig([], null, model: null, selection: selection);
+
+        // Assert
+        Assert.Null(config.Inference.Capabilities!.Limits!.MaxContextWindowTokens);
+        Assert.Null(config.Inference.Capabilities.Limits.MaxPromptTokens);
+    }
+
+    /// <summary>
+    ///     Proves the catalog's vision limits are copied, and the image count, size and media types
+    ///     arrive as the catalog stated them.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_Selection_CopiesTheVisionLimits()
+    {
+        // Arrange: a catalog entry that states vision limits
+        var model = CopilotModelCatalogTests.Haiku();
+        model.Capabilities.Limits!.Vision = new ModelCapabilitiesLimitsVision
+        {
+            MaxPromptImages = 5,
+            MaxPromptImageSize = 3_145_728,
+            SupportedMediaTypes = ["image/png", "image/jpeg"],
+        };
+        var selection = new Core.ModelSettings("claude-haiku-5.5").Bind(CopilotModelCatalog.Map(model));
+
+        // Act
+        var config = CopilotAgentFactory.BuildSessionConfig([MakeTool("doc_read")], null, null, selection: selection);
+
+        // Assert
+        var vision = config.Inference.Capabilities!.Limits!.Vision!;
+        Assert.Equal(5, vision.MaxPromptImages);
+        Assert.Equal(3_145_728, vision.MaxPromptImageSize);
+        Assert.Equal(["image/png", "image/jpeg"], vision.SupportedMediaTypes);
+    }
+
+    /// <summary>
+    ///     Proves nothing is sent when there is no selection, and nothing is invented when the model
+    ///     description states nothing: a hand-built description carries no capability, and sending
+    ///     <c>false</c> for one could switch off what the runtime would have used.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_NoSelectionOrAnEmptyDescription_SendsNoCapabilities()
+    {
+        // Arrange
+        var bare = new Core.ModelSettings("bare").Bind(
+            new Core.ModelInfo { Provider = CopilotModelCatalog.ProviderId, Id = "bare", DisplayName = "bare" });
+
+        // Act
+        var none = CopilotAgentFactory.BuildSessionConfig([MakeTool("doc_read")], null, null, model: "gpt-6");
+        var empty = CopilotAgentFactory.BuildSessionConfig([MakeTool("doc_read")], null, null, selection: bare);
+
+        // Assert
+        Assert.Null(none.Inference?.Capabilities);
+        Assert.Null(empty.Inference?.Capabilities);
+        Assert.Null(CopilotAgentFactory.CreateCapabilitiesOverride(new Core.ModelInfo
+        {
+            Provider = CopilotModelCatalog.ProviderId,
+            Id = "bare",
+            DisplayName = "bare",
+        }));
+    }
+
+    /// <summary>
+    ///     Proves only what the catalog states is sent: a model that does not offer vision or effort is not
+    ///     sent as supporting them.
+    /// </summary>
+    [Fact]
+    public void CopilotAgentFactory_CreateCapabilitiesOverride_SendsOnlyWhatTheCatalogStates()
+    {
+        // Arrange
+        var model = new Core.ModelInfo
+        {
+            Provider = CopilotModelCatalog.ProviderId,
+            Id = "plain",
+            DisplayName = "plain",
+            Capabilities = Core.ModelCapabilities.ToolCalls,
+            MaxOutputTokens = 4096,
+        };
+
+        // Act
+        var capabilities = CopilotAgentFactory.CreateCapabilitiesOverride(model)!;
+
+        // Assert
+        Assert.True(capabilities.Supports!.ToolCalls);
+        Assert.Null(capabilities.Supports.Vision);
+        Assert.Null(capabilities.Supports.ReasoningEffort);
+        Assert.Equal(4096, capabilities.Limits!.MaxOutputTokens);
+        Assert.Null(capabilities.Limits.Vision);
     }
 
     /// <summary>

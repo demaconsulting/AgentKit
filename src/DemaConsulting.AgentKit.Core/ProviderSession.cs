@@ -148,9 +148,17 @@ public sealed class ProviderTurn
     ///     empty records the turn as the answer alone. Supplying the answer as the final entry is
     ///     accepted and does not record it twice. Must contain no <see langword="null"/> entry.
     /// </param>
+    /// <param name="metadata">
+    ///     What the call did, for audit. <see langword="null"/> records
+    ///     <see cref="ProviderCallMetadata.Unreported"/>, so <see cref="Metadata"/> is never
+    ///     <see langword="null"/>.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="responseText"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="entries"/> contains a <see langword="null"/> entry.</exception>
-    public ProviderTurn(string responseText, IReadOnlyList<TranscriptEntry>? entries = null)
+    public ProviderTurn(
+        string responseText,
+        IReadOnlyList<TranscriptEntry>? entries = null,
+        ProviderCallMetadata? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(responseText);
 
@@ -160,6 +168,8 @@ public sealed class ProviderTurn
         }
 
         ResponseText = responseText;
+        Metadata = metadata ?? ProviderCallMetadata.Unreported();
+        MetadataSupplied = metadata is not null;
 
         // Copy into storage this turn owns, exposed only as a read-only view, for the same reason
         // the seed does: the entries are what the engine records as history, and a turn is
@@ -178,6 +188,28 @@ public sealed class ProviderTurn
     /// </summary>
     public IReadOnlyList<TranscriptEntry> Entries { get; }
 
+    /// <summary>
+    ///     Gets what the call did: provider, model, tokens, finish reason, timing and the options it
+    ///     ran with. Never <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     An adapter that reveals nothing about its calls yields
+    ///     <see cref="ProviderCallMetadata.Unreported"/>, in which every optional fact is explicitly
+    ///     not reported rather than absent.
+    /// </remarks>
+    public ProviderCallMetadata Metadata { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the constructor was given metadata, as opposed to
+    ///     defaulting it to <see cref="ProviderCallMetadata.Unreported"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Metadata compares by value, so a default and an explicitly supplied
+    ///     <see cref="ProviderCallMetadata.Unreported"/> cannot be told apart by comparison. The
+    ///     in-memory session needs the difference: it describes a turn whose responder supplied
+    ///     nothing, and must keep what a responder did supply, even a record that is itself unreported.
+    /// </remarks>
+    internal bool MetadataSupplied { get; }
     /// <summary>
     ///     Builds the entries this turn records, ending with the answer exactly once.
     /// </summary>
@@ -235,14 +267,11 @@ public sealed class ProviderTurn
 public interface IProviderSession : IAsyncDisposable
 {
     /// <summary>
-    ///     Sends one message and returns what the provider produced.
+    ///     Sends one message with no per-call options and returns what the provider produced.
     /// </summary>
     /// <remarks>
-    ///     An implementation may call tools before answering; the entries it returns should record
-    ///     those calls and their results so the engine's transcript matches what the provider
-    ///     actually holds. The answer itself need not be among them — <see cref="ProviderTurn"/>
-    ///     records it as the final entry either way. A session that has been disposed rejects the
-    ///     call rather than reconnecting.
+    ///     A convenience that forwards to the option-aware overload with
+    ///     <see cref="ProviderCallOptions.Default"/>; an implementation does not override it.
     /// </remarks>
     /// <param name="message">The message to send. Must not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the turn.</param>
@@ -250,7 +279,48 @@ public interface IProviderSession : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
     /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default);
+    Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default) =>
+        SendAsync(message, ProviderCallOptions.Default, cancellationToken);
+
+    /// <summary>
+    ///     Sends one message with per-call options and returns what the provider produced.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>An option is honored or refused, never ignored.</b> An implementation declares the
+    ///     options it honors through <see cref="Capabilities"/> and prepares every call with
+    ///     <see cref="ProviderCapabilities.Prepare"/>, which refuses an undeclared option or an
+    ///     out-of-range value <em>before sending anything</em>.
+    ///     </para>
+    ///     <para>
+    ///     An implementation may call tools before answering; the entries it returns should record
+    ///     those calls and their results so the engine's transcript matches what the provider
+    ///     actually holds. The answer itself need not be among them — <see cref="ProviderTurn"/>
+    ///     records it as the final entry either way. A session that has been disposed rejects the
+    ///     call rather than reconnecting.
+    ///     </para>
+    /// </remarks>
+    /// <param name="message">The message to send. Must not be <see langword="null"/>.</param>
+    /// <param name="options">The per-call options. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the turn.</param>
+    /// <returns>The provider's answer, the history entries the turn produced, and its metadata.</returns>
+    /// <exception cref="ArgumentNullException">
+    ///     <paramref name="message"/> or <paramref name="options"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ProviderOptionNotSupportedException">
+    ///     An option is set that <see cref="Capabilities"/> does not declare. Nothing was sent.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A value is invalid or outside the range <see cref="Capabilities"/> declares. Nothing was sent.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets the per-call options this session honors: the same profile its factory declares.
+    /// </summary>
+    ProviderCapabilities Capabilities { get; }
 
     /// <summary>
     ///     Gets this session's account of how much of the provider's context window it occupies.
@@ -294,12 +364,39 @@ public interface IProviderSession : IAsyncDisposable
 ///     otherwise.
 ///     </para>
 ///     <para>
+///     <b>The factory declares what its sessions honor, before it creates one.</b>
+///     <see cref="Capabilities"/> is what lets a caller refuse an unsupported per-call option
+///     <em>before any session is created</em> and so before anything is sent, which for some providers
+///     is the difference between "refused" and "a model session was already opened".
+///     </para>
+///     <para>
 ///     Implementations must be safe for concurrent use, because an application may run more than
 ///     one session against the same factory.
 ///     </para>
 /// </remarks>
 public interface IProviderSessionFactory
 {
+    /// <summary>
+    ///     Gets the per-call options the sessions this factory creates honor, readable without
+    ///     creating a session or contacting the provider.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>No session, no I/O.</b> Reading this must not create a session, send anything, block or
+    ///     do I/O; it reports what the factory already knows. A fact only learned at run time (for
+    ///     instance a runtime version) must be known to the factory when it is constructed, or be
+    ///     left undeclared.
+    ///     </para>
+    ///     <para>
+    ///     <b>The same profile as the sessions.</b> A factory passes the one immutable profile to every
+    ///     session it creates and must not advertise more than they honor: a session narrower than its
+    ///     factory defeats the pre-session refusal. Session-level preparation is defense in depth, and a
+    ///     mismatch is a contract violation, not a way to select capabilities. A composition that honors
+    ///     nothing declares <see cref="ProviderCapabilities.None"/> explicitly.
+    ///     </para>
+    /// </remarks>
+    ProviderCapabilities Capabilities { get; }
+
     /// <summary>
     ///     Creates a provider session carrying the seeded instructions, tools and history.
     /// </summary>

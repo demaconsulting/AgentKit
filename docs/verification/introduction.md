@@ -92,6 +92,19 @@ constituent software items, specifically:
   model, and the validated `ModelSelection` a provider factory accepts
 - **ModelSettingsChatClient (Unit)** — The decorator that applies a selection to each request through an
   `IChatClient` pipeline without overriding what the caller set
+- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capability profile an adapter
+  declares for them, the single preparation that validates a call's options against it before anything is
+  sent, and the typed refusal of an option it does not honor
+- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with each fact in a field named for
+  its provenance and every fact a provider did not report stated as not reported
+- **ProviderCompletion (Unit)** — Single, tool-free model calls over any provider session factory, untyped
+  and typed, with a bounded same-session correction loop
+- **StructuredOutput (Unit)** — The options, errors, attempts, result and exception of a structured
+  completion
+- **StructuredOutputContract (Unit)** — The strict contract derived from a type with System.Text.Json: the
+  strict deserialization metadata, the schema sent to the provider and the names an error may quote
+- **StructuredOutputValidation (Unit)** — The strict whole-reply validation, reporting one located error
+  without quoting the reply
 - **AgentKitTools (System)** — A general-purpose capability package of guarded tool families
   built on the AgentKitCore contract, organized as one subsystem per tool family
 - **TextFile (Subsystem)** — The text file tool family: policy-governed searching, reading,
@@ -196,9 +209,9 @@ constituent software items, specifically:
 - **ChatClientProviderSessionFactory (Unit)** — Holds the client and the window, builds the pipeline
   each session runs on, and creates a session from a seed at the start of a conversation and again
   at every rotation
-- **PromptSizeRecordingChatClient (Unit)** — Records the prompt size of each individual request
-  beneath the tool-calling loop, so occupancy is the last request's prompt rather than usage summed
-  across a tool-calling turn
+- **RequestFactRecordingChatClient (Unit)** — Records the facts of each individual request of a turn
+  beneath the tool-calling loop into the turn's capture, so occupancy is the last request's prompt rather
+  than usage summed across a tool-calling turn, and a call's metadata holds only that call's facts
 - **ChatClientSummarizer (Unit)** — Consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted
 - **ToolPackContextProvider (Unit)** — Contributes AgentKit tools and instructions to every run of a
@@ -232,8 +245,8 @@ constituent software items, specifically:
   configuring the system message with the application's instructions alone, composing the seeded
   history into a fenced record for the first message to carry, and holding the runtime's own
   compaction clear of the engine's rotation point
-- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, the
-  turn's tool traffic, and any sign the runtime rewrote history itself
+- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, each
+  turn's own record of tool traffic and model calls, and any sign the runtime rewrote history itself
 - **CopilotSummarizer (Unit)** — Consolidates history on a short-lived, tool-free Copilot session,
   out of the session being compacted
 - **CopilotModelCatalog (Unit)** — Describes the models the Copilot service offers the signed-in user,

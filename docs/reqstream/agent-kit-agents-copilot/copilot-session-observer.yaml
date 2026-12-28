@@ -17,36 +17,38 @@ sections:
               A Copilot turn reveals its occupancy through an event rather than a return value, so
               catching that event is the only way the adapter above can answer for the window at all.
               The reading is cumulative session state rather than a per-request figure, which is the
-              deliberate difference from the stateless adapter's prompt-size recorder: clearing it
-              each turn would make a session that had already reported indistinguishable from one that
-              never had, and the session would then refuse a turn it could perfectly well measure. A
-              reading with no conversation split is held as such rather than given an invented one, so
-              the decision about what to do with the absence is made where it can be reasoned about.
+              deliberate difference from a per-turn fact: clearing it each turn would make a session
+              that had already reported indistinguishable from one that never had, and the session
+              would then refuse a turn it could perfectly well measure. A reading with no conversation
+              split is held as such rather than given an invented one, so the decision about what to do
+              with the absence is made where it can be reasoned about.
             tests:
               - CopilotSessionObserver_OnEvent_UsageInfo_IsHeldAsTheLatestReading
               - CopilotSessionObserver_OnEvent_SecondUsageInfo_ReplacesTheFirst
               - CopilotSessionObserver_OnEvent_UsageWithoutSplit_HoldsNoConversationFigure
-              - CopilotSessionObserver_BeginTurn_KeepsTheUsageReading
+              - CopilotSessionObserver_EndTurn_KeepsTheUsageReadingButNotTheTurnsReportOfIt
 
           - id: AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsWork
             title: >-
-              The observer shall collect the current turn's tool calls, tool results and assistant
-              messages in arrival order, shall discard the previous turn's collection when a turn
-              begins, shall empty the collection when it is drained, and shall ignore an event it has
-              no use for.
+              The observer shall collect a turn's tool calls, tool results and assistant messages, in
+              arrival order, in a capture opened when the turn begins, shall return them in an
+              immutable record when the turn ends and hold no copy, shall discard a capture that was
+              never ended when the next turn begins, shall drop an event that arrives while no turn is
+              open, and shall ignore an event it has no use for.
             justification: |
               What a Copilot turn did arrives as a stream of events, so the transcript the engine
               records is assembled here or nowhere. Arrival order is what makes the record a
-              description of the turn rather than a set of things that happened during it. Discarding
-              at the start of a turn rather than at the end is what stops the work of a turn that
-              failed part-way being attributed to the next one; emptying on drain is what records a
-              turn's work exactly once even if a caller asks twice. The runtime emits a great deal
-              that is not part of a conversation, and recording it would seed a future session with a
-              history the model never saw.
+              description of the turn rather than a set of things that happened during it. The work
+              lives in a capture that belongs to one turn and leaves as an immutable record, so it is
+              handed over exactly once and a turn that failed part-way, or an event that arrived while
+              no turn was in flight, can never be attributed to the next turn. The runtime emits a
+              great deal that is not part of a conversation, and recording it would seed a future
+              session with a history the model never saw.
             tests:
-              - CopilotSessionObserver_DrainEntries_ReturnsArrivalOrder
-              - CopilotSessionObserver_DrainEntries_Twice_ReturnsNothingTheSecondTime
-              - CopilotSessionObserver_BeginTurn_ClearsThePreviousTurnsEntries
+              - CopilotSessionObserver_EndTurn_ReturnsEntriesInArrivalOrder
+              - CopilotSessionObserver_EndTurn_Twice_ReturnsNothingTheSecondTime
+              - CopilotSessionObserver_BeginTurn_DiscardsATurnThatWasNeverEnded
+              - CopilotSessionObserver_OnEvent_BetweenTurns_IsNotCarriedIntoAnyTurn
               - CopilotSessionObserver_OnEvent_UnrelatedEvent_IsIgnored
 
           - id: AgentKitAgentsCopilot-CopilotSessionObserver-RecordsToolOutcomes
@@ -96,8 +98,9 @@ sections:
 
           - id: AgentKitAgentsCopilot-CopilotSessionObserver-AnswersWhetherThisTurnReportedUsage
             title: >-
-              The observer shall answer whether the turn now in flight has reported its usage,
-              answering no from the moment a turn begins until a reading arrives within that turn.
+              The observer shall report, in the record of each turn, whether a usage reading arrived
+              within that turn, answering no for a turn in which none did however recently an earlier
+              turn reported one.
             justification: |
               The kept reading is cumulative, so a question asked of it is a question about the
               session rather than about the turn. A runtime that answered a later turn without
@@ -105,27 +108,58 @@ sections:
               frozen while the conversation kept growing and the engine rotating later and later
               against a number that had stopped moving. That is the defect the sibling ChatClient
               adapter shipped with, where an uncleared per-request figure did the same thing, and
-              this per-turn answer is what stops it returning on this adapter. The answer becomes
-              visible together with the reading it reports, so nothing can observe a turn that has
-              reported while its reading is still absent.
+              this per-turn answer, taken from the turn's own capture, is what stops it returning on
+              this adapter. The session's own reading is set before the turn's report of it, so
+              nothing can observe a turn that has reported while its reading is still absent.
             tests:
-              # Deliberately one level up. This answer is observable only through the refusal it
-              # governs, and the provider session is where that refusal is made; the verification
-              # chapter states that boundary rather than implying a test of this unit.
+              - CopilotSessionObserver_EndTurn_KeepsTheUsageReadingButNotTheTurnsReportOfIt
+              # The refusal this answer governs is made by the provider session, so the
+              # session-level test is linked too.
               - CopilotProviderSession_Send_UsageReportedThenOmitted_RefusesTheLaterTurn
 
           - id: AgentKitAgentsCopilot-CopilotSessionObserver-RemembersTheRuntimesError
             title: >-
-              The observer shall remember the message of the most recent session error the runtime
-              reported, and shall discard it when a turn begins.
+              The observer shall return, in the record of each turn, the message of the last session
+              error the runtime reported during that turn, and none for a turn that reported none.
             justification: |
               A session that goes idle without answering has usually failed rather than had nothing to
-              say, and the runtime says why in a separate event. Remembering it is what lets the
+              say, and the runtime says why in a separate event. Capturing it is what lets the
               refusal above name a cause an application can act on, instead of reporting only that
-              nothing came back. It is discarded at each turn boundary for the same reason it is kept
-              at all: an error carried over from an earlier turn would name the wrong cause in the one
-              message whose whole job is to name the right one, and would read as authoritative
-              because the message says the runtime reported it.
+              nothing came back. It belongs to the turn that reported it: an error carried over from
+              an earlier turn would name the wrong cause in the one message whose whole job is to
+              name the right one, and would read as authoritative because the message says the
+              runtime reported it.
             tests:
-              - CopilotSessionObserver_OnEvent_SessionError_IsRemembered
-              - CopilotSessionObserver_BeginTurn_ClearsTheReportedError
+              - CopilotSessionObserver_OnEvent_SessionError_IsCapturedForTheTurn
+              - CopilotSessionObserver_EndTurn_EachTurnReportsOnlyItsOwnFacts
+
+          - id: AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsModelCalls
+            title: >-
+              The observer shall record, for the turn in flight, the tokens its model calls reported
+              summed, or absent where any call omitted a counter, and the model, the model identifier
+              the provider returned and the finish reason of the last call, shall return them in the
+              turn's record with nothing of any other turn, shall hold the session's start facts
+              apart from them across turns, and shall ignore a nested agent's events.
+            justification: |
+              An audit record of a call needs facts only the runtime has, and it reports them as
+              usage events, one per model call. A turn that loops through tools makes several, so
+              tokens are summed and the facts of the call that produced the answer are the last
+              call's. A figure the runtime left out stays absent rather than becoming zero, so a
+              record can tell silence from none; a counter that only some calls reported is absent
+              too, because a partial sum would read as a complete figure. That holds for the last
+              call's own model too, so a final call that names none does not inherit an earlier
+              call's as the model that answered. The figures live in the turn's own capture and
+              leave in its record, so a turn that reports nothing reports nothing; the model and
+              runtime version stated when the session started describe the whole session, are held
+              as session state and never become a turn's call facts. A nested agent's calls are
+              another conversation's, billed and reported on its own, so they change nothing here.
+            tests:
+              - CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts
+              - CopilotSessionObserver_OnEvent_LastCallOmittingTheModel_ClearsTheEarlierCallsModel
+              - CopilotSessionObserver_EndTurn_NoModelCall_HasNoFigures
+              - CopilotSessionObserver_OnEvent_SessionStart_IsHeldForTheWholeSession
+              - CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored
+              - CopilotSessionObserver_OnEvent_ModelCallWithoutTokens_LeavesThemAbsent
+              - CopilotSessionObserver_OnEvent_CounterOmittedByAnyCall_IsReportedAbsentNotAsASubtotal
+              - CopilotSessionObserver_OnEvent_ContentFilteredCall_IsRecorded
+              - CopilotSessionObserver_EndTurn_EachTurnReportsOnlyItsOwnFacts

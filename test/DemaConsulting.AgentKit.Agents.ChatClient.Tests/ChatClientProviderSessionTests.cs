@@ -11,7 +11,7 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient.Tests;
 /// <remarks>
 ///     Every session here is obtained from <see cref="ChatClientProviderSessionFactory"/>, because
 ///     that is the only way an application obtains one: the factory owns the pipeline the session
-///     runs on - the prompt-size recorder directly around the caller's client, the image promoter
+///     runs on - the request-fact recorder directly around the caller's client, the image promoter
 ///     above the recorder, and function invocation above that - and a session constructed around a
 ///     bare client would be a session no application can have. The recording client therefore sits
 ///     at the bottom of that pipeline, so what it observes is what the provider would.
@@ -110,9 +110,13 @@ public class ChatClientProviderSessionTests
         // Act: take a turn
         await session.SendAsync("hello", TestContext.Current.CancellationToken);
 
-        // Assert: the conversation is the message alone, and no tools are offered
+        // Assert: the conversation is the message alone, and no tools or option values are offered
         Assert.Equal(["user:hello"], Rendered(client.LastMessages));
-        Assert.Null(client.Requests[0].Options);
+        Assert.Null(client.Requests[0].Options?.Tools);
+        Assert.Null(client.Requests[0].Options?.MaxOutputTokens);
+        Assert.Null(client.Requests[0].Options?.Temperature);
+        Assert.Null(client.Requests[0].Options?.Seed);
+        Assert.Null(client.Requests[0].Options?.ResponseFormat);
     }
 
     /// <summary>
@@ -229,8 +233,61 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
+    ///     Proves a tool-calling turn whose first request reports usage and whose last does not is
+    ///     refused and retires the session when usage is required, rather than accepting the first
+    ///     request's smaller prompt as occupancy.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageWhenRequired_RefusesAndRetires()
+    {
+        // Arrange: request one calls a tool and reports usage; request two answers without it
+        var client = new RecordingChatClient()
+            .Queue(ToolCallAnswer(inputTokens: 100))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("done"))
+            .Queue("never asked for", inputTokens: 50);
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            ProbeSeed());
+
+        // Act: the partially reported turn, then another send
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("go", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("again", TestContext.Current.CancellationToken));
+
+        // Assert: refused for missing usage, then retired with no further request
+        Assert.Contains("requireUsage", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Equal(2, client.Requests.Count);
+    }
+
+    /// <summary>
+    ///     Proves the same turn with usage not required is recorded as not reported: no stale occupancy,
+    ///     and the turn's input usage is null rather than the first request's figure.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageNotRequired_RecordsNotReported()
+    {
+        // Arrange: the same two requests, over a session that does not require usage
+        var client = new RecordingChatClient()
+            .Queue(ToolCallAnswer(inputTokens: 100))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("done"));
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: false),
+            ProbeSeed());
+
+        // Act
+        var turn = await session.SendAsync("go", TestContext.Current.CancellationToken);
+
+        // Assert: occupancy is zero, not the first request's 100, and input usage is not reported
+        Assert.Equal(0, session.CurrentUsage.ConversationTokens);
+        Assert.Null(turn.Metadata.Usage.InputTokens);
+    }
+
+    /// <summary>
     ///     Proves a provider that reports usage once and then stops is refused on the turn that
-    ///     stopped, rather than carrying the earlier figure forward.
+    ///     stopped, rather than carrying the earlier figure forward, when the host asked for usage
+    ///     to be required.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -245,13 +302,15 @@ public class ChatClientProviderSessionTests
     ///     </para>
     /// </remarks>
     [Fact]
-    public async Task ChatClientProviderSession_Send_ProviderStopsReportingUsage_RefusesThatTurn()
+    public async Task ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn()
     {
         // Arrange: a client that reports usage on its first answer and none on its second
         var client = new RecordingChatClient()
             .Queue("first", inputTokens: 100)
             .Queue(RecordingChatClient.AnswerWithoutUsage("second"));
-        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            EmptySeed());
 
         // Act: the first turn reports, so it stands
         await session.SendAsync("hello", TestContext.Current.CancellationToken);
@@ -260,6 +319,108 @@ public class ChatClientProviderSessionTests
         // Act: the second reports nothing, so it is refused rather than inheriting the first figure
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => session.SendAsync("again", TestContext.Current.CancellationToken));
+
+        // Assert: the refused turn is not part of the transcript, so the occupancy is still the
+        // last completed turn's
+        Assert.Equal(100, session.CurrentUsage.ConversationTokens);
+    }
+
+    /// <summary>
+    ///     Proves a turn the provider fails or the caller cancels leaves the occupancy as the last
+    ///     completed turn reported it, as it leaves the transcript, rather than reporting an empty window.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_CurrentUsage_AfterAFailedTurn_RemainsTheLastCompletedTurns()
+    {
+        // Arrange: one turn that completes and reports usage, then a provider failure
+        var client = new RecordingChatClient()
+            .Queue("first", inputTokens: 300)
+            .QueueFailure(new TimeoutException("the provider did not answer"));
+        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Act
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => session.SendAsync("lost", TestContext.Current.CancellationToken));
+
+        // Assert: the conversation is still the one the first turn left
+        Assert.Equal(300, session.CurrentUsage.ConversationTokens);
+    }
+
+    /// <summary>
+    ///     Proves a usage refusal, which arrives after the provider has completed the turn, retires the
+    ///     session: later sends fail clearly and make no request, rather than repeating work against a
+    ///     transcript that no longer matches the provider.
+    /// </summary>
+    /// <remarks>
+    ///     By the time usage is checked the tool-invoking layer has already run the turn, tools and all.
+    ///     Leaving the session reusable would send the next message over a transcript missing that turn.
+    /// </remarks>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession()
+    {
+        // Arrange: a windowed session over a client that answers once without usage, with a good
+        // answer behind it that a reusable session would have asked for
+        var client = new RecordingChatClient()
+            .Queue(RecordingChatClient.AnswerWithoutUsage("completed"))
+            .Queue("never asked for", inputTokens: 50);
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, 8000),
+            EmptySeed());
+
+        // Act: the refused turn, then another send
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("first", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("second", TestContext.Current.CancellationToken));
+
+        // Assert: the later send names the retirement and the cause, and the provider was not asked again
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Contains("without reporting token usage", later.Message, StringComparison.Ordinal);
+        Assert.Single(client.Requests);
+    }
+
+    /// <summary>
+    ///     Proves any other failure after the provider has completed the turn, here a turn that cannot be
+    ///     turned into transcript entries, retires the session and leaves the transcript untouched.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_TurnCannotBeBuiltAfterTheProviderAnswered_RetiresTheSession()
+    {
+        // Arrange: an answer carrying a tool call whose argument cannot be rendered
+        var client = new RecordingChatClient()
+            .Queue(
+                RecordingChatClient.Answer(
+                    [
+                        new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", new Dictionary<string, object?> { ["path"] = new FaultyArgument() })]),
+                        new ChatMessage(ChatRole.Tool, [new FunctionResultContent("call-1", "42")]),
+                        new ChatMessage(ChatRole.Assistant, "done"),
+                    ],
+                    inputTokens: 100))
+            .Queue("never asked for", inputTokens: 100);
+        await using var session = await CreateSessionAsync(client, EmptySeed());
+
+        // Act: the turn fails while it is being recorded, then another send
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("first", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("second", TestContext.Current.CancellationToken));
+
+        // Assert: the session is retired with the cause named, and the provider was not asked again
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be rendered", later.Message, StringComparison.Ordinal);
+        Assert.Single(client.Requests);
+    }
+
+    /// <summary>
+    ///     A tool argument whose rendering fails, standing for any fault while a completed turn is recorded.
+    /// </summary>
+    private sealed class FaultyArgument
+    {
+        /// <inheritdoc/>
+        public override string ToString() => Render();
+
+        private static string Render() => throw new InvalidOperationException("The argument cannot be rendered.");
     }
 
     /// <summary>
@@ -296,8 +457,8 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
-    ///     Proves a provider that answers without reporting usage is refused, with a message an
-    ///     application can act on, rather than estimated around.
+    ///     Proves a provider that answers without reporting usage is refused when the host required
+    ///     usage, with a message an application can act on, rather than estimated around.
     /// </summary>
     /// <remarks>
     ///     Knowing when the window is filling is the one thing this library needs a token count for,
@@ -306,12 +467,14 @@ public class ChatClientProviderSessionTests
     ///     than a guess.
     /// </remarks>
     [Fact]
-    public async Task ChatClientProviderSession_Send_ProviderReportsNoUsage_Throws()
+    public async Task ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws()
     {
         // Arrange: a client answering normally but reporting no usage at all
         var client = new RecordingChatClient()
             .Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
-        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            EmptySeed());
 
         // Act: take a turn
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -320,6 +483,59 @@ public class ChatClientProviderSessionTests
         // Assert: the refusal names the missing fact and what the application can do about it
         Assert.Contains("token usage", exception.Message, StringComparison.Ordinal);
         Assert.Contains("chat client that reports usage", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a session with a finite window refuses a provider answer that reports no usage by
+    ///     default, with a message naming both settings the application can change, and records
+    ///     nothing of the refused turn.
+    /// </summary>
+    /// <remarks>
+    ///     This is the default, not an opt-in: a windowed session that cannot read its occupancy would
+    ///     never compact, and no estimate is ever made in its place.
+    /// </remarks>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings()
+    {
+        // Arrange: a default factory with a finite window, over a client reporting no usage
+        var client = new RecordingChatClient()
+            .Queue(RecordingChatClient.AnswerWithoutUsage("lost answer"));
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, 8000),
+            EmptySeed());
+
+        // Act: the first turn reports nothing
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("lost", TestContext.Current.CancellationToken));
+
+        // Assert: both settings are named, the window is stated, and the usage-less turn is not recorded
+        Assert.Contains("requireUsage", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("windowTokens", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("8,000", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("retired", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, session.CurrentUsage.UsedTokens);
+    }
+
+    /// <summary>
+    ///     Proves asking for required usage on a session with no window still refuses a provider that
+    ///     reports none, with a message that does not claim a window.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses()
+    {
+        // Arrange: no window, usage explicitly required
+        var client = new RecordingChatClient().Queue(RecordingChatClient.AnswerWithoutUsage("answer"));
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, requireUsage: true),
+            EmptySeed());
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("hello", TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Contains("requireUsage", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("-token context window", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -561,6 +777,23 @@ public class ChatClientProviderSessionTests
     /// </summary>
     /// <returns>A seed with no instructions, tools or history.</returns>
     private static ProviderSessionSeed EmptySeed() => new(null, [], []);
+
+    /// <summary>
+    ///     Builds a seed offering one tool, for a test whose turn calls it.
+    /// </summary>
+    /// <returns>A seed carrying the <c>probe</c> tool.</returns>
+    private static ProviderSessionSeed ProbeSeed() =>
+        new(null, [AIFunctionFactory.Create(() => "42", "probe")], []);
+
+    /// <summary>
+    ///     Builds an answer that calls the <c>probe</c> tool, reporting the given prompt size.
+    /// </summary>
+    /// <param name="inputTokens">The prompt size the request reports.</param>
+    /// <returns>The scripted response.</returns>
+    private static ChatResponse ToolCallAnswer(long inputTokens) =>
+        RecordingChatClient.Answer(
+            [new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", null)])],
+            inputTokens);
 
     /// <summary>
     ///     Renders a conversation as role-and-text strings, so an ordering assertion reads as the

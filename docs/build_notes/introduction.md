@@ -25,6 +25,90 @@ AgentKit no longer targets `net8.0` or `net9.0`, which are out of Microsoft supp
 `net10.0` and `net11.0`, so consumers need .NET 10 or later. A project that targets an older framework must move to
 .NET 10 or later before it can reference this release.
 
+## Breaking and Behavioral Changes: Tool-Free Calls
+
+Release 0.3.0 makes a single model call safe and auditable for text the application does not trust. The API
+remains 0.x and carries no stable 1.0 contract. These changes can affect existing code:
+
+- **Empty tool lists are accepted.** `ChatClientAgentFactory.Create` no longer throws `ArgumentException` for an empty
+  tool list; it builds a no-tools agent. A composition that accidentally builds an empty list now builds a tool-less
+  agent silently.
+- **The window is optional.** `ChatClientProviderSessionFactory` takes `int? windowTokens` (it was `int`), and
+  `ChatClientProviderSession.WindowTokens` is `int?`. This is binary-breaking and source compatible. A session with no
+  window performs no compaction.
+- **A finite window requires usage by default.** `requireUsage` is a `bool?` that defaults to whether a window was
+  given. A windowed session over a provider that answers without reporting token usage throws
+  `InvalidOperationException` naming `requireUsage` and `windowTokens`, as 0.2.0 did, because the session cannot tell
+  when it is filling and AgentKit never estimates, and retires the session (every later send throws, naming the
+  cause: the provider already completed that turn, tools included). A session with no window (a single call) needs
+  no usage. Pass
+  `requireUsage: false` to run a windowed session over such a provider; usage is then recorded as not reported and the
+  session never rotates, since compaction cannot happen without usage.
+- **Options are refused before a session is created.** `IProviderSessionFactory` and `IProviderSession` gain an
+  abstract `Capabilities`, and `IProviderSession` an abstract option-aware `SendAsync`; the
+  `SendAsync(message, cancellationToken)` overload is a default member that forwards to it. A third-party
+  implementer must add the members. `CompleteAsync` and `CompleteAsync<T>` run `ProviderCapabilities.Prepare` against
+  the factory's profile before they create a session, so an unsupported option, an invalid value or a value beyond a
+  declared limit is refused with nothing created or sent; the session prepares the options again as a second line.
+  The structured-output mode is chosen from the factory's profile too.
+- **A client declares what it honors, or honors nothing.** `ChatClientProviderSessionFactory` takes an optional
+  `ProviderCapabilities? capabilities` parameter after `selection`; omitted, it declares no option. Nothing is inferred
+  from a provider name. `OllamaCallCapabilities.Create` builds an Ollama profile with the 32-bit seed range, and
+  `OllamaCallMetadataChatClient` refuses an out-of-range seed with the identical exception for a raw client.
+- **`ProviderCallOptions.ResponseFormat` is `Microsoft.Extensions.AI`'s `ChatResponseFormat`.** `Prepare` validates it
+  (a schema must be a JSON object; a schema name is 1 to 64 characters of `[A-Za-z0-9_-]`; an unnamed schema is sent
+  as `response`) and copies the schema. `ProviderOptionLimits` carries `MinSeed`, `MaxSeed`, `MaxOutputTokens` and
+  `MaxTemperature`. There is no per-call AI-credit option.
+- **Call metadata separates provenance.** `ProviderCallMetadata` has `RequestedModelId`, `ModelId`, `ModelVersion`,
+  `SessionSelectedModelId`, `RuntimeVersion`, `CatalogObservation` (`ProviderCatalogObservation`), `RequestedOptions`,
+  `SentOptions` and `ConfiguredSessionMaxAiCredits`. `ModelId` is call-level evidence only, `FinishReason` is a
+  `ChatFinishReason?`, `StartedAt` and `Duration` are nullable, and a token count is `null` unless every call in the
+  turn reported it.
+- **Structured output uses a strict contract.** A reply is deserialized once with strict options built from the
+  caller's, every settable member is required, and the schema is exported from the same options. A reply that fails is
+  one sanitized `InvalidReply` error with a one-based line and UTF-8 `ByteColumn`; `StructuredOutputErrorKind` is
+  `InvalidReply` or `BusinessRule`. A non-object root, extension data, a serialization-only member and an invalid
+  explicit schema name are refused before a session is created. A reply longer than 1,048,576 characters is refused
+  before it is parsed, the caller's rules yield at most 20 non-blank problems of 200 characters from at most 1,000
+  inspected entries (a longer list is refused), and the correction sent to the model describes at most 4,000 characters
+  of them.
+- **Native structured output over an OpenAI-compatible client is strict.** The JSON-schema response format is sent
+  with `strict`, and wire tests assert `strict`, the output-token ceiling, and that no `tools` are sent.
+- **`ProviderTurn` carries metadata.** The constructor gains an optional `metadata` parameter, which is
+  binary-breaking.
+- **Output names are trimmed.** `image_crop` and `image_auto_crop` trim whitespace around `destination`, as
+  `diagram_render` does for `save_as` (issue 46).
+- **The GitHub Copilot SDK reference moves to a later 2.x release** (the project file names it), which every
+  consumer of the Copilot package receives transitively. The SDK turned its account-list entry type into
+  `AuthIdentity`, the one source change AgentKit needed; the protocol version and the minimum Copilot CLI version
+  are unchanged. The SDK adds the per-request tool-turn limit that the Copilot per-call option needs.
+- **The Copilot adapter accepts an empty tool list as the no-tools posture** (issue 76). `CopilotAgentFactory.Create`
+  no longer throws `ArgumentException` for one. Every Copilot session created with an empty allow-list, the
+  summarizer's included, also excludes every reserved built-in tool by name. A permission handler supplied with an
+  empty list is refused with `ArgumentException`, so a no-tools session always uses the default-deny handler.
+- **A Copilot no-tools session is refused if the runtime lists a tool, or no tool listing.** The production seal reads
+  the runtime's own tool listing after the MCP servers are disabled, and refuses a session that exposes a tool. The
+  user guide states what the SDK can and cannot guarantee, including that managed-catalog and account MCP servers are
+  contained rather than prevented and that the runtime's default system prompt remains.
+- **Copilot per-call options and metadata** (issues 73 and 74). One capability profile per factory is shared with
+  every session. It declares only the tool-turn limit, and only on a runtime version verified to honor it (it fails
+  closed, on positive evidence from the runtime); output tokens, temperature, seed and JSON responses are refused
+  before any session is created. Each turn carries metadata: `ModelId` from the runtime's usage event or the call's
+  model, `SessionSelectedModelId` separately, no `ModelVersion`, the runtime version, tokens summed over the turn (or
+  not reported), the finish reason and timing. The AI-credit ceiling is the Copilot session's, not the request's, and
+  the SDK cannot clear or restore it per request, so it is a session-creation option: the `maxAiCredits` argument of
+  `CopilotProviderSessionFactory` (at least 30) is applied once through the session's creation options and reported
+  as `ConfiguredSessionMaxAiCredits` on every call.
+- **A Copilot `ModelSelection` sends the catalog's capabilities** for the selected model (issue 49): tool calling,
+  vision and reasoning effort where stated, the maximum output tokens and the vision limits, on create and resume. The
+  context window and prompt limit are not sent. Why the runtime's own model-list fetch fails on `*.ghe.com` accounts is
+  outside AgentKit.
+
+New: `ProviderCompletionExtensions.CompleteAsync` and `CompleteAsync<T>`, per-call options with declared capability
+profiles, call metadata with separated provenance, strict structured output over System.Text.Json,
+`OllamaCallMetadataChatClient` and `OllamaCallCapabilities`, and the Copilot capabilities and call metadata on
+`CopilotProviderSession`.
+
 ## Generation Source
 
 This report is automatically generated by the BuildMark tool, analyzing the

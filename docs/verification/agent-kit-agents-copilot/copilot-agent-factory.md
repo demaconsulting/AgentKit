@@ -115,14 +115,16 @@ authority.
 #### AgentKitAgentsCopilot-CopilotAgentFactory-RejectsInvalidToolList: A Malformed Tool List Is Refused
 
 **Tests**: `CopilotAgentFactory_BuildSessionConfig_NullTools_Throws`,
-`CopilotAgentFactory_BuildSessionConfig_EmptyTools_Throws`,
 `CopilotAgentFactory_BuildSessionConfig_NullToolEntry_Throws`,
-`CopilotAgentFactory_BuildSessionConfig_DuplicateToolNames_Throws`
+`CopilotAgentFactory_BuildSessionConfig_DuplicateToolNames_Throws`,
+`CopilotAgentFactory_CreateAgent_EmptyTools_BuildsAnAgent`
 
-Four error paths: a null tool list and a null entry are refused with `ArgumentNullException`; an
-empty list and two tools sharing a name are refused with `ArgumentException`, the latter naming the
-colliding tool. An empty list would produce an empty allow-list, and a duplicate name would make both
-the published tool set and the derived allow-list ambiguous.
+Three error paths and one acceptance: a null tool list and a null entry are refused with
+`ArgumentNullException`, and two tools sharing a name with `ArgumentException` naming the colliding
+tool, because a duplicate name would make both the published tool set and the derived allow-list
+ambiguous. An **empty** list is not refused: the entry point builds an agent from it, because an empty
+list is the deliberate no-tools posture. The posture itself is asserted under *One Derivation, Three
+Entry Points* below.
 
 #### AgentKitAgentsCopilot-CopilotAgentFactory-RefusesBuiltInToolNames: A Built-In's Name Is Refused
 
@@ -158,7 +160,22 @@ Error path: an agent with no runtime to run on cannot be built, so a null runtim
 Verifies that a host-supplied permission handler is the exact delegate installed on the session, so a
 host with its own policy governs the session itself rather than layering over the default. A host
 handler replaces the default rather than composing with it, so a host that supplies one takes on the
-default-deny policy it replaces.
+default-deny policy it replaces. Another test,
+`CopilotAgentFactory_WithTools_HostHandler_StillReplacesDefaultOnCreateAndResume`, asserts the same
+for the created and the resumed options of an agent that has tools.
+
+#### AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler: A No-Tools Session Approves Nothing
+
+**Tests**: `CopilotAgentFactory_EmptyTools_WithHostHandler_IsRefusedOnEveryPath`,
+`CopilotAgentFactory_EmptyTools_NoHandler_InstallsDefaultDenyThatApprovesNothing`
+
+The first supplies a handler that approves everything together with an empty tool list, and asserts
+`ArgumentException` naming `onPermissionRequest` from agent creation, from the created-session builder
+and from the resumed-session builder, each message naming the no-tools posture and the default-deny
+handler: the handler is refused rather than installed or ignored, and no path is left that could carry
+both. The second supplies no handler with an empty list and asserts the handler installed on the
+created and on the resumed options rejects a custom-tool request, so a no-tools session approves
+nothing.
 
 #### AgentKitAgentsCopilot-CopilotAgentFactory-CarriesInstructions: Instructions Are Carried Onto the System Message
 
@@ -235,7 +252,9 @@ shows a thirty-kilobyte result arriving whole on the real runtime.
 **Tests**: `CopilotAgentFactory_BothPaths_DeriveTheSameConfinement`,
 `CopilotAgentFactory_BuildResumeSessionConfig_DerivesTheSameConfinement`,
 `CopilotAgentFactory_BuildEngineSessionConfig_EmptyTools_ProducesAnEmptyAllowList`,
-`CopilotAgentFactory_BuildSessionConfig_EmptyTools_Throws`,
+`CopilotAgentFactory_BuildSessionConfig_EmptyTools_IsTheNoToolsPosture`,
+`CopilotAgentFactory_BuildResumeSessionConfig_EmptyTools_IsTheNoToolsPosture`,
+`CopilotAgentFactory_BuildSessionConfig_WithTools_ExcludesNothingByName`,
 `CopilotAgentFactory_BuildEngineSessionConfig_DuplicateToolNames_Throws`
 
 The first builds the same tool set through the agent and engine entry points and asserts the
@@ -249,12 +268,16 @@ the runtime compaction and in the streaming switch, and in nothing that decides 
 call. An implementation that forked the derivation would pass every other scenario in this file and
 fail only these.
 
-The third asserts the engine path accepts an empty tool list and produces an empty allow-list with
-the injection channels still shut — the strongest confinement the factory can express, which is what
-a consolidation session needs. The fourth asserts the agent path still refuses the same list, because
-an agent publishing no tools is a defect in its host; emptiness is the only rule the paths disagree
-about. The fifth asserts the engine path still refuses a duplicated tool name, so relaxing emptiness
-did not relax everything else.
+The third asserts the engine path accepts an empty tool list and produces an empty allow-list, every
+reserved built-in excluded by name, and the injection channels still shut — the strongest confinement
+the factory can express, which is what a consolidation session and a tool-free call need. The fourth
+asserts the agent path produces the **same posture**: an empty allow-list and no published tool, every
+reserved built-in excluded, the built-in MCP server disabled, the permission mode pinned and a handler
+that rejects a custom-tool request outright, and the environment context still removed — so an agent
+composed from an accidentally empty list is not weaker than one built with tools. The fifth asserts the
+resume path carries the posture too. The sixth is the control: a session built **with** tools
+excludes nothing by name, so the exclusion belongs to the posture alone. The seventh asserts the engine
+path still refuses a duplicated tool name, so relaxing emptiness did not relax everything else.
 
 #### AgentKitAgentsCopilot-CopilotAgentFactory-ConfinesResumedSessions: A Resumption Is Confined as a Creation
 
@@ -339,3 +362,29 @@ Error path. A selection of a hand-built Copilot model description that grants an
 which the Copilot catalog never does — carrying 1,000 tokens is refused by `Create` with
 `ArgumentException` naming `selection`, whose message says `MaxOutputTokens` cannot be applied on
 Copilot.
+
+#### AgentKitAgentsCopilot-CopilotAgentFactory-SelectionCarriesCatalogCapabilities: The Catalog's Facts Reach the Session
+
+**Tests**:
+
+- `CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath`
+- `CopilotAgentFactory_Selection_DoesNotCopyTheContextWindowOrThePromptLimit`
+- `CopilotAgentFactory_Selection_CopiesTheVisionLimits`
+- `CopilotAgentFactory_NoSelectionOrAnEmptyDescription_SendsNoCapabilities`
+- `CopilotAgentFactory_CreateCapabilitiesOverride_SendsOnlyWhatTheCatalogStates`
+
+The first builds create, resume and engine options from a selection of the catalog fixture and asserts
+each carries tool calling, vision and reasoning effort as supported and the model's maximum output
+tokens. The second selects with a window and asserts the options carry neither the context window nor
+the prompt limit, although the fixture's catalog entry states both — a wrong tier-dependent value
+would be worse than the runtime's default. The third adds vision limits to the entry and asserts the
+image count, image size and media types arrive as stated. The fourth asserts nothing is sent when
+there is no selection and nothing is invented for a model description that states nothing. The fifth
+describes a model that has tool calling and an output limit only and asserts vision and effort are
+absent rather than false, because a hand-built description cannot tell "unsupported" from "not
+reported" and sending false could switch off what the runtime would have used.
+
+The runtime's acceptance of the override is shown by the opt-in live suite (T5): a session created from
+a catalog selection answers, and the override carries no window or prompt limit. Whether the override also
+changes the runtime's behavior on an account whose own model list fails is not asserted by any test; the
+live account used here is on such a host, and the runtime's log is the evidence to read.

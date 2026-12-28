@@ -184,6 +184,61 @@ Before the runtime has reported anything — which includes the moment the engin
 adopted session — the session reports nothing occupied out of a placeholder window that cannot
 trigger a rotation and cannot be mistaken for a measurement.
 
+## Tool-Free Calls: The No-Tools Posture, Per-Call Options and Call Metadata
+
+A call that reads text the application does not trust (a summary, a classification, an extraction)
+needs no tools, and a model with no tools cannot act. This system supports that as a first-class
+configuration: an empty tool list is accepted on every path, and `CompleteAsync` over
+`CopilotProviderSessionFactory` is the one-call way to use it. Three decisions are recorded here.
+
+**The no-tools posture is checked, not assumed.** The SDK documents the allow-list as "only these
+tools will be available when specified" and does not say what an empty one means. So the session is
+created with an empty allow-list **and** every reserved built-in excluded by name, the MCP servers are
+disabled as on every session, and the runtime's own listing of the session's tools is then read: a
+session that lists any tool, or whose tools cannot be listed, is refused and abandoned before any turn.
+On the live runtime an empty allow-list alone already lists no tool; the other two layers keep the
+claim from depending on that. What it cannot do is in the user guide: servers from a managed catalog or a
+signed-in account may start while a session is created and are contained, not prevented; the runtime's
+default system prompt remains (only the environment section is removed); and the runtime's own network
+traffic is the runtime's.
+
+**Options are honored or refused before a session is created.** The Copilot SDK has no maximum output tokens,
+temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
+`CopilotProviderSessionFactory` declares them, and a call that sets one is refused with
+`ProviderOptionNotSupportedException`. Both declare the tool-turn limit, which rides on the request but is declared
+**only on a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe that requires
+the runtime's own evidence found that the installed CLI the suite ran against ignores the field, and the runtime bundled
+with the SDK received and enforced it (it raised an error naming the limit), so the gate fails closed everywhere
+unverified, including a version the runtime did not report or that does not parse. Were that evidence ever absent the
+gate would be unset and the option declared for no runtime.
+
+**The AI-credit ceiling is not a per-call option; it is a session-creation option.** The SDK's limit belongs to a
+session's accounting window and cannot be cleared or restored per request, so it cannot be honored per call. Neither
+declaration includes it. `CopilotProviderSessionFactory` takes the ceiling once (at least 30, the SDK's documented
+minimum, refused below it when the factory is constructed) and applies it through each session's creation options
+(`SessionOptionsBase.Execution.Limits`), so it is in force before any turn exists; every call the session makes
+reports it as `ConfiguredSessionMaxAiCredits`, separate from the options the call sent.
+
+The factory declares from the version the runtime already reported to the *host's* earlier
+`CopilotRuntime.StartAsync`, which launches the CLI and starts the client before any factory exists, so
+`CompleteAsync` starts nothing, creates no model session and sends nothing before an unsupported option is
+refused. The factory builds one capability profile and hands that same instance to every session it creates, so the
+factory is never wider than its sessions; the session still prepares its options against that profile as the second
+line. A structured reply on Copilot runs in prompt mode: the schema is stated in the instructions and the reply
+validated afterwards, and a native structured-output preference is refused because the profile declares no schema
+mode; the metadata says which mode ran.
+
+**The call is auditable from what the runtime reported.** `CopilotSessionObserver` captures each model call's usage
+event (model, tokens, finish reason, the provider's returned model identifier) in a capture that belongs to one turn and
+leaves the observer as that turn's immutable record, and holds the session-start event (model, runtime version) as
+session state; `CopilotProviderSession` assembles the turn's record into the `ProviderCallMetadata` on the turn. A
+call's metadata contains only facts from that call, including when the call reports nothing: no per-call fact is held
+between turns. The model that answered is the provider's returned identifier, else the model the runtime used for the
+call, and is kept apart from the model the host requested and from the model the session was selected with at start.
+Tokens are summed over a turn's model calls only while every call reports them; anything the runtime did not state, or
+reported for only some calls, is recorded as not reported, never as zero, a partial subtotal or an estimate. The finish
+reason is passed through as a `ChatFinishReason`. Copilot publishes no model revision, so no model version is recorded.
+
 ## Confinement Is Applied to Every Session, on One Path
 
 Every Copilot session this system opens — an agent's first run, every later run that resumes it, a
@@ -522,8 +577,9 @@ runtime, and the model catalog.
   labeled record for the first message to carry, reuses the one confinement path, carries the host's
   working directory, holds the runtime's compaction clear of the engine's rotation point, registers
   the observer before the session is created, and guards the ownership window.
-- **CopilotSessionObserver (Unit)** — watches the runtime's event stream and holds the latest usage
-  reading, the current turn's entries, and whether the runtime rewrote history.
+- **CopilotSessionObserver (Unit)** — watches the runtime's event stream, holds the latest usage
+  reading and whether the runtime rewrote history, and returns each turn's own record (entries, call
+  facts, error, whether usage was reported).
 - **CopilotSummarizer (Unit)** — an `ISummarizer` on a short-lived, tool-free Copilot session, using
   Core's consolidation prompt and releasing its session on every path.
 - **CopilotModelCatalog (Unit)** — Core's `IModelCatalog` over the service's model listing for the
@@ -556,7 +612,7 @@ package is internal, including the runtime's client.
 | --- | --- | --- | --- |
 | `CopilotRuntime.StartAsync` | Inbound | `CopilotRuntimeOptions` | Data directory new, empty or AgentKit's |
 | `CopilotCli.FindInstalled` | Inbound | Search result | Ignores `COPILOT_CLI_PATH`; starts no process |
-| `CopilotAgentFactory.Create` | Inbound | Runtime, tools, settings | Tools non-empty, unique, not built-in |
+| `CopilotAgentFactory.Create` | Inbound | Runtime, tools, settings | Tools unique, not built-in; empty = no tools |
 | `CopilotAgentSession` | Outbound | Agent session, JSON | Runtime session kept until deleted |
 | `CopilotProviderSessionFactory` | Outbound | Core session factory | One session per rotation |
 | `CopilotSummarizer` | Outbound | Core summarizer | Separate tool-free session |

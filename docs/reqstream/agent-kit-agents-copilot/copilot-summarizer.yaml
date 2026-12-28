@@ -34,8 +34,10 @@ sections:
               A consolidation is a pure function from material to a record of it: there is nothing for
               a tool to do, and a tool that could act would be acting outside everything the
               conversation's own confinement was reasoned about. An empty tool list derives an empty
-              allow-list and a permission handler that approves nothing, which is the strongest
-              confinement this package can express rather than the weakest. The runtime's compaction
+              allow-list, excludes every built-in tool by name and installs a permission handler that
+              approves nothing, and the opened session is refused unless the runtime's own listing
+              shows it exposes no tool: the strongest confinement this package can express rather
+              than the weakest. The runtime's compaction
               is held clear for the same reason it is on a conversation session: a runtime that
               reshaped the material mid-consolidation would produce a record of something other than
               what it was given. The consolidation session takes the engine configuration whole,

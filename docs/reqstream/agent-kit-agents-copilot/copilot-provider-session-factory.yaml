@@ -167,6 +167,80 @@ sections:
             tests:
               - CopilotProviderSessionFactory_CreateAsync_Selection_ConfiguresTheSessionAndCapsTheWindow
 
+          - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession
+            title: >-
+              The factory shall hand every session it creates the runtime's version, the one
+              capability profile it declared, the model the host selected as the requested model and
+              the clock that times each call, and shall not hand it the requested model as though it
+              were a fact about the call.
+            justification: |
+              A session reports what it ran on in every call's metadata and declares which per-call
+              options it honors, and it can do neither from what a seed carries. The runtime's
+              version and the profile built from the verdict on it are known where the factory is
+              built, so each is carried onto every session a rotation or a tool-free call creates
+              rather than rediscovered, and the profile is the same instance the factory declares.
+              The model the host selected, by name or through a selection, is reported as the
+              requested model: it is a request, the runtime may serve another, so it is never
+              carried as the model that answered, and a runtime that names none leaves the answering
+              model not reported. A session
+              seeded with no tools is the no-tools posture and receives these facts through the same
+              path, so a tool-free call reports the same metadata as any other.
+            tests:
+              - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
+              - CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock
+              - CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
+            title: >-
+              The factory shall declare, without creating a session or doing any I/O, exactly the
+              per-call options its sessions honor — the tool-turn limit only when the version of the
+              runtime the host started is verified to honor it, so that an empty or unreadable
+              version declares no tool-turn limit — and a call that asks for anything else, a native
+              structured-output preference included, shall be refused before a model session is
+              created.
+            justification: |
+              A refusal that comes from a session arrives after the runtime has been asked to create
+              one, which is a model session opened, and possibly billed, for a call that could never
+              have run. The factory already holds what decides the question: the runtime's version was
+              read from the runtime's own status when the host started the runtime, which launched the
+              CLI and started the client before any factory existed, so declaring from it needs no
+              session and no further call. The factory builds one profile and every session it
+              creates declares that same instance, so the factory can never promise more than a
+              session honors. A version the library cannot read is not a verified version, so the
+              tool-turn limit fails closed there, as it does on a session. The AI-credit ceiling is
+              the SDK session's and cannot be set and restored per request, so it is not a per-call
+              option at all. With no schema mode declared, a native structured-output preference is
+              refused with the other unsupported values, before any session exists.
+            tests:
+              - CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate
+              - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing
+              - ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession
+              - ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession
+              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-AppliesTheCreditCeilingAtCreation
+            title: >-
+              The factory shall apply an AI-credit ceiling it was given once, in the creation options of
+              every session it creates, shall set no limit when it was given none, shall refuse a
+              ceiling the runtime cannot accept when it is constructed, and shall fail a creation the
+              runtime refuses with a redacted copy of the failure.
+            justification: |
+              The SDK's credit limit belongs to a session's accounting window. It cannot be cleared or
+              restored per request, so it cannot be honored per call; the one route
+              that sets it before any turn exists, and that no later call has to undo, is the session's
+              creation options. Applying it there once means every call on the session ran under it,
+              which the session reports as its configured session ceiling. A ceiling below the SDK's documented minimum of 30, or one that
+              is not finite, is refused when the factory is built, naming the minimum, instead of as a
+              remote error after a session is created. A runtime that still refuses the limit fails
+              the creation, relayed redacted like every runtime failure because an RPC error can quote a
+              token, and no session is left open. A session created without a ceiling sends no limit, so
+              the runtime's own defaults are unchanged.
+            tests:
+              - CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
+              - CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone
+              - CopilotProviderSessionFactory_Constructor_MaxAiCreditsTheRuntimeCannotAccept_IsRefused
+              - CopilotProviderSessionFactory_CreateAsync_RuntimeRefusesTheCeiling_FailsCreationRedacted
+
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection
             title: >-
               The factory shall refuse a model named both by name and by selection, a window

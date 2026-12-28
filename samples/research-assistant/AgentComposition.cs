@@ -909,7 +909,7 @@ public static class AgentComposition
     ///     </para>
     ///     <para>
     ///     <b>The client handed to the session factory is the one that talks to Ollama.</b> AgentKit
-    ///     builds the pipeline: a prompt-size recorder directly around that client, and the
+    ///     builds the pipeline: a request-fact recorder directly around that client, and the
     ///     tool-calling loop above it. The application used to have to write both of those
     ///     placements itself — a recorder beneath the loop and a repairer above it — because the
     ///     loop reports usage summed across its requests and a session reading that figure
@@ -979,7 +979,7 @@ public static class AgentComposition
         IChatClient conversationClient = new OllamaContextSizingChatClient(ollama, window.Tokens);
         IChatClient summaryChatClient = new OllamaContextSizingChatClient(summaryClient, window.Tokens);
 
-        // The client the session factory talks to Ollama with. AgentKit puts the prompt-size
+        // The client the session factory talks to Ollama with. AgentKit puts the request-fact
         // recorder and the tool-calling loop above it; all this adds is the tool-call reporting a
         // session turn does not do for itself.
         var sessionClient = new ToolCallReportingChatClient(

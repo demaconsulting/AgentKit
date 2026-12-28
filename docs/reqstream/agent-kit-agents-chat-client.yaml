@@ -176,7 +176,8 @@ sections:
           The library shall answer for the context window with the size of the last prompt the
           provider was sent, taken against the window supplied where the provider was configured,
           shall report a session that has sent nothing as occupying nothing, and shall refuse a
-          provider that reports no usage.
+          provider that reports no usage when the session has a finite window, unless the host opted
+          out, failing on the first turn with an error that names the settings to change.
         justification: |
           The session engine holds no token arithmetic: it asks the provider session how full it is
           and out of how much, and believes the answer. This adapter is where that answer comes from,
@@ -190,18 +191,24 @@ sections:
           publishes none, while one layer down it is nearly always readable - Ollama reports the
           loaded model's context length - or known, a hosted model's window being a published
           property of the model the application chose. A provider answering without reporting usage
-          is refused rather than estimated around, because estimating would mean guessing forever at
-          the single fact the whole arrangement turns on.
+          is never estimated around, because estimating would mean guessing forever at the single
+          fact the whole arrangement turns on, and a windowed session that quietly never rotates is a
+          failure its host cannot see: so a session with a finite window requires usage by default and
+          is refused the turn, on the first turn, with an error naming requireUsage and windowTokens,
+          while a host whose conversation need not compact opts out explicitly and accepts that the
+          session then never rotates. A single tool-free call, which has no window and no conversation
+          to rotate, records the usage as not reported (see the single-call requirements).
         children:
           - AgentKitAgentsChatClient-ChatClientProviderSession-ReportsProviderUsage
           - AgentKitAgentsChatClient-ChatClientProviderSession-ZeroBeforeTheFirstTurn
           - AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsEachRequestsPrompt
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-ReportsNothingUntilOneIsReported
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsStreamedUsage
+          - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsEachRequestSeparately
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsAStreamFromItsOwnUpdates
         tests:
           - AgentKitAgentsChatClient_Session_AnswersAndReportsTheProvidersOccupancy
           - AgentKitAgentsChatClient_Session_RotatesOnTheProvidersUsage_AndSeedsTheReplacement
+          - AgentKitAgentsChatClient_Session_WindowedProviderReportsNoUsage_FailsLoudlyOnTheFirstTurn
 
       - id: AgentKitAgentsChatClient-Consolidation-ThroughASeparateChatClient
         title: >-
@@ -254,3 +261,73 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AppliesASelection
         tests:
           - AgentKitAgentsChatClient_ModelSelection_EveryRequestOfATurnCarriesTheSelection
+
+      - id: AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused
+        title: >-
+          The library shall let a host make a single model call, over any Microsoft.Extensions.AI
+          chat client, that places no tool definition on any request, and shall apply the per-call
+          options it was given to that call or refuse them before any session is created and so before
+          anything is sent, never ignoring one, over an OpenAI-compatible client as over an Ollama one.
+        justification: |
+          A model call that processes untrusted text, such as a summary of a document or a
+          classification of an input, must be unable to act, and the surest guarantee is that no
+          tool, not even an empty declaration, ever reaches the provider: an empty tool list is the
+          documented no-tools posture for an agent and a session alike, asserted at the request the
+          provider receives. A call that asks for a deterministic or structured answer is asking
+          something of the provider, so each option the adapter maps - output-token ceiling,
+          temperature, seed, JSON and JSON-schema response - reaches the provider in the field the
+          chat abstraction defines, and any option outside what the host declared its client honors
+          is refused before a session exists. The adapter cannot verify that an arbitrary client
+          applied what it was handed, which is why the host that knows its client declares the set,
+          and why an unsupported option is an error rather than silence: a call recorded as seeded
+          or schema-constrained when the provider ignored the setting would be a false audit record.
+          The same holds for a value the provider cannot represent: a seed outside the range the
+          host's profile declares, an Ollama seed beyond 32 bits for instance, is refused, never
+          narrowed, over a raw Ollama client with no decorator as well. A JSON schema is always asked
+          for strictly, under the key the OpenAI-compatible mapping reads, so the request that
+          client sends carries the strict flag, which a wire test over the real OpenAI chat client
+          pins together with the absence of any tool and the mapped options. The per-turn capture the adapter
+          carries in the request options is removed before the request reaches the client it wraps, so
+          nothing of it is on the wire either.
+        children:
+          - AgentKitAgentsChatClient-ChatClientAgentFactory-EmptyToolsIsTheNoToolsPosture
+          - AgentKitAgentsChatClient-ChatClientProviderSession-NoToolsSendsNoToolDefinitions
+          - AgentKitAgentsChatClient-ChatClientProviderSession-ForwardsPerCallOptions
+          - AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending
+          - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-CaptureNeverReachesTheProvider
+        tests:
+          - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
+          - AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire
+          - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_SendsNoToolsAndMapsOptions
+          - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_JsonResponse_SendsJsonObjectFormat
+
+      - id: AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
+        title: >-
+          The library shall return with every call metadata naming the provider, the requested
+          model, the model that answered, any genuine model version, any catalog observation, token
+          usage, finish reason, timing and the requested and sent options, reporting any fact the
+          provider did not reveal as not reported, and shall let a call stand without a window or a
+          usage figure, performing no compaction, when it has no window or its host opted out of
+          requiring usage.
+        justification: |
+          A call that is to be audited must say which model answered it, how it ended, when and for
+          how long, and under what options, and must never present a guess as a fact: the model
+          that answered comes only from what the provider's own response named, kept apart from the
+          model that was requested, a version is only a genuine revision, what a server's catalog
+          said is reported as an observation and not as a version, and an absent fact, a usage
+          counter a request omitted included, is recorded as absent so silence is never mistaken for
+          an answer. A single call has no conversation to keep inside a window, so
+          the window is optional and a session without one reports a window nothing can fill and
+          never rotates; a provider that reports no usage leaves the call standing with usage
+          recorded as not reported. A windowed conversation, by contrast, requires usage by default
+          and is refused instead of silently never rotating, unless its host explicitly opts out.
+        children:
+          - AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata
+          - AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
+          - AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
+          - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-CallFactsAreOnlyThatCallsFacts
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-SumsTurnUsageOnlyWhenComplete
+        tests:
+          - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions

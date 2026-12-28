@@ -184,3 +184,26 @@ sections:
               - CopilotCli_ReadVersionAsync_NonZeroExit_ThrowsWithStandardError
               - CopilotCli_ReadVersionAsync_CannotStart_ThrowsNamingTheCli
               - CopilotCli_ReadVersionAsync_ProbeQuotingASecret_IsRedacted
+
+          - id: AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed
+            title: >-
+              The unit shall state the first runtime version verified to honor a per-request limit on
+              model turns, and shall report a runtime as honoring it only when its version is known
+              and reaches that version.
+            justification: |
+              A runtime that predates the limit ignores the field the SDK sends, and a limit silently
+              ignored is worse than one refused: the caller believes a single-turn call cannot loop.
+              The gate is the first version verified, not the first that honors it: the opt-in live
+              suite sends an unlimited control request and then a request limited to zero model
+              turns, and credits a runtime only on positive evidence from the runtime itself: it took
+              the second request, made no model call, and ended it with an error it raised that names
+              the limit. A request refused inside the client or the SDK is never evidence. The
+              installed CLI that was probed made a model call, while the runtime bundled with the SDK
+              raised "Reached maxToolTurns (0) before completing the request". Until positive
+              evidence is recorded for a version, the option is declared for no runtime version. A
+              version below the gate, an unknown version, one that cannot be parsed and an unset
+              gate all fail closed, so a host on an unverified runtime is refused with the option
+              named rather than run without it.
+            tests:
+              - CopilotCli_HonorsMaxToolTurns_FailsClosedBelowUnknownOrUnsetGate
+              - CopilotCli_MaxToolTurnsMinimumVersion_IsTheVerifiedVersion_AndExcludesTheCliThatIgnoredIt

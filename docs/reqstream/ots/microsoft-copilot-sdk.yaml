@@ -214,14 +214,64 @@ sections:
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-InferenceOptions
             title: >-
-              The Copilot SDK shall carry a session's reasoning effort and context tier in the
-              session options it creates and resumes the session with.
+              The Copilot SDK shall carry a session's reasoning effort, context tier and model
+              capability override in the session options it creates and resumes the session with.
             justification: |
               Copilot applies effort and tier per session, through the inference options on the
-              options a session is created or resumed with. AgentKit's tests read both back from the
-              options the factory builds; the opt-in live suite creates sessions in each tier and
-              records the different limits the runtime then reports.
+              options a session is created or resumed with. The same options carry a capability
+              override that the SDK deep-merges over the runtime's own, which is how the catalog's
+              facts reach a session whose runtime could not fetch its own model list. AgentKit's tests
+              read each back from the options the factory builds; the opt-in live suite creates
+              sessions in each tier and records the different limits the runtime then reports, and
+              creates a session from a catalog selection to show the runtime accepts the override.
             tags: [ots]
             tests:
               - CopilotAgentFactory_BuildSessionConfig_Selection_SetsModelEffortAndTier
               - CopilotAgentFactory_ResumeAndEnginePaths_CarryTheSameSelection
+              - CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath
+
+          - id: AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits
+            title: >-
+              The Copilot SDK shall carry a per-request limit on model turns on a message and a
+              session's AI-credit limit in the options the session is created with, and the runtime
+              it provisions shall honor the turn limit.
+            justification: |
+              The Copilot SDK documents no per-response output limit, so a single call is bounded by
+              the two limits it does have. The turn limit travels on the request. The credit limit is
+              the session's: the SDK offers it in the session's creation options and in a later
+              session-options update, but cannot clear or restore it per request (a null patch is the
+              omitted field, which retains the current value), so it is applied once, in the creation
+              options, and is never a per-call option. The opt-in live suite shows the runtime
+              receives the creation-time limit: a ceiling below its documented minimum rides the create
+              request and the runtime itself refuses the session. A runtime that predates the turn
+              limit ignores the field, which would make a bound the caller relied on silent, so the
+              adapter declares the option only on a runtime version verified to honor it. The opt-in
+              live suite sends an unlimited control request and then a request limited to zero model
+              turns, and credits a runtime only on its own evidence that it took the request and ended
+              it with an error naming the limit, with no model call: the installed CLI that was
+              probed ignored the limit, and the runtime bundled with the SDK raised "Reached
+              maxToolTurns (0) before completing the request", which is what the version gate records.
+            tags: [ots]
+            tests:
+              - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
+              - CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
+
+          - id: AgentKit-OTS-MicrosoftCopilotSDK-CallReporting
+            title: >-
+              The Copilot SDK shall report a session's tools, each model call's usage and the
+              session's start as data the library can read: the tool listing on request, and the
+              model, tokens, finish reason and runtime version as events.
+            justification: |
+              An auditable call needs facts only the runtime has: which model answered, how many
+              tokens it counted, how the call ended, and which runtime version ran it. They arrive as
+              session events, which the library reads and never estimates, and a figure an event does
+              not carry is recorded as not reported. The no-tools posture needs the runtime's own list
+              of the tools a session exposes, because the allow-list's meaning when empty is not
+              documented; the listing is read after the session is created. The opt-in live suite shows
+              the listing is empty for a no-tools session and that the events carry the figures the
+              metadata reports.
+            tags: [ots]
+            tests:
+              - CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone
+              - CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts
+              - CopilotProviderSession_Send_ReportsTheCallMetadata

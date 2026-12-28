@@ -1,0 +1,177 @@
+---
+# Software Unit Requirements for ProviderCompletion
+#
+# These requirements describe the design-level behavior of the ProviderCompletion unit: single,
+# tool-free model calls over any provider session factory, in an untyped form and in a typed form that
+# reads the reply as a validated object with a bounded same-session correction loop.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: ProviderCompletion Requirements
+        requirements:
+          - id: AgentKitCore-ProviderCompletion-ToolFreeSingleCall
+            title: >-
+              The unit shall complete a call by creating a session from a seed with an empty tool list and
+              no history, sending once, returning the reply with the call's metadata, and disposing the
+              session, and shall seed no instruction when the instructions are blank.
+            justification: |
+              A completion exists to process text that may be hostile. A session with no tools gives the
+              model nothing to call, so text it was handed can steer only the words it writes back, and a
+              session used for one call and released keeps no conversation for later text to build on.
+              Blank instructions are no instruction: the seed carries null so an adapter adds no empty
+              system message. Whether an adapter truly exposes no tools to its provider for an empty tool
+              list is that adapter's documented guarantee, which this unit does not claim for it.
+            tests:
+              - ProviderCompletion_CompleteAsync_CreatesAToolFreeSessionSendsOnceAndDisposes
+              - ProviderCompletion_CompleteAsync_BlankInstructions_SeedCarriesNull
+              - AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection
+
+          - id: AgentKitCore-ProviderCompletion-InputIsOnlyTheUserMessage
+            title: >-
+              The unit shall send the input only as the user message, never as part of the instructions,
+              and shall state the schema of a typed call in the instructions, derived with the caller's
+              serializer options.
+            justification: |
+              The instructions are the application's own and are trusted; the input is not. Concatenating
+              the input into the instructions would let hostile text speak with the application's
+              authority. The schema is also the application's, so it belongs with the instructions, and
+              deriving it with the caller's serializer options keeps the schema the model is shown and
+              the reading of its reply in agreement.
+            tests:
+              - ProviderCompletion_CompleteAsync_InputIsNeverPartOfTheInstructions
+              - ProviderCompletion_CompleteAsyncOfT_ValidFirstReply_ReturnsTheValueFromOneAttempt
+              - ProviderCompletion_CompleteAsyncOfT_SerializerOptions_ShapeTheSchemaAndReading
+              - AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection
+
+          - id: AgentKitCore-ProviderCompletion-HonorsOrRefusesOptionsBeforeSending
+            title: >-
+              The unit shall prepare the caller's options once against the factory's declared capabilities
+              before creating any session, shall pass the prepared snapshot to the session, and shall
+              refuse an option the factory does not declare, or a value outside the limits it declares,
+              so that nothing is created and nothing is sent, and shall still refuse from the session's
+              own declaration, before sending and disposing the session, when a session disagrees with
+              its factory.
+            justification: |
+              An option is honored or refused, never silently ignored, and the refusal is cheapest when
+              nothing exists yet. The factory declares what its sessions honor without creating one, so
+              the one preparation runs first: no session is created, no provider is contacted and
+              nothing needs releasing. A factory that declares nothing refuses every option and still
+              serves a plain call. The session prepares the call again with its own declaration, as
+              defense in depth: a session that disagrees with its factory would otherwise drop the
+              option, and the result would be recorded as a call that ran with it. The in-memory
+              factory, which honors nothing, shows an option refused rather than dropped.
+            tests:
+              - ProviderCompletion_CompleteAsync_OptionsReachTheSession
+              - ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsync_SeedOutsideTheDeclaredRange_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall
+              - ProviderCompletion_CompleteAsync_SessionDisagreesWithFactory_SessionRefusesBeforeSendingAndDisposes
+              - ProviderCompletion_CompleteAsync_InMemoryFactory_RefusesAnyOption
+              - ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeCreatingASession
+
+          - id: AgentKitCore-ProviderCompletion-ChoosesEnforcementMode
+            title: >-
+              The unit shall ask a provider whose factory declares native JSON-schema support to enforce
+              the schema unless the caller prefers the prompt, shall otherwise state the schema in the
+              instructions alone and request no JSON response format, shall refuse before creating any
+              session a native preference the provider cannot honor, shall choose the mode from the
+              factory's declaration without creating a session, and shall record the mode on the
+              metadata.
+            justification: |
+              Native enforcement constrains the reply at the provider, but only some providers offer it.
+              The choice follows what the factory declares, so the same call works on both kinds, and a
+              caller who requires native enforcement is refused rather than quietly given prompt-only
+              behavior. Because the declaration is readable without a session, the mode is known, and a
+              native requirement the provider cannot meet is refused, before anything is created or
+              sent. Either way the reply is validated here, and the recorded mode tells an auditor which
+              guarantee applied.
+            tests:
+              - ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema
+              - ProviderCompletion_CompleteAsyncOfT_PromptOnlyProvider_UsesPromptMode
+              - ProviderCompletion_CompleteAsyncOfT_Preference_IsHonoredOrRefusedBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_ModeIsChosenFromTheFactoryDeclaration
+
+          - id: AgentKitCore-ProviderCompletion-FailsBeforeCreatingASession
+            title: >-
+              The unit shall refuse an out-of-range option, a typed call whose options already set a
+              response format, a type that is not a JSON object, an explicit schema name that is invalid,
+              an option the factory does not declare and a value outside the limits it declares before
+              creating any session.
+            justification: |
+              These mistakes are known before anything is created, so they cost nothing to refuse: no
+              session exists to release and nothing reaches a provider. What the factory honors is part
+              of what is known, because the factory declares it without creating a session. A typed call
+              owns the response format, so one the caller set would be overwritten or contradict it, and
+              a type or a schema name the contract cannot use would otherwise fail halfway through a call.
+            tests:
+              - ProviderCompletion_CompleteAsync_InvalidOption_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_NonObjectType_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_ExplicitInvalidSchemaName_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_CallerResponseFormat_IsRefused
+              - ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession
+              - ProviderCompletion_CompleteAsyncOfT_UnsupportedOption_ThrowsBeforeCreatingASession
+
+          - id: AgentKitCore-ProviderCompletion-CorrectsInTheSameSession
+            title: >-
+              The unit shall answer an invalid reply in the same session with a fixed correction message
+              built from the validation templates and declared names, containing no text from the input
+              or the reply, bounded in size however many or however long the problems are, and shall
+              treat a caller's business-rule message as a correction.
+            justification: |
+              Asking the model to fix its reply in the same session keeps the context that produced it.
+              The correction is the one place where text could travel from one step to the next, so it is
+              built only from fixed templates and declared names: a reply that echoes the hostile input, or
+              a property name an attacker planted, cannot be carried back to the model. Its size is
+              bounded too, so a caller rule that returns a great many long messages cannot make the
+              correction, which is sent to the model and billed, grow with it. The exception to the fixed
+              text is a message from the caller's own validation rule, which is the caller's responsibility.
+            tests:
+              - ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText
+              - ProviderCompletion_CompleteAsyncOfT_HugeCallerRuleList_CorrectionSentToTheModelIsBounded
+              - ProviderCompletion_CompleteAsyncOfT_BusinessRule_DrivesACorrection
+              - AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection
+
+          - id: AgentKitCore-ProviderCompletion-BoundsAndRecordsEveryAttempt
+            title: >-
+              The unit shall make at most the configured number of corrections, 2 by default and between
+              0 and 10, shall record every attempt with the metadata of its own call, and shall throw a
+              typed exception carrying every attempt when none was valid.
+            justification: |
+              A loop that could run without limit would spend the caller's budget on a model that will not
+              comply. The bound is explicit and the first reply is the only one when it is zero. Every
+              attempt is recorded with its own metadata so the cost and behavior of each call can be
+              audited, and the exception on exhaustion carries them all with a message holding only
+              counts, so a failure cannot leak the reply it rejected.
+            tests:
+              - ProviderCompletion_CompleteAsyncOfT_NeverValid_ThrowsTheTypedExceptionWithEveryAttempt
+              - StructuredOutputOptions_MaxCorrections_DefaultsToTwoAndIsRangeChecked
+              - ProviderCompletion_CompleteAsyncOfT_EveryAttemptKeepsItsOwnMetadata
+
+          - id: AgentKitCore-ProviderCompletion-ReleasesTheSessionAndHonorsCancellation
+            title: >-
+              The unit shall dispose the session it created whether the call succeeds, is refused by the
+              session or is canceled, shall pass the cancellation token to the session, and shall check
+              it before each attempt of a typed call.
+            justification: |
+              A session left undisposed against a real provider holds a conversation open and goes on
+              being billed for. Because the session is created inside the call, releasing it is the
+              call's own duty, and a caller that gives up between a reply and its correction must not
+              have another request sent on its behalf. A call the factory's declaration refuses has no
+              session to release, because none was created.
+            tests:
+              - ProviderCompletion_CompleteAsync_Canceled_Throws
+              - ProviderCompletion_CompleteAsyncOfT_CanceledBetweenAttempts_StopsAndDisposes
+              - ProviderCompletion_CompleteAsync_SessionDisagreesWithFactory_SessionRefusesBeforeSendingAndDisposes
+
+          - id: AgentKitCore-ProviderCompletion-RejectsNullArguments
+            title: >-
+              The unit shall reject a null factory, a null instruction text and a null input in both the
+              untyped and the typed form.
+            justification: |
+              A missing factory, instruction or input is a composition mistake in the host. Refusing it at
+              the call names the mistake before a session is created, rather than leaving a null to be
+              sent to a provider.
+            tests:
+              - ProviderCompletion_CompleteAsync_NullArguments_Throw
+              - ProviderCompletion_CompleteAsyncOfT_NullArguments_Throw

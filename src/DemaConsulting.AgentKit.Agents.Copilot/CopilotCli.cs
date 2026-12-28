@@ -142,6 +142,70 @@ public static partial class CopilotCli
     public static Version MinimumVersion { get; } = new(1, 0, 113);
 
     /// <summary>
+    ///     Gets the oldest Copilot runtime version known to honor a per-request tool-turn limit
+    ///     (<c>MessageOptions.MaxToolTurns</c>), or <see langword="null"/> when no version has been
+    ///     verified to.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>Fails closed.</b> The SDK sends the limit on the wire, but a runtime that predates the field
+    ///     ignores it, and a limit silently ignored is worse than a limit refused: the caller believes a
+    ///     single-turn call cannot loop. So <see cref="CopilotProviderSession"/> declares the
+    ///     <c>ProviderCallOption.MaxToolTurns</c> capability only for a runtime at or above this
+    ///     version, and refuses the option before anything is sent otherwise. While this is
+    ///     <see langword="null"/> the capability is never declared.
+    ///     </para>
+    ///     <para>
+    ///     <b>Set from evidence, and the evidence is positive.</b> The opt-in live suite first sends an
+    ///     unlimited control request, which must make a model call, then a request limited to zero model
+    ///     turns. It credits a runtime with honoring the field only on the runtime's own words: the runtime
+    ///     took the request (it raised the user-message event), made no model call, and ended it with a
+    ///     session error it raised that names the limit. A request refused inside the client or the SDK,
+    ///     or a missing model call the runtime never explained, is inconclusive and never honored.
+    ///     Measured with that probe: Copilot CLI 1.0.114 (the installed CLI the suite ran against) made a
+    ///     model call and answered, so it ignores the field; the runtime bundled with SDK 2.0.16, 1.0.129,
+    ///     made none and raised "Execution failed: Reached maxToolTurns (0) before completing the request",
+    ///     so it received and enforced the field. Versions in between were not probed and are refused,
+    ///     which is the safe side: the gate is the first version <em>verified</em>, not the first that
+    ///     honors it. The gate moves only when this probe has passed on the version it names; if the probe
+    ///     cannot show positive evidence the gate is <see langword="null"/> and the capability is declared
+    ///     for no runtime.
+    ///     </para>
+    /// </remarks>
+    internal static Version? MaxToolTurnsMinimumVersion { get; } = new(1, 0, 129);
+
+    /// <summary>
+    ///     Determines whether a Copilot runtime version is verified to honor a per-request tool-turn
+    ///     limit.
+    /// </summary>
+    /// <param name="runtimeVersion">
+    ///     The version the runtime reported (<see cref="CopilotRuntime.RuntimeVersion"/>), or
+    ///     <see langword="null"/>/empty when it reported none.
+    /// </param>
+    /// <returns>
+    ///     <see langword="true"/> only when <see cref="MaxToolTurnsMinimumVersion"/> is set and the runtime
+    ///     reported a version at or above it; <see langword="false"/> otherwise, including for an unknown version
+    ///     or one that cannot be parsed.
+    /// </returns>
+    internal static bool HonorsMaxToolTurns(string? runtimeVersion) =>
+        HonorsMaxToolTurns(runtimeVersion, MaxToolTurnsMinimumVersion);
+
+    /// <summary>
+    ///     Determines whether a runtime version reaches a given tool-turn gate.
+    /// </summary>
+    /// <remarks>
+    ///     The rule behind <see cref="HonorsMaxToolTurns(string?)"/> with the gate as a parameter, so
+    ///     the comparison is testable while the shipped gate is still unset.
+    /// </remarks>
+    /// <param name="runtimeVersion">The version the runtime reported, if any.</param>
+    /// <param name="gate">The first version known to honor the limit, or <see langword="null"/> for none.</param>
+    /// <returns><see langword="true"/> only when the gate is set and the version reaches it.</returns>
+    internal static bool HonorsMaxToolTurns(string? runtimeVersion, Version? gate) =>
+        gate is not null
+        && ParseVersion(runtimeVersion) is { } version
+        && version >= gate;
+
+    /// <summary>
     ///     Gets how long the version probe may run before it is stopped.
     /// </summary>
     /// <remarks>

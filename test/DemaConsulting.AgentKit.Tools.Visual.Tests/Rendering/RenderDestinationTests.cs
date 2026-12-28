@@ -1,4 +1,5 @@
 using DemaConsulting.AgentKit.Core;
+using DemaConsulting.AgentKit.Tools.Visual.Image;
 using DemaConsulting.AgentKit.Tools.Visual.Rendering;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Rendering;
@@ -18,6 +19,62 @@ public class RenderDestinationTests
     ///     A byte sequence standing in for an encoded picture.
     /// </summary>
     private static readonly byte[] Picture = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    /// <summary>
+    ///     Proves the shared normalization removes surrounding whitespace and nothing else.
+    /// </summary>
+    /// <param name="input">The name as supplied.</param>
+    /// <param name="expected">The name as normalized.</param>
+    [Theory]
+    [InlineData(" flow.png ", "flow.png")]
+    [InlineData("flow.png", "flow.png")]
+    [InlineData("\tsub dir/flow.png\r\n", "sub dir/flow.png")]
+    [InlineData("   ", "")]
+    [InlineData("", "")]
+    public void RenderDestination_Normalize_RemovesSurroundingWhitespaceOnly(string input, string expected)
+    {
+        // Act and assert: one rule for every output name
+        Assert.Equal(expected, RenderDestination.Normalize(input));
+    }
+
+    /// <summary>
+    ///     Proves normalizing a null name is refused.
+    /// </summary>
+    [Fact]
+    public void RenderDestination_Normalize_NullName_Throws()
+    {
+        // Act and assert: a null name is a caller defect
+        Assert.Throws<ArgumentNullException>(() => RenderDestination.Normalize(null!));
+    }
+
+    /// <summary>
+    ///     Proves the image destination shares the normalization: it judges and resolves a padded
+    ///     name exactly as <see cref="RenderDestination"/> does.
+    /// </summary>
+    [Fact]
+    public void ImageDestination_NamesPngAndTryResolve_PaddedName_AgreeWithRenderDestination()
+    {
+        // Arrange: a writable workspace
+        using var fixture = new TempDirectoryFixture();
+        var policy = RenderSamples.Policy(fixture.Root);
+
+        // Act: both helpers resolve the same padded name
+        var namesPng = ImageDestination.NamesPng(" flow.png ");
+        var imageResolved = ImageDestination.TryResolve(policy, " flow.png ", out var image, out _);
+        var renderResolved = RenderDestination.TryResolve(policy, " flow.png ", out var render, out _);
+
+        // Assert: one answer, one real path, one reported name
+        Assert.True(namesPng);
+        Assert.True(imageResolved);
+        Assert.True(renderResolved);
+        Assert.NotNull(image);
+        Assert.NotNull(render);
+        Assert.Equal(render.RealPath, image.RealPath);
+        Assert.Equal(render.Reported, image.Reported);
+        Assert.Equal("flow.png", image.Reported);
+        Assert.False(ImageDestination.NamesPng(" flow.jpg "));
+        Assert.False(ImageDestination.NamesPng("   "));
+    }
 
     /// <summary>
     ///     Proves a destination not named as a PNG file is refused before any policy decision.

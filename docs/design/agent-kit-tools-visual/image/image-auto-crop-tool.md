@@ -61,6 +61,10 @@ shape replaced by the padding's, so a model that has learned one tool has learne
    negative value must still be told.
 3. `destination` named but not a `.png` → `InvalidRequest`. Judged before any policy decision,
    because a destination that cannot truthfully hold PNG bytes is a contradiction in the request.
+   The destination is trimmed once through `RenderDestination.Normalize` (the rule `diagram_render`
+   uses), and that value feeds this check, step 8's checks, the write and the reported name, so
+   `" panel.png "` is `panel.png` everywhere and no step judges a different string from the one
+   written.
 4. `policy.TryResolveRead` → `PathNotPermitted` carrying the policy's own disclosure.
 5. `Directory.Exists` → `InvalidRequest`.
 6. `ImageMediaTypes.TryResolveCroppableMediaType` → the family's own refusal for a type no region

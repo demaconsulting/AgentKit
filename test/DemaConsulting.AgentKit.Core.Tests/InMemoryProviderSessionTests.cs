@@ -200,4 +200,108 @@ public class InMemoryProviderSessionTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() =>
             session.SendAsync("hi", TestContext.Current.CancellationToken));
     }
+
+    /// <summary>
+    ///     Proves a responder that supplies no metadata is described as in-memory with real timings,
+    ///     and every other fact explicitly not reported.
+    /// </summary>
+    [Fact]
+    public async Task InMemoryProviderSession_Send_NoResponderMetadata_IsDescribedAsInMemory()
+    {
+        // Arrange: a responder that returns a bare turn
+        var seed = new ProviderSessionSeed(null, [], []);
+        await using var session = new InMemoryProviderSession(seed, _ => new ProviderTurn("x"), 1000);
+        var before = DateTimeOffset.UtcNow;
+
+        // Act
+        var turn = await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("in-memory", turn.Metadata.Provider);
+        Assert.True(turn.Metadata.StartedAt >= before);
+        Assert.True(turn.Metadata.Duration >= TimeSpan.Zero);
+        Assert.Null(turn.Metadata.ModelId);
+        Assert.False(turn.Metadata.Usage.IsReported);
+        Assert.Null(turn.Metadata.FinishReason);
+    }
+
+    /// <summary>
+    ///     Proves metadata a responder supplies is kept, so a test can script what an auditor reads.
+    /// </summary>
+    [Fact]
+    public async Task InMemoryProviderSession_Send_ResponderMetadata_IsKept()
+    {
+        // Arrange
+        var scripted = new ProviderCallMetadata { Provider = "scripted", ModelId = "m", Usage = new ProviderTokenUsage(3, 4) };
+        var seed = new ProviderSessionSeed(null, [], []);
+        await using var session = new InMemoryProviderSession(seed, _ => new ProviderTurn("x", null, scripted), 1000);
+
+        // Act
+        var turn = await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Same(scripted, turn.Metadata);
+    }
+
+    /// <summary>
+    ///     Proves metadata a responder supplies is kept even when it equals the unreported default, so a
+    ///     responder that scripts <c>Unreported()</c> (provider "unknown") is not rewritten as in-memory.
+    /// </summary>
+    [Fact]
+    public async Task InMemoryProviderSession_Send_ExplicitUnreportedMetadata_IsKept()
+    {
+        // Arrange: a responder that explicitly supplies the unreported record, equal by value to the default
+        var scripted = ProviderCallMetadata.Unreported();
+        var seed = new ProviderSessionSeed(null, [], []);
+        await using var session = new InMemoryProviderSession(seed, _ => new ProviderTurn("x", null, scripted), 1000);
+
+        // Act
+        var turn = await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Assert: the supplied record, not the in-memory description
+        Assert.Same(scripted, turn.Metadata);
+        Assert.Equal("unknown", turn.Metadata.Provider);
+    }
+
+    /// <summary>
+    ///     Proves the in-memory session declares no option, so an option is refused rather than ignored.
+    /// </summary>
+    [Fact]
+    public async Task InMemoryProviderSession_Capabilities_DeclareNoOption()
+    {
+        // Arrange
+        IProviderSession session = new InMemoryProviderSession(
+            new ProviderSessionSeed(null, [], []),
+            _ => new ProviderTurn("x"),
+            1000);
+
+        // Act and assert
+        Assert.Equal("in-memory", session.Capabilities.Provider);
+        Assert.Empty(session.Capabilities.Supported);
+        await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
+            () => session.SendAsync("hi", new ProviderCallOptions { MaxOutputTokens = 5 }, TestContext.Current.CancellationToken));
+        Assert.Equal(0, ((InMemoryProviderSession)session).TurnCount);
+    }
+
+    /// <summary>
+    ///     Proves the in-memory factory declares no option, exactly as its sessions do, and that
+    ///     reading the declaration creates no session.
+    /// </summary>
+    [Fact]
+    public void InMemoryProviderSessionFactory_Capabilities_DeclaresNothing()
+    {
+        // Arrange
+        var factory = new InMemoryProviderSessionFactory();
+
+        // Act
+        var capabilities = ((IProviderSessionFactory)factory).Capabilities;
+
+        // Assert: nothing declared, no session created, and the same as a session's declaration
+        Assert.Equal("in-memory", capabilities.Provider);
+        Assert.Empty(capabilities.Supported);
+        Assert.Empty(factory.Sessions);
+        Assert.Same(
+            capabilities,
+            new InMemoryProviderSession(new ProviderSessionSeed(null, [], []), _ => new ProviderTurn("x"), 1000).Capabilities);
+    }
 }

@@ -19,8 +19,11 @@ not referenced directly: AgentKitAgentsChatClient receives it transitively throu
 
 ### Integration Pattern
 
-`ChatClientProviderSessionFactory` constructs a `FunctionInvokingChatClient` for each session it
-creates and places AgentKit's own prompt-size recorder beneath it. Neither wrapper is disposed by the
+`ChatClientProviderSessionFactory` constructs one `FunctionInvokingChatClient`, shared by every session it
+creates, and places AgentKit's own request-fact recorder beneath it. The loop reuses the options it was
+given for each request of a turn, copying them as it goes while keeping their additional properties, which
+is how the per-turn capture a session passes in the options reaches the recorder on every request. Neither
+wrapper is disposed by the
 session: the client at the bottom of the chain is the application's and outlives every session a
 rotation creates. `ChatClientAgentFactory` extends `ChatClientBuilder` with its decorator
 registrations and inspects the built pipeline for a `FunctionInvokingChatClient` to keep the

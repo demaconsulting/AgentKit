@@ -35,8 +35,9 @@ can see and a race test could only fail to disprove. The isolation scenario prov
 that is deterministic — that two sessions do not share a reading — without claiming to prove the
 rest.
 
-Unit tests reside in `ChatClientProviderSessionFactoryTests.cs`, with the recording client in
-`RecordingChatClient.cs`, both within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
+Unit tests reside in `ChatClientProviderSessionFactoryTests.cs` — plus the capability and completion
+scenarios in `ChatClientProviderSessionCallTests.cs` — with the recording client in
+`RecordingChatClient.cs`, all within the `DemaConsulting.AgentKit.Agents.ChatClient.Tests` project.
 
 ### Test Environment
 
@@ -55,7 +56,12 @@ any two creations yielding the same session, any seeded tool that is declared bu
 occupancy that is a total across a turn's requests rather than its last prompt, any replacement
 reporting a figure its predecessor left behind, any turn reaching the provider without the selected
 model or effort, or any invalid argument, any selection the client cannot apply, or any selection
-whose window differs from the stated window, accepted rather than refused constitutes a failure.
+whose window differs from a stated window, accepted rather than refused, any factory without a window
+refused, or any declared capability profile other than the one the host gave (or none), any option or limit
+inferred from the name the client reports, any session whose profile is not the factory's own instance, any
+profile declaring a tool-turn ceiling accepted, any usage requirement that does not default from the window or
+cannot be overridden either way, or any seed outside a declared range that reaches a session or the wire
+constitutes a failure.
 
 ### Test Scenarios
 
@@ -72,13 +78,14 @@ client. The second scenario creates two sessions, takes a turn on each, and asse
 sessions holding separate conversations carried on the one client — which is exactly what a rotation
 asks for and what a factory returning a cached session would break.
 
-#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline: Both Placements, One Per Session
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline: Both Placements, Built Once
 
 **Tests**:
 
 - `ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript`
 - `ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum`
 - `ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing`
+- `ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns`
 
 The first scenario seeds a tool that records being run and scripts a provider that calls it and then
 answers. It asserts the tool ran once, that a further request carried the result back to the
@@ -91,11 +98,13 @@ and the response the loop returns reports 250. It asserts two requests were made
 is 150, and — explicitly — that it is not 250, so the reading an implementation taking
 `ChatResponse.Usage` would produce is named rather than merely absent.
 
-The third scenario proves the pipeline belongs to the session rather than to the factory. A first
-session takes a turn reporting a figure, is released, and a replacement is created from the same
+The third scenario proves the occupancy belongs to the session rather than to anything the sessions share.
+A first session takes a turn reporting a figure, is released, and a replacement is created from the same
 factory as a rotation would; the scenario asserts the predecessor's figure and then the
-replacement's zero. A shared recorder would hand the replacement the figure that provoked the
-rotation, so the engine would rotate a session that had sent nothing, again and again.
+replacement's zero. A figure held anywhere shared would hand the replacement the figure that provoked the
+rotation, so the engine would rotate a session that had sent nothing, again and again. The fourth takes
+two sessions from one factory, which share one pipeline, has each take a turn reporting a different
+figure, and asserts each reports only its own turn's usage on its metadata and its occupancy.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-SeedsTheCreatedSession: The Seed Reaches the Session
 
@@ -115,11 +124,60 @@ other scenario here would notice.
 - `ChatClientProviderSessionFactory_CreateAsync_NullSeed_Throws`
 - `ChatClientProviderSessionFactory_CreateAsync_Canceled_Throws`
 
-Error paths and boundary values. A missing client and a window of zero or a negative window are
-refused where the application configured its provider — which is the only place either can be
+Error paths and boundary values. A missing client and a window that is given as zero or a negative
+are refused where the application configured its provider — which is the only place either can be
 supplied, because the session's own constructor is internal; a missing seed is refused rather than
 turned into a session starting from nothing; and a canceled creation yields no session, so a canceled
-rotation leaves nothing unowned.
+rotation leaves nothing unowned. A window that is simply not given is not among them; it is the next
+scenario.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow: No Window Is a Valid Configuration
+
+**Test**: `ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone`
+
+Builds a factory with no window, and a second one with no window beside a selection that carries one
+over a client that applies it, and asserts both are accepted and report no window. A session created
+from the first reports no window and a reading against the largest representable one, so it never
+reaches a rotation threshold. The same scenario asserts a window of zero is still refused when given,
+so making the window optional did not make the validation optional.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions: The Host's Declaration Is Visible
+
+**Tests**:
+
+- `ChatClientProviderSessionFactory_Capabilities_ExplicitProfileIsPassedThrough_AndUnknownDeclaresNone`
+- `ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama`
+- `ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession`
+- `ChatClientProviderSession_Send_MaxToolTurns_IsRefusedAndCannotBeDeclared`
+- `ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd`
+
+The first builds factories over clients publishing the provider names "acme" and `ollama` and asserts the
+profile the host supplied is returned as the very same instance, that a factory given no profile declares no
+option whatever the client's name, and that a client publishing nothing is named "unknown". The second is a
+theory over provider names, `ollama` in several letter cases among them: with no profile the declaration is
+empty, carries the unlimited seed range, refuses a seed through `Prepare` with
+`ProviderOptionNotSupportedException` and leaves plain text alone, by the factory's `Capabilities` alone,
+before any session exists. The third creates two sessions and asserts the factory and both sessions hold
+the same profile instance. The fourth builds a factory with a profile declaring the tool-turn ceiling and
+asserts the constructor refuses it. The fifth runs the tool-free completion API over a factory with a
+profile declaring every option and no window and asserts no tool reached the client, the instructions
+traveled as the system message while the input traveled only as the user message, and the metadata
+carried the usage and the sent options. The first, fifth and, for the session-side refusal, the fourth are
+in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
+
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession: Usage Defaults From the Window
+
+**Tests**:
+
+- `ChatClientProviderSessionFactory_Constructor_RequireUsage_DefaultsFromTheWindow`
+- `ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings`
+
+Behavioral, over a client that answers without reporting usage. A factory built with a window and no
+`requireUsage` setting yields sessions that refuse the first turn with `InvalidOperationException`; one built
+with no window yields sessions that accept the same answer with usage recorded as not reported. An explicit
+`false` accepts with a window, and an explicit `true` refuses with none, so the setting overrides the
+default either way. The second scenario, which shares the test file of the session, shows the refusal naming
+`requireUsage` and `windowTokens`.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-PromotesToolReturnedImages: A Returned Image Is Seen
 

@@ -79,7 +79,7 @@
        only in a project that references the SDK directly. The version matches the library's own
        reference. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Copilot.SDK" Version="2.0.1" />
+    <PackageReference Include="Microsoft.Copilot.SDK" Version="2.0.16" />
   </ItemGroup>
 
   <!-- Project References -->

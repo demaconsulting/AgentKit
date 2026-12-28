@@ -26,9 +26,11 @@ Unit tests reside in `ChatClientAgentFactoryTests.cs`, with the scripted client 
 
 ### Acceptance Criteria
 
-A unit test run passes when all fifteen tests below pass without error or exception beyond those
+A unit test run passes when all seventeen tests below pass without error or exception beyond those
 explicitly asserted. Any wrapped client that is not an `ImagePromotingChatClient`, any invalid
-argument that is accepted rather than refused, any host-built pipeline in which a tool-returned image
+argument that is accepted rather than refused, any empty tool list refused or any tool definition
+reaching the provider from an agent built with none, any tool not offered when a list is given, any
+host-built pipeline in which a tool-returned image
 does not reach the inner client on a user message, any misplaced decorator that is built rather
 than refused, any request that reaches the client without the selected model, effort or output
 limit, or any selection an `IChatClient` cannot apply — including a context window the client does
@@ -54,14 +56,29 @@ Error path: an agent with no client to talk to cannot be built, so a null client
 #### AgentKitAgentsChatClient-ChatClientAgentFactory-RejectsInvalidToolList: A Malformed Tool List Is Refused
 
 **Tests**: `ChatClientAgentFactory_Create_NullTools_Throws`,
-`ChatClientAgentFactory_Create_EmptyTools_Throws`,
 `ChatClientAgentFactory_Create_NullToolEntry_Throws`,
 `ChatClientAgentFactory_Create_DuplicateToolNames_Throws`
 
-Four error paths: a null tool list and a null entry are refused with `ArgumentNullException`; an
-empty list and two tools sharing a name are refused with `ArgumentException`, the latter naming the
-colliding tool. Together they confirm a malformed tool list is refused where the host wrote it rather
-than discovered from a model's undefined choice later.
+Three error paths: a null tool list and a null entry are refused with `ArgumentNullException`, and
+two tools sharing a name are refused with `ArgumentException` naming the colliding tool. Together they
+confirm a malformed tool list is refused where the host wrote it rather than discovered from a
+model's undefined choice later. An empty list is deliberately not among them; it is the subject of
+the next scenario.
+
+#### AgentKitAgentsChatClient-ChatClientAgentFactory-EmptyToolsIsTheNoToolsPosture: An Empty List Sends No Tools
+
+**Tests**:
+
+- `ChatClientAgentFactory_Create_EmptyTools_BuildsAnAgent`
+- `ChatClientAgentFactory_Create_EmptyTools_SendsNoToolDefinitionsToTheProvider`
+- `ChatClientAgentFactory_Create_WithTools_OffersThemToTheProvider`
+
+The first builds an agent from an empty list and asserts it is accepted. The second runs such an agent
+once over a recording provider and asserts the single request that reached the provider declared no
+tools at all — not an empty list, because a provider could still serialize one as a tool declaration —
+which is the guarantee a call over untrusted text depends on. The third is its counterpart: an agent
+built with one tool still offers it to the provider, so the guarantee cannot pass by dropping tools
+everywhere.
 
 #### AgentKitAgentsChatClient-ChatClientAgentFactory-UseImagePromotion: The Builder Extension Promotes Beneath Function Invocation
 

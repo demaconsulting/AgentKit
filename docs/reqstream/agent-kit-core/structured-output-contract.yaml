@@ -1,0 +1,109 @@
+---
+# Software Unit Requirements for StructuredOutputContract
+#
+# These requirements describe the design-level behavior of the StructuredOutputContract unit: the single
+# strict contract, derived from one serializer configuration, that a structured reply is read with and
+# that the schema sent to the provider is exported from.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: StructuredOutputContract Requirements
+        requirements:
+          - id: AgentKitCore-StructuredOutputContract-StrictSchema
+            title: >-
+              The unit shall export from a type a schema whose root is a closed object that lists
+              every member as required, including a member the C# type leaves optional, whose
+              enumerations list their names, and which carries a description attribute as a
+              description.
+            justification: |
+              Providers that enforce a schema accept only a strict subset, and a reply that may omit
+              a member cannot be told apart from one that forgot it. A member whose value may be
+              absent is expressed as nullable instead, so the model must always state it and a
+              missing member is always an error.
+            tests:
+              - StructuredOutputContract_Create_SchemaIsStrict_AndOptionalCSharpMembersAreRequired
+
+          - id: AgentKitCore-StructuredOutputContract-SchemaAndReplyAgree
+            title: >-
+              The unit shall derive the schema and the deserialization metadata from the same strict
+              configuration, so that a member the schema requires is rejected when absent from a
+              reply, a member the serializer ignores is not required, and a caller's source-generated
+              resolver is subject to the same contract.
+            justification: |
+              The schema sent to the provider and the gate the reply passes through must not disagree.
+              Wrapping the caller's resolver, rather than relying on reflection, keeps that true for
+              the resolvers applications actually use.
+            tests:
+              - StructuredOutputContract_Create_SchemaAndDeserializerAgree
+              - StructuredOutputContract_Create_IgnoredMember_IsNotRequired
+              - StructuredOutputContract_Create_SourceGeneratedResolver_ContractStillApplies
+
+          - id: AgentKitCore-StructuredOutputContract-StrictSerializerOptions
+            title: >-
+              The unit shall build the options a reply is read with as a copy of the caller's options
+              that is strict, leaving the caller's options unchanged.
+            justification: |
+              The reading must not be more forgiving than the schema. A strict copy makes the
+              serializer an authoritative check, while leaving the original untouched protects the
+              application code that shares it.
+            tests:
+              - StructuredOutputContract_Create_CopiesCallerOptionsWithoutMutatingThem
+
+          - id: AgentKitCore-StructuredOutputContract-DetachedSchema
+            title: >-
+              The unit shall export a schema that is independent of the document it was produced from
+              and survives the disposal of that document, and that a prepared copy reproduces exactly.
+            justification: |
+              The schema is held for the life of a call and copied into the provider request. A schema
+              that still pointed at a disposable backing document would fail unpredictably.
+            tests:
+              - StructuredOutputContract_Create_SchemaIsDetached
+
+          - id: AgentKitCore-StructuredOutputContract-SchemaName
+            title: >-
+              The unit shall derive the schema name from the type's name with every character other
+              than a letter, digit, underscore or hyphen replaced and shall reject, never replace,
+              an explicit name outside one to 64 of those characters.
+            justification: |
+              Providers constrain the schema name. A deterministic cleanup means a type name never
+              fails a correct call, while an explicit name the caller chose is either used exactly or
+              rejected before anything is sent.
+            tests:
+              - StructuredOutputContract_Create_GeneratedName_IsSanitizedFromTheClrName
+              - StructuredOutputContract_Create_ExplicitName_IsValidatedNotReplaced
+
+          - id: AgentKitCore-StructuredOutputContract-RefusesUnreadableShapes
+            title: >-
+              The unit shall refuse with a not-supported exception a type with an extension-data
+              member, and a type with a member that is written but cannot be read back.
+            justification: |
+              Extension data would accept the unknown members the contract refuses, and a
+              serialization-only member would make the schema ask for data deserialization ignores.
+              Refusing them when the contract is built, before a session exists, turns a silent
+              mismatch into an immediate message.
+            tests:
+              - StructuredOutputContract_Create_ExtensionData_IsRejected
+              - StructuredOutputContract_Create_SerializationOnlyMember_IsRejected
+
+          - id: AgentKitCore-StructuredOutputContract-RequiresObjectRoot
+            title: >-
+              The unit shall refuse with a not-supported exception a type whose root does not
+              serialize as a JSON object.
+            justification: |
+              Structured-output providers require an object at the root, and a reply that is a bare
+              value or an array cannot be told from prose. Refusing such a type up front tells the
+              caller to wrap it in an object.
+            tests:
+              - StructuredOutputContract_Create_NonObjectRoot_IsRejected
+
+          - id: AgentKitCore-StructuredOutputContract-FrameworkTypes
+            title: >-
+              The unit shall accept a recursive type and date and identifier members, using the
+              framework's own schema and reading for them.
+            justification: |
+              These shapes are ordinary in real types, and the framework already describes and reads
+              them correctly; the contract adds no refusal beyond the ones it needs.
+            tests:
+              - StructuredOutputContract_Create_RecursiveType_IsNotRefusedBecauseOfRef
+              - StructuredOutputContract_Create_DateAndGuidMembers_AreAccepted

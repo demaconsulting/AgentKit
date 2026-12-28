@@ -137,3 +137,44 @@ sections:
           - AgentKit-OTS-OllamaSharp-ReasoningAndOutputMapping
         tests:
           - AgentKitAgentsOllama_ModelSelection_ChosenModelRunsWithItsWindowAndEffort
+
+      - id: AgentKitAgentsOllama-CallMetadata-ObservesTheCatalogAndCarriesTheSeedFaithfully
+        title: >-
+          The library shall report what the Ollama model catalog says about the model that answered
+          a call - its name and content digest, when it was observed and whether from the cache -
+          as a catalog observation and never as a model version, as not reported when it cannot be
+          found and never as a failed call, and shall let a host declare Ollama's wire limits and
+          refuse a seed Ollama would silently change.
+        justification: |
+          An auditable model call has to be able to say which model answered it, and a tag is a
+          moving name: the same tag can point at different weights after a pull. Ollama's own listing
+          of installed models carries the digest that makes the answer checkable, so this package
+          reads it for the model the response reports and puts it where the chat-client adapter reads
+          the catalog observation. A listing proves only that, when observed, the installed name had
+          that digest, and a cached one is weaker still and says so, so it is never reported as the
+          model's version. The observation is audit detail, so a server that cannot supply it leaves
+          it recorded as not reported and the call is delivered rather than failed - including when the
+          caller cancels only that optional lookup after the model call completed - and it is cached
+          for a bounded time so a busy host does not list the models on every call. The same package
+          states Ollama's wire limits once, as a capability profile whose seed range is 32 bits, and
+          refuses a seed Ollama cannot carry: the client library narrows a 64-bit seed to 32 bits
+          without checking, which would run the call with a different seed than the record states,
+          and an option that is changed is worse than one that is refused. The decorator's refusal is
+          the second line: a host that composes through the chat-client package's session factory
+          with the profile has an out-of-range seed refused before any session exists and before
+          anything is sent, and the decorator protects a host that wraps a raw client without that
+          factory, refusing through the same profile so both compositions fail identically.
+        children:
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-StampsACatalogObservation
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-MakesNoLookupWithoutAReportedModel
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheObservationForALifetime
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-MissingObservationIsNotReported
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-CancelledLookupKeepsTheCompletedResponse
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RefusesASeedOllamaCannotCarry
+          - AgentKitAgentsOllama-OllamaCallCapabilities-DeclaresTheWireLimits
+          - AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments
+          - AgentKit-OTS-OllamaSharp-ModelDetails
+        tests:
+          - OllamaCallMetadataChatClient_GetResponse_StampsACatalogObservation_NeverAModelVersion
+          - OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32
+          - AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire

@@ -64,3 +64,44 @@ sections:
               rather than a rehearsal of a path no adapter takes.
             tests:
               - InMemoryProviderSession_Usage_ReportsItsOwnWindowAndSplit
+
+          - id: AgentKitCore-InMemoryProviderSession-DeclaresNoOption
+            title: >-
+              The unit shall declare no per-call option under the provider name in-memory, on the session
+              and on its factory, so a call that asks for an option is refused, before any session is
+              created, rather than ignored.
+            justification: |
+              This session contacts nothing, so it can honor no seed, token ceiling or reply shape. A
+              call that asked for one and was answered anyway would record an option that had no effect.
+              Declaring nothing makes the session refuse every option, before it records anything, which
+              is the same answer a real adapter that lacks the option gives. The factory declares the same
+              nothing, so the call is refused before the factory creates, and records, a session.
+            tests:
+              - InMemoryProviderSession_Capabilities_DeclareNoOption
+              - InMemoryProviderSessionFactory_Capabilities_DeclaresNothing
+
+          - id: AgentKitCore-InMemoryProviderSession-DescribesItsOwnCalls
+            title: >-
+              The unit shall describe a turn whose responder supplied no metadata as an in-memory call
+              with its real start time and duration and every other fact explicitly not reported.
+            justification: |
+              A session that contacts nothing can state two facts truthfully, who served the call and
+              when, and must state nothing else. Stamping the real timing makes the call auditable like
+              any other, and leaving the rest not reported keeps a test of audit handling from reading
+              plausible figures that no provider produced.
+            tests:
+              - InMemoryProviderSession_Send_NoResponderMetadata_IsDescribedAsInMemory
+
+          - id: AgentKitCore-InMemoryProviderSession-KeepsScriptedMetadata
+            title: >-
+              The unit shall keep metadata a responder supplied, unchanged, on the turn it returns,
+              including a supplied record that equals the unreported default.
+            justification: |
+              A test of how an application reads an audit record needs to script exactly what the
+              auditor would read: a provider name, a model and token counts. Replacing a scripted record
+              with the in-memory description would make the shipped fake unable to exercise that path.
+              Whether metadata was supplied is what decides, not whether it equals the default, so a
+              responder that explicitly supplies the unreported record (provider unknown) is kept too.
+            tests:
+              - InMemoryProviderSession_Send_ResponderMetadata_IsKept
+              - InMemoryProviderSession_Send_ExplicitUnreportedMetadata_IsKept

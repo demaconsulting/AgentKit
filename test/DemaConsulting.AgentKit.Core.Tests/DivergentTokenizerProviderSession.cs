@@ -97,7 +97,10 @@ internal sealed class DivergentTokenizerProviderSession : IProviderSession
     }
 
     /// <inheritdoc/>
-    public Task<ProviderTurn> SendAsync(string message, CancellationToken cancellationToken = default)
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None("divergent");
+
+    /// <inheritdoc/>
+    public Task<ProviderTurn> SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
         ObjectDisposedException.ThrowIf(IsDisposed, this);
@@ -142,6 +145,9 @@ internal sealed class DivergentTokenizerProviderSessionFactory(
     ///     The sessions created so far, oldest first.
     /// </summary>
     private readonly List<DivergentTokenizerProviderSession> _sessions = [];
+
+    /// <inheritdoc/>
+    public ProviderCapabilities Capabilities { get; } = ProviderCapabilities.None("divergent");
 
     /// <summary>
     ///     The responder every session answers with.

@@ -14,15 +14,24 @@ follows must hold for that save too, and the loop must not be stopped by its own
 #### Data Model
 
 The class is static and stateless. It carries three fixed refusals — `MustBePng`, `IsDirectory` and
-`ParentMissing` — and the `Destination` record: the real path the write decision permitted and the
-form a confirmation reports it in.
+`ParentMissing` — the shared `Normalize` rule, and the `Destination` record: the real path the write
+decision permitted and the form a confirmation reports it in.
 
 #### Key Methods
 
+##### Normalize(string destination)
+
+The one rule every output name in the visual family follows: surrounding whitespace is removed once
+(`string.Trim()`), as `PathPolicy` trims every request. `TryResolve` calls it, and so does
+`ImageDestination` (`NamesPng` and `TryResolve`), so `diagram_render`, `image_crop` and
+`image_auto_crop` give one answer for one name: `" flow.png "` is `flow.png` everywhere. A name that
+is blank after trimming becomes empty and is then refused by the `.png` check. `ArgumentNullException`
+for a null name.
+
 ##### TryResolve(PathPolicy policy, string destination, out Destination? resolved, out object? denial)
 
-**Algorithm,** in this order. The destination is trimmed once, as `PathPolicy` trims every request,
-and that one value is used by every later step, the write and the reported form:
+**Algorithm,** in this order. The destination is normalized once (see `Normalize`), and that one value
+is used by every later step, the write and the reported form:
 
 1. The name must end in `.png` (case-insensitive), because the bytes are always PNG; otherwise
    `InvalidRequest`. This contradiction is in the request, so it is refused before any policy
@@ -71,4 +80,5 @@ the temporary file is removed. Every other failure is a refusal or `false`.
 #### Callers
 
 `DiagramRenderTool` saves its pictures through this unit, resolving the destination before it draws. No tool of the
-image family calls it today; the region tools keep `ImageDestination`, whose rule is never to replace.
+image family saves through it, but `ImageDestination` calls `Normalize`, so the family shares one rule for reading
+an output name; the region tools keep `ImageDestination` for everything else, whose rule is never to replace.

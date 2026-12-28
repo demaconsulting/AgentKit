@@ -32,6 +32,18 @@ verify the started runtime.
 - **`MinimumVersion`** (`Version`, public) — the oldest CLI AgentKit runs: the first release that
   speaks the SDK protocol the referenced `Microsoft.Copilot.SDK` requires. Tied to the SDK reference;
   the project file's comment beside that reference says to revisit it whenever the SDK is updated.
+- **`MaxToolTurnsMinimumVersion`** (`Version?`, internal) — the first runtime version **verified** to honor a
+  per-request limit on model turns (`MessageOptions.MaxToolTurns`), or null when none is. Set from evidence: the opt-in
+  live suite sends an unlimited control request, which must make a model call, then a request limited to zero model
+  turns, and credits a runtime with honoring the field only on positive evidence from the runtime itself: it took the
+  request (its user-message event), made no model call, and ended it with a session error it raised that names the
+  limit. Zero calls alone is *inconclusive*, since a request refused inside the client or the SDK makes none either, and
+  a local validation failure is never evidence. The installed CLI the suite ran against (1.0.114) made one model call
+  (it ignores the field); the runtime bundled with the SDK (1.0.129) made none and raised "Reached maxToolTurns (0)
+  before completing the request", so it received and enforced the field. The gate's value is the bundled runtime's
+  version, held in source. The gate is the first version verified, not the first that honors it: versions in between
+  were not probed and are refused. It moves only when the probe has passed on the version it names, and is null, so the
+  option is declared for no runtime version, whenever positive evidence is not on record.
 - **`SupportedProtocolVersion`** (`const int`, internal) — the protocol version the SDK speaks and
   accepts, revisited with `MinimumVersion`.
 - **`VersionProbeTimeout`** (`TimeSpan`, internal) — two minutes. A cold first run of a CLI version
@@ -150,6 +162,20 @@ for output naming no version.
 **Purpose:** The version policy.
 
 **Algorithm:** True when the version's major, minor and build are at least `MinimumVersion`.
+
+#### HonorsMaxToolTurns(string? runtimeVersion) and HonorsMaxToolTurns(string? runtimeVersion, Version? gate)
+
+**Purpose:** Decide whether the `MaxToolTurns` per-call option may be declared for a runtime. **Fails
+closed.**
+
+**Algorithm:** True only when the gate is set and the runtime's reported version parses (through `ParseVersion`) and is
+at or above it. A version below the gate, an empty or null version, one that cannot be parsed and an unset gate are all
+false. The one-argument form uses `MaxToolTurnsMinimumVersion`; the two-argument form takes the gate as a parameter so
+the comparison is testable independently of the shipped value.
+
+**Why fail closed.** A runtime that predates the field ignores it, and a limit silently ignored is worse
+than one refused: the caller would believe a single-turn call cannot loop. A host on an unverified
+runtime is refused with the option named. The AI-credit ceiling is unaffected: it is a session-creation option.
 
 #### RunProcessAsync(ProcessStartInfo startInfo, TimeSpan timeout, CancellationToken cancellationToken)
 

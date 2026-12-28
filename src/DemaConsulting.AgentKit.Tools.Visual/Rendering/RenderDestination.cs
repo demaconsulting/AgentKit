@@ -59,6 +59,26 @@ internal static class RenderDestination
         + "name a destination inside a directory that already exists.";
 
     /// <summary>
+    ///     Normalizes an output name a caller supplied, as the policy reads every path it is given.
+    /// </summary>
+    /// <remarks>
+    ///     <b>This is the one rule for every output name in the visual family.</b> Surrounding
+    ///     whitespace is removed once, and the result is the single value used for the
+    ///     <c>.png</c> check, the write decision, the directory, existence and parent checks, the
+    ///     write and the reported name. <see cref="Image.ImageDestination"/> calls it too, so
+    ///     <c>diagram_render</c>, <c>image_crop</c> and <c>image_auto_crop</c> give the same answer
+    ///     for the same name: <c>" flow.png "</c> is <c>flow.png</c> everywhere.
+    /// </remarks>
+    /// <param name="destination">The name the caller supplied. Must not be null.</param>
+    /// <returns>The name with surrounding whitespace removed; empty when it was blank.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="destination"/> is null.</exception>
+    internal static string Normalize(string destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        return destination.Trim();
+    }
+
+    /// <summary>
     ///     Resolves a named destination through the policy's write decision and confirms the file
     ///     system can take a file there.
     /// </summary>
@@ -80,7 +100,7 @@ internal static class RenderDestination
         resolved = null;
 
         // Read as the policy reads it: surrounding whitespace removed once, used everywhere.
-        var requested = destination.Trim();
+        var requested = Normalize(destination);
 
         // A request-shape contradiction is refused before any policy decision is taken.
         if (!requested.EndsWith(".png", StringComparison.OrdinalIgnoreCase))

@@ -90,7 +90,8 @@ sections:
           and rejects everything else, including every built-in tool, none of which is one of the
           supplied custom tools. A host that has its own policy may supply a handler, which the
           library installs unchanged — replacing the default rather than composing with it, so a host
-          that supplies one takes on default-deny itself. Default-safe with host override keeps the
+          that supplies one takes on default-deny itself. A no-tools session is the exception: a handler
+          supplied with an empty tool list is refused, because it could approve a custom-tool request. Default-safe with host override keeps the
           untrained-user case correct while leaving a capable host in control. The runtime has modes
           that approve requests without asking any handler, so every session is pinned to the mode
           that asks; otherwise ambient configuration could bypass the handler without anything the
@@ -98,6 +99,7 @@ sections:
         children:
           - AgentKitAgentsCopilot-CopilotAgentFactory-DefaultPermissionHandler
           - AgentKitAgentsCopilot-CopilotAgentFactory-HostHandlerOverride
+          - AgentKitAgentsCopilot-CopilotAgentFactory-NoToolsRefusesAHostHandler
           - AgentKitAgentsCopilot-CopilotAgentFactory-PinsManualPermissionMode
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DefaultSafePermissions
         tests:
@@ -578,6 +580,79 @@ sections:
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection
           - AgentKitAgentsCopilot-CopilotSummarizer-AppliesASelection
           - AgentKitAgentsCopilot-CopilotSummarizer-RefusesWhatItCannotApply
+          - AgentKitAgentsCopilot-CopilotAgentFactory-SelectionCarriesCatalogCapabilities
           - AgentKit-OTS-MicrosoftCopilotSDK-InferenceOptions
         tests:
           - AgentKitAgentsCopilot_ModelSelection_AgentRunsOnTheSelectedModelAndSettings
+
+      - id: AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified
+        title: >-
+          The library shall accept a Copilot agent or session built with no tools as a deliberate
+          no-tools posture and shall refuse to hand a caller a session created with no tools unless
+          the runtime's own listing proves the session exposes no tool.
+        tags: [security]
+        justification: |
+          A model call that reads text the application does not trust must be unable to act, and a
+          model with no tools cannot. Copilot arrives with tools of its own, so "no tools" has to be
+          made true of the runtime and not only of the application's list: the session is created
+          with an empty allow-list, every built-in tool the library knows is excluded by name, and
+          the permission handler approves nothing. None of that rests on how the runtime reads an
+          empty allow-list, which the SDK does not document, so the runtime's own listing of the
+          session's tools is read after the MCP servers are disabled, and a session that lists any
+          tool, or whose tools cannot be listed, is refused before any turn. What this cannot do is
+          stated in the user guide: servers from a managed catalog or a signed-in account can start
+          while a session is created and are contained, not prevented; the runtime's default system
+          prompt remains; and the runtime's own network traffic is the runtime's. The measurement on
+          the live runtime is that an empty allow-list alone already lists no tool, so the exclusion
+          and the check are the second and third layers, not the first.
+        children:
+          - AgentKitAgentsCopilot-CopilotAgentFactory-RejectsInvalidToolList
+          - AgentKitAgentsCopilot-CopilotAgentFactory-OneConfinementPath
+          - AgentKitAgentsCopilot-CopilotTurnChannel-NoToolsSessionMustListNoTool
+          - AgentKit-OTS-MicrosoftCopilotSDK-CallReporting
+        tests:
+          - AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata
+
+      - id: AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable
+        title: >-
+          The library shall honor the per-call options Copilot can carry, refuse every other option
+          before any model session is created and before anything is sent, and return with each call
+          metadata naming the provider, the requested model, the model that answered as the runtime
+          reported it, the runtime's version, the tokens it counted or that none were reported, the
+          finish reason, the timing and the options the call ran with.
+        justification: |
+          The Copilot SDK has no maximum output tokens, temperature, seed or JSON setting on a
+          request, so a call asking for one is refused rather than quietly run without it: a call
+          recorded as seeded or capped that the runtime did not honor would be a false audit record.
+          The refusal comes from what the provider session factory declares, before a one-call
+          completion creates a model session, so a refused call creates no session and sends nothing.
+          The factory declares from the runtime's version, which the host's earlier start of the
+          runtime already read; starting the CLI client is that earlier step, and the completion
+          starts nothing. A version that cannot be read declares no tool-turn limit.
+          What the SDK does carry per request is honored: the tool-turn limit travels on the request
+          on a runtime version verified to honor it, failing closed everywhere else because a runtime
+          that ignores the field would leave the caller believing a single-turn call cannot loop. The
+          credit ceiling is not a per-call option: the SDK's limit belongs to the session and can be
+          neither cleared nor restored per request. It is a session-creation option of the factory,
+          applied once through the session's creation options and reported as the configured session
+          ceiling of every call. A
+          structured reply on Copilot is requested in the instructions and validated afterwards, and
+          the metadata says so. The record states only what the runtime revealed: the model that
+          answered comes from the usage events and is kept apart from the model requested and the
+          model the session selected, the tokens are summed over the turn's model calls and are
+          reported only when every call reported them, and anything absent is reported as absent.
+        children:
+          - AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
+          - AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
+          - AgentKitAgentsCopilot-CopilotProviderSession-SendsTheToolTurnLimit
+          - AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-AppliesTheCreditCeilingAtCreation
+          - AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
+          - AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsModelCalls
+          - AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession
+          - AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits
+        tests:
+          - AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata
+          - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing

@@ -92,6 +92,19 @@ software items, specifically:
   model, and the validated `ModelSelection` a provider factory accepts
 - **ModelSettingsChatClient (Unit)** — The decorator that applies a selection to each request through an
   `IChatClient` pipeline without overriding what the caller set
+- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capability profile an adapter
+  declares for them, the single preparation that validates a call's options against it before anything is
+  sent, and the typed refusal of an option it does not honor
+- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with each fact in a field named for
+  its provenance and every fact a provider did not report stated as not reported
+- **ProviderCompletion (Unit)** — Single, tool-free model calls over any provider session factory, untyped
+  and typed, with a bounded same-session correction loop
+- **StructuredOutput (Unit)** — The options, errors, attempts, result and exception of a structured
+  completion
+- **StructuredOutputContract (Unit)** — The strict contract derived from a type with System.Text.Json: the
+  strict deserialization metadata, the schema sent to the provider and the names an error may quote
+- **StructuredOutputValidation (Unit)** — The strict whole-reply validation, reporting one located error
+  without quoting the reply
 - **AgentKitTools (System)** — A general-purpose capability package of guarded tool families
   built on the AgentKitCore contract, organized as one subsystem per tool family
 - **TextFile (Subsystem)** — The text file tool family: policy-governed searching, reading,
@@ -193,12 +206,12 @@ software items, specifically:
   image-promoting decorator and builds a `ChatClientAgent`
 - **ChatClientProviderSession (Unit)** — One Core session over an `IChatClient`: the seeded message
   list, the conversation resent on every turn, and the occupancy reported against a supplied window
-- **ChatClientProviderSessionFactory (Unit)** — Holds the client and the window, builds the pipeline
-  each session runs on, and creates a session from a seed at the start of a conversation and again
-  at every rotation
-- **PromptSizeRecordingChatClient (Unit)** — Records the prompt size of each individual request
-  beneath the tool-calling loop, so occupancy is the last request's prompt rather than usage summed
-  across a tool-calling turn
+- **ChatClientProviderSessionFactory (Unit)** — Holds the client, the window and the capability profile, builds the
+  pipeline each session runs on, and creates a session from a seed at the start of a conversation and again
+  at every rotation, passing the same profile to each
+- **RequestFactRecordingChatClient (Unit)** — Records the facts of each individual request of a turn
+  beneath the tool-calling loop into the turn's capture, so occupancy is the last request's prompt rather
+  than usage summed across a tool-calling turn, and a call's metadata holds only that call's facts
 - **ChatClientSummarizer (Unit)** — Consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted
 - **ToolPackContextProvider (Unit)** — Contributes AgentKit tools and instructions to every run of a
@@ -239,8 +252,8 @@ software items, specifically:
   configuring the system message with the application's instructions alone, composing the seeded
   history into a fenced record for the first message to carry, and holding the runtime's own
   compaction clear of the engine's rotation point
-- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, the
-  turn's tool traffic, and any sign the runtime rewrote history itself
+- **CopilotSessionObserver (Unit)** — Watches the runtime's event stream for the usage reading, each
+  turn's own record of tool traffic and model calls, and any sign the runtime rewrote history itself
 - **CopilotSummarizer (Unit)** — Consolidates history on a short-lived, tool-free Copilot session,
   out of the session being compacted
 - **CopilotModelCatalog (Unit)** — Describes the models the Copilot service offers the signed-in user,
@@ -361,13 +374,15 @@ diagram or the prose below.
 
 ![Software Structure](SoftwareStructureView.svg)
 
-`AgentKitCore` is flat: its thirty-one units sit directly under the system with no intervening
+`AgentKitCore` is flat: its thirty-seven units sit directly under the system with no intervening
 subsystems. That is now a decision rather than a consequence of smallness, and the system design
-chapter records what those thirty-one units actually look like: three path-safety units, four
+chapter records what those thirty-seven units actually look like: three path-safety units, four
 tool-contract units, two pack-contract units, six tool-output units, ten session units, two
 provider-compatibility units — `ImagePromotingChatClient` and `AgentKitChatReducer` — which stand apart
-from the rest, and four model-selection units — `ModelInfo`, `ModelCatalog`, `ModelSettings` and
-`ModelSettingsChatClient`.
+from the rest, four model-selection units — `ModelInfo`, `ModelCatalog`, `ModelSettings` and
+`ModelSettingsChatClient`, and six call-contract and structured-output units — `ProviderCallOptions`,
+`ProviderCallMetadata`, `ProviderCompletion`, `StructuredOutput`, `StructuredOutputContract` and
+`StructuredOutputValidation`.
 
 No single boundary divides that into coherent halves. A subsystem layer would therefore not draw one
 line but four or five, and each would cost a requirements file, a design document, a verification
@@ -421,22 +436,18 @@ sets. It is a package of its own because those families need an imaging library,
 visual tools. It depends on `AgentKitCore` alone — not on `AgentKitTools` — and no other capability
 package depends on it.
 
-`AgentKitAgentsChatClient` and `AgentKitAgentsCopilot` are the two provider-adapter systems. Each
-turns a provider into a Microsoft Agent Framework agent carrying a supplied tool set, and each is
-justified by runtime dependencies that must be kept out of Core: `AgentKitAgentsChatClient` carries
-`Microsoft.Agents.AI`, and `AgentKitAgentsCopilot` carries `Microsoft.Copilot.SDK` and
-`Microsoft.Agents.AI.Abstractions`. `AgentKitAgentsChatClient` builds its agent through the Agent
-Framework's own `ChatClientAgent`; the Copilot SDK ships no Agent Framework agent, so
-`AgentKitAgentsCopilot` carries an agent of its own over confined Copilot sessions.
-`AgentKitAgentsCopilot` carries ten units: that agent, its factory, the runtime it starts and owns,
-the installed CLI that runtime runs by default, a provider session, its factory, a summarizer, a model
-catalog, the observer that
-reads occupancy from the runtime's event stream, and the internal turn channel that makes all of it
-testable without a live runtime. `AgentKitAgentsChatClient` holds six:
-that factory, a provider session, its factory, a summarizer, the recorder that reads occupancy
-from the last request of a turn, and the context provider that contributes AgentKit tools to a
-host-built agent per conversation. Both are flat, and the two share no code and never reference each
-other.
+`AgentKitAgentsChatClient` and `AgentKitAgentsCopilot` are the two provider-adapter systems. Each turns a provider into
+a Microsoft Agent Framework agent carrying a supplied tool set, and each is justified by runtime dependencies that must
+be kept out of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI`, and `AgentKitAgentsCopilot` carries
+`Microsoft.Copilot.SDK` and `Microsoft.Agents.AI.Abstractions`. `AgentKitAgentsChatClient` builds its agent through the
+Agent Framework's own `ChatClientAgent`; the Copilot SDK ships no Agent Framework agent, so `AgentKitAgentsCopilot`
+carries an agent of its own over confined Copilot sessions. `AgentKitAgentsCopilot` carries ten units: that agent, its
+factory, the runtime it starts and owns, the installed CLI that runtime runs by default, a provider session, its
+factory, a summarizer, a model catalog, the observer that reads occupancy from the runtime's event stream, and the
+internal turn channel that makes all of it testable without a live runtime. `AgentKitAgentsChatClient` holds six: that
+factory, a provider session, its factory, a summarizer, the recorder that captures each request's facts so occupancy is
+read from the last request of a turn, and the context provider that contributes AgentKit tools to a host-built agent per
+conversation. Both are flat, and the two share no code and never reference each other.
 
 `AgentKitAgentsOllama` is the sixth system and the odd one out: it builds no agent and carries no
 session. It exists for the single thing Ollama needs that the chat-client adapter cannot supply —
@@ -479,10 +490,16 @@ src/DemaConsulting.AgentKit.Core/
 │                                 containment decision, and the limits it carries
 ├── PathRule.cs                 — one access grant: unrestricted or rooted, read-only or
 │                                 read-write
+├── ProviderCallMetadata.cs     — what one call did, for audit, with not-reported stated explicitly
+├── ProviderCallOptions.cs      — per-call options, declared capabilities and the typed refusal
+├── ProviderCompletion.cs       — single tool-free calls, untyped and typed, and the correction loop
 ├── ProviderSession.cs          — the seed, the turn, the session and the factory contracts
 ├── RealPathResolver.cs         — the normalized absolute location a path denotes
 ├── RotationEngine.cs           — the deterministic aging function: consolidate, cascade, report
 ├── SessionTranscript.cs        — the append-only history grouped into whole turns
+├── StructuredOutput.cs         — structured-completion options, errors, attempts, result and exception
+├── StructuredOutputContract.cs — the strict contract derived from a type: deserialization, schema and safe names
+├── StructuredOutputValidation.cs — strict whole-reply validation, located and never quoted
 ├── Summarizer.cs               — the consolidation contract and the documented default prompt
 ├── ToolLimits.cs               — the ceilings every governed tool observes
 ├── ToolName.cs                 — the family-prefix naming convention
@@ -603,7 +620,7 @@ src/DemaConsulting.AgentKit.Agents.ChatClient/
 ├── ChatClientAgentFactory.cs              — builds an agent from an IChatClient, decorator always installed
 ├── ChatClientProviderSession.cs           — one Core session over an IChatClient
 ├── ChatClientProviderSessionFactory.cs    — creates those sessions, holding the client, the window and the pipeline
-├── PromptSizeRecordingChatClient.cs       — records each request's prompt size, beneath the tool-calling loop
+├── RequestFactRecordingChatClient.cs      — records each request's facts into the turn's capture, beneath the tool-calling loop
 ├── ChatClientSummarizer.cs                — consolidates history through an IChatClient
 └── ToolPackContextProvider.cs             — contributes AgentKit tools per conversation to a ChatClientAgent
 
@@ -635,10 +652,11 @@ and `CopilotGitHubTokenRequest.cs` the `CopilotRuntime` unit; `CopilotSignIn.cs`
 `CopilotSignInSource.cs` the `CopilotSignIn` unit; `CopilotCli.cs`, `CopilotCliSearchResult.cs` and
 `CopilotCliProcessTree.cs` the `CopilotCli` unit; every other file in the Copilot tree is one unit.
 
-`AgentKitAgentsOllama` is a three-file tree, one file per unit:
+`AgentKitAgentsOllama` is a four-file tree, one file per unit:
 
 ```text
 src/DemaConsulting.AgentKit.Agents.Ollama/
+├── OllamaCallMetadataChatClient.cs   — the Ollama capability profile and the decorator that stamps a catalog observation and refuses an unrepresentable seed
 ├── OllamaContextSizingChatClient.cs  — names the chosen context length on every request
 ├── OllamaContextWindow.cs            — the discovered window, its source, the reading and the precedence
 └── OllamaModelCatalog.cs             — describes the models the server holds

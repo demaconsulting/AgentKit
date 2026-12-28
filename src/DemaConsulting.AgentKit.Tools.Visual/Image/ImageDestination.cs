@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.AgentKit.Core;
+using DemaConsulting.AgentKit.Tools.Visual.Rendering;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Image;
 
@@ -11,6 +12,9 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Image;
 ///     <para>
 ///     <b>This helper exists because the destination taxonomy is security-relevant and must have
 ///     exactly one implementation.</b> Every tool in this family that produces an image file
+///     first normalizes the name the way every output name in the visual family is normalized
+///     (<see cref="RenderDestination.Normalize"/>: surrounding whitespace removed once, so
+///     <c>" flow.png "</c> is <c>flow.png</c>, as it is for <c>diagram_render</c>), and then
 ///     answers the same five questions in the same order — is the name a <c>.png</c>, does the
 ///     policy's <em>write</em> decision permit it, is it a directory, does a file already exist
 ///     there, does its parent directory exist — and then writes with
@@ -116,7 +120,8 @@ internal static class ImageDestination
     /// </returns>
     internal static bool NamesPng(string destination)
     {
-        return ImageMediaTypes.TryResolveMediaType(destination, out var mediaType)
+        // Normalized as every output name is, so " flow.png " is judged as flow.png.
+        return ImageMediaTypes.TryResolveMediaType(RenderDestination.Normalize(destination), out var mediaType)
             && string.Equals(mediaType, ImageMediaTypes.Png, StringComparison.Ordinal);
     }
 
@@ -152,8 +157,12 @@ internal static class ImageDestination
     {
         resolved = null;
 
+        // Normalized once, by the rule every output name follows; this one value is used by the
+        // write decision, the file-system checks, the write and the reported form.
+        var requested = RenderDestination.Normalize(destination);
+
         // The write decision alone, independent of the read that admitted the source.
-        if (!policy.TryResolveWrite(destination, out var realDestination, out var denialMessage))
+        if (!policy.TryResolveWrite(requested, out var realDestination, out var denialMessage))
         {
             denial = ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
             return false;
@@ -190,7 +199,7 @@ internal static class ImageDestination
         // so the write and the confirmation cannot disagree about what was written.
         resolved = new Destination(
             realDestination,
-            policy.EmitRelative(realDestination, destination)
+            policy.EmitRelative(realDestination, requested)
                 ? Path.GetRelativePath(policy.WorkingDirectory, realDestination)
                 : realDestination);
         denial = null;

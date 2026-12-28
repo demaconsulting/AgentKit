@@ -26,10 +26,10 @@ sections:
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline
             title: >-
               The factory shall build the pipeline each session runs on from the client it was given
-              - the prompt-size recorder directly around that client, and tool invocation above it -
-              and shall build one per session.
+              - the request-fact recorder directly around that client, image promotion above it, and
+              tool invocation above that - once, and share it between the sessions it creates.
             justification: |
-              Both placements decide whether the session is correct, and an application composing
+              The placements decide whether the session is correct, and an application composing
               them itself would sometimes compose something that looks right and is wrong with no
               error to notice. Tool invocation must sit above, because a session seeds its tools into
               every request and a bare client will emit tool calls that nothing answers. The recorder
@@ -37,16 +37,18 @@ sections:
               response the tool-calling layer finally returns carries usage summed across all of
               them - read as occupancy, that would have a tool-using agent believe its window was
               full on its first turn. Underneath, each request is seen separately and the last one is
-              the conversation. The pipeline is built per session because the figure it records
-              belongs to one conversation: shared, it would hand a replacement the figure that
-              provoked the rotation, and two sessions run at once would overwrite each other's
-              reading, which the concurrency this contract promises does not allow.
+              the conversation. The pipeline holds nothing between requests - the facts of a turn's
+              requests live in a capture the session creates for each send - so one pipeline serves
+              every session: a replacement session cannot inherit what its predecessor reported, and
+              sessions run at once cannot read each other's facts, which the concurrency this
+              contract promises requires.
             children:
               - AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient
             tests:
               - ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript
               - ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum
               - ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing
+              - ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-SeedsTheCreatedSession
             title: >-
@@ -62,19 +64,80 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RejectsInvalidArguments
             title: >-
-              The factory shall reject a missing client, a window that is not positive, a missing
-              seed, and a canceled creation.
+              The factory shall reject a missing client, a window that is given but not positive, a
+              missing seed, and a canceled creation.
             justification: |
-              A missing client or a window that is not positive is a defect in the application's
-              provider configuration, refused where that configuration was written rather than at the
-              first conversation it breaks - and refused here rather than in the session, because
-              this is the only place an application can supply either. A canceled creation yields no
-              session, so a canceled rotation leaves nothing unowned for the engine to release.
+              A missing client or a window that is given but not positive is a defect in the
+              application's provider configuration, refused where that configuration was written
+              rather than at the first conversation it breaks - and refused here rather than in the
+              session, because this is the only place an application can supply either. A window
+              that is not given at all is not a defect; it is the no-compaction posture, stated in
+              its own requirement. A canceled creation yields no session, so a canceled rotation
+              leaves nothing unowned for the engine to release.
             tests:
               - ChatClientProviderSessionFactory_Constructor_NullClient_Throws
               - ChatClientProviderSessionFactory_Constructor_NonPositiveWindow_Throws
               - ChatClientProviderSessionFactory_CreateAsync_NullSeed_Throws
               - ChatClientProviderSessionFactory_CreateAsync_Canceled_Throws
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
+            title: >-
+              The factory shall accept being built with no window and shall create sessions that
+              carry none, so they perform no compaction.
+            justification: |
+              A single, tool-free call has no conversation to compact, and a chat client publishes no
+              window to read. Requiring a number anyway would have the application invent one, wrong
+              by construction, to satisfy a check that guards a conversation which does not exist. The
+              factory therefore treats the window as optional and passes its absence through, and a
+              selection's own window is then the provider's business alone because there is no
+              accounting for it to disagree with.
+            tests:
+              - ChatClientProviderSessionFactory_Constructor_NoWindow_IsAcceptedAndSessionsHaveNone
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
+            title: >-
+              The factory shall declare the per-call options and limits the sessions it creates honor
+              exactly as the host's capability profile states them, declaring no option when the host
+              supplies none, shall name the provider from the client's metadata, or as unknown when
+              the client gives none, shall infer no option or limit from that name, shall pass the
+              one profile instance to every session it creates, shall refuse a profile declaring a
+              tool-turn ceiling, and shall make the declaration readable without creating a session.
+            justification: |
+              An IChatClient cannot say which options it honors, and the adapter cannot verify that an
+              arbitrary client applied what it was handed, so the host that knows its client declares
+              it, limits included: a backend that carries its seed in 32 bits says so in its profile
+              and a seed outside the range is refused, never narrowed. A client declaring nothing is
+              served plain text calls only, so an unknown client never has an option forwarded into
+              silence, and the provider name is a label for audit records that never selects a
+              capability or a limit, whatever the client reports itself as. One profile instance is
+              shared with every session, so a factory and the sessions it created cannot disagree
+              about what is honored. This adapter has no per-call tool-turn ceiling, so a profile
+              declaring one is refused where the host composes it. The declaration is the factory's own
+              property, so a one-shot call is refused from it before any session is created.
+            tests:
+              - ChatClientProviderSessionFactory_Capabilities_ExplicitProfileIsPassedThrough_AndUnknownDeclaresNone
+              - ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama
+              - ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession
+              - ChatClientProviderSession_Send_MaxToolTurns_IsRefusedAndCannotBeDeclared
+              - ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd
+
+          - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession
+            title: >-
+              The factory shall require the provider to report token usage when it was built with a
+              window and not otherwise, unless the host says otherwise, shall let an explicit setting
+              turn the requirement off or on whatever the window, and shall never estimate usage.
+            justification: |
+              A session with a finite window compacts by reading how full it is from the provider's own
+              usage, so a windowed session over a provider that reports none would silently never
+              compact, the failure its host could not see. Defaulting the requirement from the window
+              makes that failure loud, on the first turn, with an error naming the settings; a single
+              call has no window and needs no usage. A host that really has no use for compaction in a
+              windowed conversation opts out explicitly and accepts that the session then never rotates,
+              and a host that wants the check without a window asks for it. No estimate is ever made,
+              because estimating would mean guessing forever at the one fact the arrangement turns on.
+            tests:
+              - ChatClientProviderSessionFactory_Constructor_RequireUsage_DefaultsFromTheWindow
+              - ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-PromotesToolReturnedImages
             title: >-
