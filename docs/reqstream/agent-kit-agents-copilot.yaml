@@ -637,6 +637,7 @@ sections:
           - AgentKitAgentsCopilot-CopilotTurnChannel-SetsTheCreditLimitOnTheSession
           - AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsModelCalls
           - AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession
           - AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits
         tests:
           - AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata
