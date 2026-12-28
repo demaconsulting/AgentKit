@@ -1115,7 +1115,7 @@ public class AgentKitAgentsCopilotTests
         public Task<IList<AccountAllUsers>> GetAllUsersAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IList<AccountAllUsers>>(
             [
-                new AccountAllUsers { AuthInfo = new AuthInfoUser { Host = "https://example.ghe.com", Login = "octo_user" }, Token = Token },
+                new AccountAllUsers { AuthInfo = new AuthIdentity { Host = "https://example.ghe.com", Login = "octo_user" }, Token = Token },
             ]);
 
         /// <inheritdoc/>

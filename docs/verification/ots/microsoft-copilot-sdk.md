@@ -385,7 +385,7 @@ carry the access token and its lifetime in seconds.
 
 #### CopilotSignIn_ResolveAsync_AccountList_TakesOnlyTheAccountsUserEntry
 
-**Scenario**: The account list is hand-built from the SDK's `AccountAllUsers` and `AuthInfoUser`
+**Scenario**: The account list is hand-built from the SDK's `AccountAllUsers` and `AuthIdentity`
 types, with another login's entry before the account's.
 
 **Expected**: The SDK's types carry the host, login and token AgentKit reads, and only the account's

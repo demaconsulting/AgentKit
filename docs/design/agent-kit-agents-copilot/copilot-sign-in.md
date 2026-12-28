@@ -249,7 +249,7 @@ symbolic link or junction to the data directory is not recognized as the data di
 4. Run the helper under a linked time limit: start it; read its status; continue only when it is
    authenticated through a stored sign-in (`authType` `user`) as exactly the account's host and login
    (login compared case-insensitively). Only then read the account list, guarded, and take the token
-   of the `AuthInfoUser` entry with the account's host and login. The helper's status message, any
+   of the account-list entry whose `AuthIdentity` has the account's host and login. The helper's status message, any
    exception message it quotes, and the kind, host and login of another sign-in it reports are each
    redacted with the resolution's `secrets` (the known values, then token shapes).
 5. Always dispose the helper, if one was created (stopping its process; the SDK bounds the stop),
