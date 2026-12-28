@@ -166,18 +166,17 @@ reports `Not authenticated`, while the same home in CodingAgent mode reports the
 That is why AgentKit reads the Copilot CLI's token through a separate CodingAgent-mode helper client
 rather than through the confined runtime; see *CopilotSignIn Unit Design*.
 
-**Known defect: the account list fails for any account but a stored sign-in.** `Rpc.Account
-.GetCurrentAuthAsync` and `GetAllUsersAsync` throw a `JsonException` ("JSON deserialization for type
-'Microsoft.Copilot.Rpc.AuthInfoGhCli' was missing required properties including: 'token'") whenever
-the runtime holds a GitHub CLI, explicit-token or environment account: the runtime omits the token for
-those variants, but the SDK's generated types mark it required. Only the stored-sign-in (`user`)
-variant deserializes. AgentKit therefore never calls `GetCurrentAuthAsync`, uses `GetAuthStatusAsync`
-for status everywhere, calls `GetAllUsersAsync` only in the helper, only after the status reports a
-stored sign-in as the expected account, with every token variable withheld and the GitHub CLI hidden
-from the helper's `PATH` (an empty `GH_CONFIG_DIR` alone does not hide a GitHub CLI that keeps its
-token in the system credential store), and treats a failure as a finding. The defect was measured before the SDK reference last moved; the
-account list's entry type has since become `AuthIdentity` (AgentKit reads it directly), and the defect has
-not been re-measured, so none of this handling is relaxed.
+**Known defect: the account list fails for any account but a stored sign-in.** `Rpc.Account .GetCurrentAuthAsync` and
+`GetAllUsersAsync` throw a `JsonException` ("JSON deserialization for type 'Microsoft.Copilot.Rpc.AuthInfoGhCli' was
+missing required properties including: 'token'") whenever the runtime holds a GitHub CLI, explicit-token or environment
+account: the runtime omits the token for those variants, but the SDK's generated types mark it required. Only the
+stored-sign-in (`user`) variant deserializes. AgentKit therefore never calls `GetCurrentAuthAsync`, uses
+`GetAuthStatusAsync` for status everywhere, calls `GetAllUsersAsync` only in the helper, only after the status reports a
+stored sign-in as the expected account, with every token variable withheld and the GitHub CLI hidden from the helper's
+`PATH` (an empty `GH_CONFIG_DIR` alone does not hide a GitHub CLI that keeps its token in the system credential store),
+and treats a failure as a finding. The defect was measured before the SDK reference last moved; the account list's entry
+type has since become `AuthIdentity` (AgentKit reads it directly), and the defect has not been re-measured, so none of
+this handling is relaxed.
 
 **Session options are built fresh for every session.** The SDK mutates the options object it is
 handed when it applies its mode defaults, and `Clone()` is shallow — it shares the infinite-session

@@ -81,19 +81,17 @@ keeps the wider currency so the narrowing happens in one visible place, in
 
 **Purpose:** Record one event from the session's stream.
 
-**Algorithm:** An event attributed to a sub-agent is skipped before matching. Otherwise, match the
-event against the kinds this adapter has a use for and record the
-corresponding state change under the lock. A usage event becomes the latest reading and marks the
-turn as having reported, both in one action so the two are never read out of step. A tool
-execution start becomes a tool-call entry rendered by name and arguments; its completion becomes a
-tool-result entry carrying the result's content, or the runtime's error message where the tool
-failed, or the empty string where it reported neither. An assistant message becomes an assistant
-entry. Any of the six events by which the runtime reports reshaping the conversation itself marks
-the history rewritten: a compaction starting, a compaction summarized, a compaction completed, a
-truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces history
-the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event (`AssistantUsageEvent`) adds its token counts to the turn's totals
-and replaces the last-call facts; a session-start event states the model and runtime version the
-session started with. Everything else is ignored.
+**Algorithm:** An event attributed to a sub-agent is skipped before matching. Otherwise, match the event against the
+kinds this adapter has a use for and record the corresponding state change under the lock. A usage event becomes the
+latest reading and marks the turn as having reported, both in one action so the two are never read out of step. A tool
+execution start becomes a tool-call entry rendered by name and arguments; its completion becomes a tool-result entry
+carrying the result's content, or the runtime's error message where the tool failed, or the empty string where it
+reported neither. An assistant message becomes an assistant entry. Any of the six events by which the runtime reports
+reshaping the conversation itself marks the history rewritten: a compaction starting, a compaction summarized, a
+compaction completed, a truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces
+history the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event
+(`AssistantUsageEvent`) adds its token counts to the turn's totals and replaces the last-call facts; a session-start
+event states the model and runtime version the session started with. Everything else is ignored.
 
 **Every event attributed to a sub-agent is skipped, before it is matched.** A nested agent the
 runtime ran on this session's behalf has its own thread of tool traffic and its own messages, and the

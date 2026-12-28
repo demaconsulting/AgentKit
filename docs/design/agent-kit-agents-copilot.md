@@ -591,7 +591,7 @@ package is internal, including the runtime's client.
 | --- | --- | --- | --- |
 | `CopilotRuntime.StartAsync` | Inbound | `CopilotRuntimeOptions` | Data directory new, empty or AgentKit's |
 | `CopilotCli.FindInstalled` | Inbound | Search result | Ignores `COPILOT_CLI_PATH`; starts no process |
-| `CopilotAgentFactory.Create` | Inbound | Runtime, tools, settings | Tools unique, not built-in; empty is the no-tools posture |
+| `CopilotAgentFactory.Create` | Inbound | Runtime, tools, settings | Tools unique, not built-in; empty = no tools |
 | `CopilotAgentSession` | Outbound | Agent session, JSON | Runtime session kept until deleted |
 | `CopilotProviderSessionFactory` | Outbound | Core session factory | One session per rotation |
 | `CopilotSummarizer` | Outbound | Core summarizer | Separate tool-free session |

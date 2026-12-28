@@ -203,12 +203,12 @@ model is named at most once and a ceiling stated at most once.
 
 **Purpose:** The test seam.
 
-**Algorithm:** Reject a null opener, refuse an ambiguous selection as the public constructor does,
-and record the opener, the model, the ceiling, the working directory, the selection and the optional
-sign-in, runtime version, tool-turn verdict and clock (a test states each directly). The SDK's session type is sealed with a non-public
-constructor and no virtual members, and its client type is sealed, so nothing above them can be
-exercised without a live runtime and credentials unless the opening of a session is injectable. See
-*Why a Turn-Channel Seam Exists* in *AgentKitAgentsCopilot System Design*.
+**Algorithm:** Reject a null opener, refuse an ambiguous selection as the public constructor does, and record the
+opener, the model, the ceiling, the working directory, the selection and the optional sign-in, runtime version,
+tool-turn verdict and clock (a test states each directly). The SDK's session type is sealed with a non-public
+constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised without a live
+runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam Exists* in
+*AgentKitAgentsCopilot System Design*.
 
 **Preconditions:** `opener` is not null.
 

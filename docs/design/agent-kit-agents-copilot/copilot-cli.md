@@ -32,12 +32,12 @@ verify the started runtime.
 - **`MinimumVersion`** (`Version`, public) — the oldest CLI AgentKit runs: the first release that
   speaks the SDK protocol the referenced `Microsoft.Copilot.SDK` requires. Tied to the SDK reference;
   the project file's comment beside that reference says to revisit it whenever the SDK is updated.
-- **`MaxToolTurnsMinimumVersion`** (`Version?`, internal) — the first runtime version **verified** to
-  honor a per-request limit on model turns (`MessageOptions.MaxToolTurns`), or null when none is. Set from
-  evidence: the opt-in live suite sends a request limited to zero model turns and counts the model calls.
-  The installed CLI the suite ran against made one (it ignores the field); the runtime bundled with the SDK
-  made none and refused the request (it honors it). The gate's value is the bundled runtime's version, held in source. The gate is the first version verified, not the first
-  that honors it: versions in between were not probed and are refused. It moves only when that probe has
+- **`MaxToolTurnsMinimumVersion`** (`Version?`, internal) — the first runtime version **verified** to honor a
+  per-request limit on model turns (`MessageOptions.MaxToolTurns`), or null when none is. Set from evidence: the opt-in
+  live suite sends a request limited to zero model turns and counts the model calls. The installed CLI the suite ran
+  against made one (it ignores the field); the runtime bundled with the SDK made none and refused the request (it honors
+  it). The gate's value is the bundled runtime's version, held in source. The gate is the first version verified, not
+  the first that honors it: versions in between were not probed and are refused. It moves only when that probe has
   passed on the version it names.
 - **`SupportedProtocolVersion`** (`const int`, internal) — the protocol version the SDK speaks and
   accepts, revisited with `MinimumVersion`.
@@ -163,10 +163,10 @@ for output naming no version.
 **Purpose:** Decide whether the `MaxToolTurns` per-call option may be declared for a runtime. **Fails
 closed.**
 
-**Algorithm:** True only when the gate is set and the runtime's reported version parses (through
-`ParseVersion`) and is at or above it. A version below the gate, an empty or null version, one that cannot be parsed and an unset gate are all false. The one-argument form uses `MaxToolTurnsMinimumVersion`;
-the two-argument form takes the gate as a parameter so the comparison is testable independently of the
-shipped value.
+**Algorithm:** True only when the gate is set and the runtime's reported version parses (through `ParseVersion`) and is
+at or above it. A version below the gate, an empty or null version, one that cannot be parsed and an unset gate are all
+false. The one-argument form uses `MaxToolTurnsMinimumVersion`; the two-argument form takes the gate as a parameter so
+the comparison is testable independently of the shipped value.
 
 **Why fail closed.** A runtime that predates the field ignores it, and a limit silently ignored is worse
 than one refused: the caller would believe a single-turn call cannot loop. A host on an unverified

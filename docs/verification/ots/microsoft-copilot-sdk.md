@@ -516,9 +516,8 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
   CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest,
   CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent,
   CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
-- **`AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`** _(the listing and the events are read; that the runtime reports them
-  is shown by the live suite)_:
-  CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone,
+- **`AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`** _(the listing and the events are read; that the runtime reports
+  them is shown by the live suite)_: CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone,
   CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts,
   CopilotProviderSession_Send_ReportsTheCallMetadata
 - **`AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication`** _(evidence above the runtime only)_:
@@ -529,11 +528,11 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
 
 The live suite's supplementary evidence for the same functionality, by scenario:
 
-- **Execution limits and call reporting**: `AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate`
-  (the installed CLI ignored a zero-turn limit; the bundled runtime honored it),
-  `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
-  `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` (the tool listing,
-  the usage events and the credit limit on the real runtime)
+- **Execution limits and call reporting**:
+  `AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` (the installed CLI ignored a zero-turn
+  limit; the bundled runtime honored it), `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
+  `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` (the tool listing, the
+  usage events and the credit limit on the real runtime)
 - **Session options**: `AgentKitAgentsCopilotLive_Confinement_EmptyModeCustomAllowList_ExposesOnlySuppliedTools`,
   `AgentKitAgentsCopilotLive_Confinement_BareAllowList_WouldAdmitBuiltIns`,
   `AgentKitAgentsCopilotLive_BuiltInToolNames_AreAllReserved`,

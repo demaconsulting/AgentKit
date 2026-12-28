@@ -2054,8 +2054,8 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
 | `Temperature` | The sampling temperature (finite, not negative) |
 | `Seed` | A sampling seed for a repeatable call |
 | `ResponseFormat` | `ProviderResponseFormat.Text` (the default), `Json`, or `JsonSchema(name, schema)` |
-| `MaxToolTurns` | A per-request ceiling on model turns; Copilot only, and only on a runtime version verified to honor it |
-| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only, applied to the session just before the prompt is sent |
+| `MaxToolTurns` | A per-request ceiling on model turns; Copilot, on a verified runtime only |
+| `MaxAiCredits` | A ceiling on AI credits, at least 30; Copilot only |
 
 Each session reports the options it honors through `Capabilities`. A call that asks for an option
 outside that set throws `ProviderOptionNotSupportedException` **before a request exists**, naming the
@@ -2066,7 +2066,7 @@ option. An out-of-range value throws `ArgumentOutOfRangeException` the same way.
 | --- | --- |
 | `ChatClientProviderSessionFactory` | Output ceiling, temperature, seed, JSON and JSON-schema responses, by default |
 | Ollama (same factory) | The same set; a seed outside 32 bits is refused |
-| `CopilotProviderSessionFactory` | `MaxAiCredits` always; `MaxToolTurns` on a runtime version verified to honor it. **Not** output tokens, temperature, seed, JSON response or JSON schema: the SDK has no such setting |
+| `CopilotProviderSessionFactory` | `MaxAiCredits`; `MaxToolTurns` on a verified runtime (see below) |
 | `InMemoryProviderSession` | None |
 
 The chat-client adapter forwards options through `ChatOptions`, but it cannot verify that an arbitrary
@@ -2081,7 +2081,8 @@ var factory = new ChatClientProviderSessionFactory(
 A call that asks for a seed then fails before sending, instead of running with a seed the client
 ignores.
 
-On Copilot the declaration is not yours to make: `CopilotProviderSession.Capabilities` reports the credit
+On Copilot the declaration is not yours to make, and the SDK has no output-token, temperature, seed or JSON
+setting to declare, so those are always refused: `CopilotProviderSession.Capabilities` reports the credit
 limit always and the tool-turn limit only when the runtime's version is one AgentKit has **verified** to honor
 it. A runtime that predates the field ignores it, and a limit silently ignored would leave you believing a
 single-turn call cannot loop, so on an unverified runtime the option is refused with the option named and the
