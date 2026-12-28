@@ -231,13 +231,12 @@ AI-credit ceiling is finite and at least 30; a model is named at most once and a
 **Purpose:** The test seam.
 
 **Algorithm:** Reject a null opener, refuse an ambiguous selection and an unacceptable AI-credit ceiling as the public
-constructor does, and record the
-opener, the model, the ceiling, the working directory, the selection and the optional sign-in, runtime version,
-tool-turn verdict, clock and AI-credit ceiling (a test states each directly), and build `Capabilities` from the verdict exactly as the
-public constructor does. The SDK's session type is sealed with a non-public
-constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised without a live
-runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam Exists* in
-*AgentKitAgentsCopilot System Design*.
+constructor does, and record the opener, the model, the ceiling, the working directory, the selection and the optional
+sign-in, runtime version, tool-turn verdict, clock and AI-credit ceiling (a test states each directly), and build
+`Capabilities` from the verdict exactly as the public constructor does. The SDK's session type is sealed with a
+non-public constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised
+without a live runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam
+Exists* in *AgentKitAgentsCopilot System Design*.
 
 **Preconditions:** `opener` is not null.
 
@@ -248,10 +247,11 @@ runtime and credentials unless the opening of a session is injectable. See *Why 
 **Purpose:** Declare, before any session exists, the per-call options a session of this factory honors, so Core's
 `CompleteAsync` can refuse an unsupported option before it creates one.
 
-**Algorithm:** Return the value built at construction. The property reads a field: it creates no session, does no
-I/O and contacts neither the runtime nor a model. Core reads it, in `CompleteAsync` and `CompleteAsync<T>`, to refuse an
-option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits and to choose the structured-output mode, all before the factory is asked for a
-session. A per-call AI-credit ceiling is not declared, so it is refused here. A session's own check of the same declaration stays as the second line.
+**Algorithm:** Return the value built at construction. The property reads a field: it creates no session, does no I/O
+and contacts neither the runtime nor a model. Core reads it, in `CompleteAsync` and `CompleteAsync<T>`, to refuse an
+option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits and to choose the
+structured-output mode, all before the factory is asked for a session. A per-call AI-credit ceiling is not declared, so
+it is refused here. A session's own check of the same declaration stays as the second line.
 
 **Preconditions:** None.
 
@@ -356,9 +356,9 @@ asserts on it directly — the configuration no longer carries it.
 | Opening the session fails | Relayed as a redacted copy of the same kind (`RelayAsync`); nothing to release |
 | Two seeded tools carry one name | `ArgumentException` propagates |
 | A seeded tool carries a built-in tool's name | `ArgumentException` propagates |
-| An option the factory does not declare, a per-call `MaxAiCredits` included | `ProviderOptionNotSupportedException`; no session created |
-| A session-creation credit ceiling that is not finite or is below 30 | `ArgumentOutOfRangeException` naming `maxAiCredits` at construction; no session created |
-| The runtime refuses the creation, the credit ceiling included | Relayed as a redacted copy of the same kind; nothing to release |
+| An option the factory does not declare | `ProviderOptionNotSupportedException`; no session created |
+| A credit ceiling not finite or below 30 | `ArgumentOutOfRangeException` at construction |
+| The runtime refuses the creation | Redacted copy relayed; nothing to release |
 
 ### Dependencies
 

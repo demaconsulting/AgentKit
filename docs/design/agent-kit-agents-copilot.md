@@ -205,9 +205,9 @@ traffic is the runtime's.
 **Options are honored or refused before a session is created.** The Copilot SDK has no maximum output tokens,
 temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
 `CopilotProviderSessionFactory` declares them, and a call that sets one is refused with
-`ProviderOptionNotSupportedException`. Both declare the tool-turn limit, which rides on the request but is declared **only on
-a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe that requires the
-runtime's own evidence found that the installed CLI the suite ran against ignores the field, and the runtime bundled
+`ProviderOptionNotSupportedException`. Both declare the tool-turn limit, which rides on the request but is declared
+**only on a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe that requires
+the runtime's own evidence found that the installed CLI the suite ran against ignores the field, and the runtime bundled
 with the SDK received and enforced it (it raised an error naming the limit), so the gate fails closed everywhere
 unverified, including a version the runtime did not report or that does not parse. Were that evidence ever absent the
 gate would be unset and the option declared for no runtime.

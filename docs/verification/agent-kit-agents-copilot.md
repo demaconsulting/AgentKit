@@ -440,16 +440,15 @@ selection's host capabilities are `Vision`, and the session's options name the m
 
 Verifies `AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified` and
 `AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable`. `CompleteAsync` over a
-`CopilotProviderSessionFactory` on a scripted runtime sends text written to steer a model into running a
-shell tool, on a factory given a session credit ceiling. The session the runtime was asked to create publishes no tool and has an
-empty allow-list with the shell built-ins excluded by name; the hostile text is not in the system message
-and is the only prompt sent. The result carries the answer and metadata naming the provider, the model the
-scripted usage event reported, the runtime version, the tokens it counted, the finish reason and the
-credit ceiling the session ran under, which rode the one creation request and was never set again. A second call that sets the output-token limit
-is refused with the typed exception naming it before any session is created, and so is a third that sets a per-call
-credit ceiling: the scripted runtime records
-no session configuration and no opened channel for either, so nothing was created and nothing was sent; only
-the first call's single session exists.
+`CopilotProviderSessionFactory` on a scripted runtime sends text written to steer a model into running a shell tool, on
+a factory given a session credit ceiling. The session the runtime was asked to create publishes no tool and has an empty
+allow-list with the shell built-ins excluded by name; the hostile text is not in the system message and is the only
+prompt sent. The result carries the answer and metadata naming the provider, the model the scripted usage event
+reported, the runtime version, the tokens it counted, the finish reason and the credit ceiling the session ran under,
+which rode the one creation request and was never set again. A second call that sets the output-token limit is refused
+with the typed exception naming it before any session is created, and so is a third that sets a per-call credit ceiling:
+the scripted runtime records no session configuration and no opened channel for either, so nothing was created and
+nothing was sent; only the first call's single session exists.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
 
@@ -471,22 +470,21 @@ on either path, any missing runtime that is accepted, any runtime client options
 runtime source, any default that does not run the installed CLI, any unsupported CLI or unauthenticated runtime that is
 accepted or refused without its guidance, any sign-in source that wins out of order or with another source's host, any
 helper home holding more than the account entry, any refusal that omits a source's finding or carries a token, any
-exception reaching the host, or cause it keeps, that carries a token the sign-in knows, any
-foreign data directory that is accepted, any occupancy figure that is not
-the one the runtime reported, any rotation that fails to seed the consolidated record, any part of a seeded record
-appearing in a session's system message, any rotation that costs more than the one request the engine was already
-making, any superseded session left unreleased, any session created with the runtime's own compaction left at the
-runtime's default threshold, any agent run that is not confined, streamed or released as asserted, any resumption under
-a different confinement, any session that diverts a large tool result, any failed start whose explanation omits the
-runtime's error or the remedy, any reader of a retaining composition missing from a session's published tools, its
-custom-qualified allow-list or the requests its default handler approves, or any configured retaining tool that does not
-deliver its preview and the page it names constitutes a failure.
-So does a model listed without a capability the application required, the automatic choice listed, or a
-session configured without the chosen model, effort or tier, any session created with no tools that exposes a tool
-or whose built-ins are not excluded by name, any option Copilot cannot carry that is accepted, that creates a
-session or that reaches the runtime,
-any credit ceiling that is not carried once on the creation request or is claimed on a call that was refused, any tool-turn limit declared on a runtime the gate does not
-verify, or any call metadata that records a figure the runtime did not report.
+exception reaching the host, or cause it keeps, that carries a token the sign-in knows, any foreign data directory that
+is accepted, any occupancy figure that is not the one the runtime reported, any rotation that fails to seed the
+consolidated record, any part of a seeded record appearing in a session's system message, any rotation that costs more
+than the one request the engine was already making, any superseded session left unreleased, any session created with the
+runtime's own compaction left at the runtime's default threshold, any agent run that is not confined, streamed or
+released as asserted, any resumption under a different confinement, any session that diverts a large tool result, any
+failed start whose explanation omits the runtime's error or the remedy, any reader of a retaining composition missing
+from a session's published tools, its custom-qualified allow-list or the requests its default handler approves, or any
+configured retaining tool that does not deliver its preview and the page it names constitutes a failure. So does a model
+listed without a capability the application required, the automatic choice listed, or a session configured without the
+chosen model, effort or tier, any session created with no tools that exposes a tool or whose built-ins are not excluded
+by name, any option Copilot cannot carry that is accepted, that creates a session or that reaches the runtime, any
+credit ceiling that is not carried once on the creation request or is claimed on a call that was refused, any tool-turn
+limit declared on a runtime the gate does not verify, or any call metadata that records a figure the runtime did not
+report.
 
 ## Supplementary Live Verification
 
@@ -653,10 +651,10 @@ The tool-free scenarios, in `CopilotToolFreeLiveTests`, are:
 | --- | --- | --- |
 | T1 | `NoTools_ProductionSession_ExposesNoTool` | Pass; zero tools listed, installed and bundled |
 | T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass; an empty allow-list alone also lists none |
-| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Honored on bundled 1.0.129 (runtime error "Reached maxToolTurns (0)..."); NotHonored on installed 1.0.114 (a model call was made) |
-| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` | Pass; metadata reported, session ceiling accepted and reported |
+| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Honored on 1.0.129; not honored on 1.0.114 |
+| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` | Pass; metadata, ceiling reported |
 | T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass; completes on bundled, refused on installed |
-| T3c | `MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime` | Pass; a ceiling of 1 refused by the runtime at creation ("Minimum session limit is 30 AI credits"), 1000 creates the session, on both runtimes |
+| T3c | `MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime` | Pass; runtime refuses a ceiling of 1 |
 | T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass; one attempt, prompt mode recorded |
 | T5 | `Selection_CatalogCapabilities_AreAcceptedByTheRuntime` | Pass; no window or prompt limit sent |
 
@@ -802,43 +800,43 @@ working as designed against a machine without a supported CLI, and the refusal's
 run's log as "Runtime start refused: …", is the evidence. A failure of L0 means the runtime that started is not the one
 selected or not a supported version. A failure of T1 means a no-tools session exposes a tool on the real runtime, or the
 runtime reports no listing; of T2, that the version gate claims a runtime on which the zero-turn probe's verdict was not
-honored (a model call was made, or the runtime itself did not report the limit it enforced); of T3, that
-the call metadata or the session credit ceiling is not what the runtime accepts and reports; of T3b, that the gate and the
-capability disagree; of T3c, that the runtime does not act on a creation-time credit ceiling; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that the runtime
-refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on the real
-runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b, that a
-tool's result does not reach the model intact; of L9, that the session engine does not hold on the runtime's own usage;
-of L10a to L10c, that the agent does not stream, resume or deliver attachments as designed; of L11, that a host's
-Copilot variable reaches the runtime AgentKit starts, or that the control no longer fails, so L11 proves nothing; of
-L12a, that an ambient MCP server survives the confinement; of L12b, that the fixture no longer injects one, so L12a
-proves nothing; of L12c, that the seal's session-scoped disable does not take effect on the real runtime; of L12d, that
-the resume-time disabled list is not honored on a session resumed through the channel; of L13, that an agent definition
-or built-in sub-agent reaches a confined session; of L14a, L14c or L14e, that an MCP server of that source starts on the
-runtime AgentKit owns, or, for L14a, that some server of any source started — a renamed built-in server, or a
-managed-catalog or account server for the run's account; of L14b, L14d or L14f, that the probe no longer runs without
-the protection, so the paired scenario proves nothing; of L15, that an ambient channel reaches a session; of L16, that
-the catalog cannot list the service's models for the signed-in user, or lists the automatic choice; of L17, that a
-chosen effort or tier is not accepted by the runtime, or that no limit is reported for it; of L18, that an unoffered
-effort reaches a session; of L-S1 or L-S2, that the Copilot CLI sign-in is not used, or is used on another host or
-account; of L-S3 or L-S4, that a host's token or token provider, or its host, is not used as given, or that a session
-does not ask the provider, or, for a GitHub Enterprise Cloud account, that L-S3's token without its host is not refused;
-of L-S5, that a refusal omits a source's finding or carries a secret. Any such failure is investigated before a release.
+honored (a model call was made, or the runtime itself did not report the limit it enforced); of T3, that the call
+metadata or the session credit ceiling is not what the runtime accepts and reports; of T3b, that the gate and the
+capability disagree; of T3c, that the runtime does not act on a creation-time credit ceiling; of T4, that a typed call
+does not run in prompt mode on the runtime; of T5, that the runtime refuses the capability override. A failure of L1,
+L2, L5 or L6 means a confined session is not confined on the real runtime; of L3 or L4, that the reserved-name set or
+the guard no longer matches the runtime; of L7, L8 or L8b, that a tool's result does not reach the model intact; of L9,
+that the session engine does not hold on the runtime's own usage; of L10a to L10c, that the agent does not stream,
+resume or deliver attachments as designed; of L11, that a host's Copilot variable reaches the runtime AgentKit starts,
+or that the control no longer fails, so L11 proves nothing; of L12a, that an ambient MCP server survives the
+confinement; of L12b, that the fixture no longer injects one, so L12a proves nothing; of L12c, that the seal's
+session-scoped disable does not take effect on the real runtime; of L12d, that the resume-time disabled list is not
+honored on a session resumed through the channel; of L13, that an agent definition or built-in sub-agent reaches a
+confined session; of L14a, L14c or L14e, that an MCP server of that source starts on the runtime AgentKit owns, or, for
+L14a, that some server of any source started — a renamed built-in server, or a managed-catalog or account server for the
+run's account; of L14b, L14d or L14f, that the probe no longer runs without the protection, so the paired scenario
+proves nothing; of L15, that an ambient channel reaches a session; of L16, that the catalog cannot list the service's
+models for the signed-in user, or lists the automatic choice; of L17, that a chosen effort or tier is not accepted by
+the runtime, or that no limit is reported for it; of L18, that an unoffered effort reaches a session; of L-S1 or L-S2,
+that the Copilot CLI sign-in is not used, or is used on another host or account; of L-S3 or L-S4, that a host's token or
+token provider, or its host, is not used as given, or that a session does not ask the provider, or, for a GitHub
+Enterprise Cloud account, that L-S3's token without its host is not refused; of L-S5, that a refusal omits a source's
+finding or carries a secret. Any such failure is investigated before a release.
 
 ### Recorded Run
 
-The tool-free scenarios (T1 to T5) were re-run on 2026-12-28, on Windows 11 (build 26100), with the model `gpt-5.6-luna`,
-on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI (1.0.114) and the runtime
-bundled with the SDK (1.0.129). All passed on each, and the whole suite (51 test cases, counting each row of the
-hermetic theory) passed on each. The measurements that matter: a
-session opened through the production path with an empty allow-list and every built-in excluded lists **zero** tools on
-both; a request limited to zero model turns, after an unlimited control that made a model call, made one model call and
-answered on the installed CLI (verdict not honored) and made none on the bundled runtime, which raised the session error
-"Execution failed: Reached maxToolTurns (0) before completing the request" (verdict honored, on the runtime's own
-evidence), which is why the tool-turn gate names the bundled runtime's version; a creation-time credit ceiling of 1 was
-refused by the runtime itself ("Minimum session limit is 30 AI credits") and one of 1000 created the session, on both
-runtimes; a no-tools call through the high-level API on a factory with a session ceiling reported
-the provider, the model the runtime resolved, its version, the tokens, the finish reason, the duration and the ceiling;
-and the runtime accepted the catalog capability override.
+The tool-free scenarios (T1 to T5) were re-run on 2026-12-28, on Windows 11 (build 26100), with the model
+`gpt-5.6-luna`, on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI (1.0.114) and
+the runtime bundled with the SDK (1.0.129). All passed on each, and the whole suite (51 test cases, counting each row of
+the hermetic theory) passed on each. The measurements that matter: a session opened through the production path with an
+empty allow-list and every built-in excluded lists **zero** tools on both; a request limited to zero model turns, after
+an unlimited control that made a model call, made one model call and answered on the installed CLI (verdict not honored)
+and made none on the bundled runtime, which raised the session error "Execution failed: Reached maxToolTurns (0) before
+completing the request" (verdict honored, on the runtime's own evidence), which is why the tool-turn gate names the
+bundled runtime's version; a creation-time credit ceiling of 1 was refused by the runtime itself ("Minimum session limit
+is 30 AI credits") and one of 1000 created the session, on both runtimes; a no-tools call through the high-level API on
+a factory with a session ceiling reported the provider, the model the runtime resolved, its version, the tokens, the
+finish reason, the duration and the ceiling; and the runtime accepted the catalog capability override.
 
 The suite was run manually on 2026-11-20, on Windows 11 (build 26100), with the model `claude-haiku-5.5`. All 13 tests
 then in the suite passed, in 1 minute 48 seconds. Two behaviors for which the design kept a fallback in reserve held on

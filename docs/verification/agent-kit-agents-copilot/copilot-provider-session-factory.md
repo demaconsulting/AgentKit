@@ -69,22 +69,20 @@ in the same project, over the same scripted runtime.
 
 ### Acceptance Criteria
 
-A unit test run passes when every scenario below passes without error or exception beyond those
-explicitly asserted. Any allow-list that diverges from the seeded tools or carries an unqualified
-entry, any session built with a channel of runtime-injected capability open, any session built without
-the default-safe permission handler, any session built with the runtime's own compaction left at the
-runtime's default threshold, any working directory not carried — or invented when the host named
-none — any part of a seeded record appearing in a session's system message,
-any seeded record rendered in the wrong order or with an entry lost, any record composed for an
-empty history, any session created without the event handler registered, any session opened for a
-creation that was already canceled, any opened session left unreleased when the creation failed,
-any session created without a selection's model, effort or tier, any window not capped at the
-selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the requested
-model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an output
-limit that is accepted, any declaration wider than what its sessions honor, any unsupported option, a per-call credit
-ceiling among them, that creates a session or sends anything, any session-creation credit ceiling that is not carried
-once on the creation request or is accepted below 30, or any failure to open a session reaching the caller as the SDK's own
-exception or carrying a token anywhere in its chain constitutes a failure.
+A unit test run passes when every scenario below passes without error or exception beyond those explicitly asserted. Any
+allow-list that diverges from the seeded tools or carries an unqualified entry, any session built with a channel of
+runtime-injected capability open, any session built without the default-safe permission handler, any session built with
+the runtime's own compaction left at the runtime's default threshold, any working directory not carried — or invented
+when the host named none — any part of a seeded record appearing in a session's system message, any seeded record
+rendered in the wrong order or with an entry lost, any record composed for an empty history, any session created without
+the event handler registered, any session opened for a creation that was already canceled, any opened session left
+unreleased when the creation failed, any session created without a selection's model, effort or tier, any window not
+capped at the selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the
+requested model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an
+output limit that is accepted, any declaration wider than what its sessions honor, any unsupported option, a per-call
+credit ceiling among them, that creates a session or sends anything, any session-creation credit ceiling that is not
+carried once on the creation request or is accepted below 30, or any failure to open a session reaching the caller as
+the SDK's own exception or carrying a token anywhere in its chain constitutes a failure.
 
 ### Test Scenarios
 
@@ -250,12 +248,12 @@ opens no session.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
 
-A theory over every option Copilot cannot carry per call — maximum output tokens, temperature, seed, JSON response and JSON
-schema response, the AI-credit ceiling, and the tool-turn limit on a runtime whose version is not verified. Calls `CompleteAsync` over the
-factory and asserts `ProviderOptionNotSupportedException` naming the option, and over the scripted runtime that no
-session configuration was recorded (no create request), no channel was opened and nothing was prompted. This is the
-"no session created, nothing sent" evidence; the session-level refusals stay as defense in depth, as described in
-*CopilotProviderSession Unit Verification Design*.
+A theory over every option Copilot cannot carry per call — maximum output tokens, temperature, seed, JSON response and
+JSON schema response, the AI-credit ceiling, and the tool-turn limit on a runtime whose version is not verified. Calls
+`CompleteAsync` over the factory and asserts `ProviderOptionNotSupportedException` naming the option, and over the
+scripted runtime that no session configuration was recorded (no create request), no channel was opened and nothing was
+prompted. This is the "no session created, nothing sent" evidence; the session-level refusals stay as defense in depth,
+as described in *CopilotProviderSession Unit Verification Design*.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession`
 

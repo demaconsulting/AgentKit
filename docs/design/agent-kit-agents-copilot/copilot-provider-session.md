@@ -62,8 +62,8 @@ session's event handler would answer turns and report no occupancy at all. See
   makes its accounting drift; see *CopilotProviderSessionFactory Unit Design*.
 - **`_unusableReason`** (`string?`) — Why this session may no longer be used, or null while it may.
   Invariant: it latches — once set, never cleared. The failure's text it quotes is redacted.
-- **`_sessionMaxAiCredits`** (`double?`, readonly) — The AI-credit ceiling this session was created with, or null when it
-  was created with none. Invariant: fixed at construction by `CopilotProviderSessionFactory`, never changed; reported
+- **`_sessionMaxAiCredits`** (`double?`, readonly) — The AI-credit ceiling this session was created with, or null when
+  it was created with none. Invariant: fixed at construction by `CopilotProviderSessionFactory`, never changed; reported
   as the effective `MaxAiCredits` of every call. A session-creation setting, never a per-call one, because the SDK's
   limit belongs to the session's accounting window and can be neither cleared nor restored per request (see
   *SendAsync*).
@@ -166,18 +166,19 @@ carry and refusing the rest.
 
 **Algorithm:** Reject a null message or options and a released session. Validate the options and check them against
 `Capabilities` — an option not declared throws `ProviderOptionNotSupportedException` naming it, **before anything is
-asked of the runtime**; a per-call `MaxAiCredits` is such an option and is refused here whatever its value. Then
-reject a session already found unusable and a canceled token. Tell the observer a turn is starting, which
-discards anything the last one left behind, and take the start time. Then, under a guard: take the text to send — the caller's message, preceded by the seeded record
-where one is still pending — send it through the channel as the prompt of a `MessageOptions` carrying no attachments
-and, where the call asked for one, the tool-turn limit, and wait for the session to become idle. A failure of the send
-is relayed through `CopilotSignIn.RedactRelayed(failure, signIn)`: a new exception of the same kind with a redacted
-message and the failure's redacted copy as its cause, never the SDK's own exception, whose message, chain or RPC data
-can quote a token; a cancellation carrying nothing to redact passes unchanged. Then, under a second guard, hand what
-came back to `CompleteTurn`, which in order refuses three conditions and, only if none holds, builds the turn from the
-runtime's answer and the entries the observer collected; its refusals are composed from text already redacted and are
-rethrown unchanged. A failure out of either guard is recorded through `MarkUnusable` as the reason this session may no
-longer be used, its message redacted with `CopilotSignIn.Redact(signIn, text)`.
+asked of the runtime**; a per-call `MaxAiCredits` is such an option and is refused here whatever its value. Then reject
+a session already found unusable and a canceled token. Tell the observer a turn is starting, which discards anything the
+last one left behind, and take the start time. Then, under a guard: take the text to send — the caller's message,
+preceded by the seeded record where one is still pending — send it through the channel as the prompt of a
+`MessageOptions` carrying no attachments and, where the call asked for one, the tool-turn limit, and wait for the
+session to become idle. A failure of the send is relayed through `CopilotSignIn.RedactRelayed(failure, signIn)`: a new
+exception of the same kind with a redacted message and the failure's redacted copy as its cause, never the SDK's own
+exception, whose message, chain or RPC data can quote a token; a cancellation carrying nothing to redact passes
+unchanged. Then, under a second guard, hand what came back to `CompleteTurn`, which in order refuses three conditions
+and, only if none holds, builds the turn from the runtime's answer and the entries the observer collected; its refusals
+are composed from text already redacted and are rethrown unchanged. A failure out of either guard is recorded through
+`MarkUnusable` as the reason this session may no longer be used, its message redacted with
+`CopilotSignIn.Redact(signIn, text)`.
 
 **Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for this turn
 (`BuildMetadata`): the provider `copilot`; the model from the turn's last model call, else the model the session started
@@ -342,7 +343,7 @@ sight that it is a clamp.
 | Null `channel` or `observer` | `ArgumentNullException` propagates |
 | Null `message` | `ArgumentNullException` propagates |
 | Turn on a released session | `ObjectDisposedException` propagates |
-| An option the session does not declare, a per-call `MaxAiCredits` included | `ProviderOptionNotSupportedException`, before any send |
+| An option the session does not declare | `ProviderOptionNotSupportedException`, before any send |
 | An option out of range | `ArgumentOutOfRangeException`, before any send |
 | Cancellation before the turn | `OperationCanceledException` propagates |
 | Runtime rewrote the history | `InvalidOperationException` propagates |

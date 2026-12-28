@@ -2070,7 +2070,7 @@ What the SDK and the runtime do **not** let AgentKit guarantee, stated plainly:
 | `Seed` | A sampling seed for a repeatable call |
 | `ResponseFormat` | `ProviderResponseFormat.Text` (the default), `Json`, or `JsonSchema(name, schema)` |
 | `MaxToolTurns` | A per-request ceiling on model turns; Copilot, on a verified runtime only |
-| `MaxAiCredits` | A ceiling on AI credits; a call option on a provider whose request carries one. Copilot's is the session's, so it is refused per call and is the factory's `maxAiCredits` argument (at least 30) instead |
+| `MaxAiCredits` | A ceiling on AI credits; Copilot's is the session's (see below) |
 
 Each session reports the options it honors through `Capabilities`, and so does each factory, **before any
 session exists**. `IProviderSessionFactory.Capabilities` declares what the sessions the factory creates
@@ -2090,7 +2090,7 @@ fit.
 | --- | --- |
 | `ChatClientProviderSessionFactory` | Output ceiling, temperature, seed, JSON and JSON-schema responses, by default |
 | Ollama (same factory) | The same set; a seed outside 32 bits is refused |
-| `CopilotProviderSessionFactory` | `MaxToolTurns` on a verified runtime (see below); the AI-credit ceiling is its `maxAiCredits` constructor argument, not a call option |
+| `CopilotProviderSessionFactory` | `MaxToolTurns` on a verified runtime (see below) |
 | `InMemoryProviderSessionFactory` | None |
 
 A factory you write yourself declares nothing unless it overrides `Capabilities`: the member has a default

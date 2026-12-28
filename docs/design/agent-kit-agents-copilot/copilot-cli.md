@@ -37,13 +37,13 @@ verify the started runtime.
   live suite sends an unlimited control request, which must make a model call, then a request limited to zero model
   turns, and credits a runtime with honoring the field only on positive evidence from the runtime itself: it took the
   request (its user-message event), made no model call, and ended it with a session error it raised that names the
-  limit. Zero calls alone is *inconclusive*, since a request refused inside the client or the SDK makes none either,
-  and a local validation failure is never evidence. The installed CLI the suite ran against (1.0.114) made one model call
+  limit. Zero calls alone is *inconclusive*, since a request refused inside the client or the SDK makes none either, and
+  a local validation failure is never evidence. The installed CLI the suite ran against (1.0.114) made one model call
   (it ignores the field); the runtime bundled with the SDK (1.0.129) made none and raised "Reached maxToolTurns (0)
   before completing the request", so it received and enforced the field. The gate's value is the bundled runtime's
   version, held in source. The gate is the first version verified, not the first that honors it: versions in between
-  were not probed and are refused. It moves only when the probe has passed on the version it names, and is null, so
-  the option is declared for no runtime version, whenever positive evidence is not on record.
+  were not probed and are refused. It moves only when the probe has passed on the version it names, and is null, so the
+  option is declared for no runtime version, whenever positive evidence is not on record.
 - **`SupportedProtocolVersion`** (`const int`, internal) — the protocol version the SDK speaks and
   accepts, revisited with `MinimumVersion`.
 - **`VersionProbeTimeout`** (`TimeSpan`, internal) — two minutes. A cold first run of a CLI version
