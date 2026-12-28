@@ -137,9 +137,11 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
 
         _calls++;
 
-        if (response.Usage?.InputTokenCount is { } input)
+        // Occupancy is the last request's prompt: a response that reports none clears it rather
+        // than leaving an earlier, smaller request's figure standing in for it.
+        LastPromptTokens = response.Usage?.InputTokenCount;
+        if (LastPromptTokens is { } input)
         {
-            LastPromptTokens = input;
             _inputTokens += input;
         }
         else
@@ -177,6 +179,9 @@ internal sealed class PromptSizeRecordingChatClient(IChatClient innerClient)
         ChatOptions? options = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        // This request's prompt is unknown until it reports one; an earlier request's is not it.
+        LastPromptTokens = null;
+
         await foreach (var update in base.GetStreamingResponseAsync(messages, options, cancellationToken)
             .ConfigureAwait(false))
         {

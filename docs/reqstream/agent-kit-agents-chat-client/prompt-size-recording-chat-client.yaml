@@ -31,22 +31,23 @@ sections:
 
           - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-ReportsNothingUntilOneIsReported
             title: >-
-              The unit shall report no figure until a request has reported one, and shall leave the
-              figure it holds standing when a later request reports none.
+              The unit shall report no figure until a request has reported one, and shall clear the
+              figure when a later request reports none, so the figure is always the last request's.
             justification: |
               Reporting no figure is not the same as reporting nothing occupied, and only the first
               is true before a request has been made; a session reads the difference to tell a
               conversation that has not started from one that occupies none of the window. A later
-              request reporting no usage leaves the last figure that was true in place rather than
-              clearing it, because a tool-calling turn makes several requests and a provider need
-              not report usage on every one of them - clearing it there would make a session that
-              had been told the truth refuse the turn that followed. A provider that reports usage
-              on no request at all still leaves nothing recorded, which is the condition the session
-              records as not reported, or refuses where the host required usage, rather than
-              estimating around.
+              request reporting no usage clears the figure rather than leaving an earlier request's
+              smaller prompt standing as occupancy: a tool-calling turn whose final request reports
+              nothing would otherwise pass a host's usage requirement and rotate late against a
+              prompt that is no longer the conversation. A turn whose last request reported nothing
+              leaves nothing recorded, which is the condition the session records as not reported,
+              or refuses and retires over where the host required usage, rather than estimating
+              around.
             tests:
               - PromptSizeRecordingChatClient_LastPromptTokens_BeforeAnyRequest_IsNull
-              - PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_KeepsThePreviousReading
+              - PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_ClearsThePreviousReading
+              - PromptSizeRecordingChatClient_GetStreamingResponse_RequestReportingNoUsage_ClearsThePreviousReading
 
           - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsStreamedUsage
             title: >-

@@ -340,9 +340,9 @@ The message names the missing fact, the window and the settings involved — `re
 `windowTokens` — and the remedies: use a chat client that reports usage, wrap one in an implementation that
 does, or, if the conversation need not compact, build the factory with `requireUsage: false`, after which
 the session never rotates. A provider that reports usage on
-no request at all is caught on its first turn, which is the turn an application can act on; a later
-request that reports none leaves the last figure that was true standing rather than failing a turn the
-session was already able to measure. See *PromptSizeRecordingChatClient Unit Design*.
+no request at all is caught on its first turn, which is the turn an application can act on; a turn
+whose last request reports none is refused too, however many earlier requests reported a figure,
+because occupancy is the last request's prompt. See *PromptSizeRecordingChatClient Unit Design*.
 
 An invalid or unsupported option is refused before the message joins the conversation or any request
 is built, so a refused call costs nothing and leaves the session as it was.

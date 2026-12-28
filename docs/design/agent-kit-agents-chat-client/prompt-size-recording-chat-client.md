@@ -72,10 +72,8 @@ this call.
 This is what makes the session's refusal mean *this turn* rather than *ever*. Without it the recorded
 figure outlives the turn that produced it, and a provider that reports usage once and then stops
 would hold occupancy frozen at that first reading — never reaching the rotation threshold again while
-the conversation grew without limit behind it. It
-is deliberately distinct from the "keep the previous figure" rule that governs a single request
-reporting nothing: within one turn a provider may report on some requests and not others, and losing
-the figure there would make a session that had already been told the truth refuse the turn.
+the conversation grew without limit behind it. Clearing at the start of a turn and clearing on every
+request that reports nothing are the same rule at two scales: the figure is always the last request's.
 
 **Preconditions:** None. The session calls it at the start of every turn, before any request is made.
 
@@ -93,25 +91,25 @@ sum. Replace the last-response facts with the answer's model identifier, finish 
 version (a non-blank string under the model-version key) and catalog observation (a
 `ProviderCatalogObservation` under the catalog-observation key). Return the answer unchanged.
 
-An answer reporting no usage leaves the previous prompt size standing rather than clearing it. A
-tool-calling turn makes several requests and a provider need not report usage on every one of them,
-so clearing the figure there would make a session that had already been told the truth refuse the
-turn that followed. A provider that reports usage on no request at all still leaves nothing recorded,
-which is the condition the session refuses where the host required usage. The last-response facts
-behave the other way: they are replaced by every answer, so an answer that names nothing leaves
+An answer reporting no usage clears the prompt size: occupancy is the last request's prompt, and an
+earlier request's smaller figure is never left standing in for it. A tool-calling turn whose final
+request reports nothing therefore ends with no recorded prompt size, which is the condition the session
+records as not reported, or refuses and retires over where the host required usage. The last-response
+facts behave the same way: they are replaced by every answer, so an answer that names nothing leaves
 nothing.
 
 **Preconditions:** None beyond those of the inner client.
 
 **Postconditions:** The answer is returned exactly as the inner client produced it, the recorded
-prompt size is the most recent one any request has reported, the last-response facts are those of this
-answer, and the turn usage includes it.
+prompt size is this answer's own (null when it reported none), the last-response facts are those of
+this answer, and the turn usage includes it.
 
 #### GetStreamingResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
 **Purpose:** Do the same for a streamed answer, which reports usage differently, recording occupancy only.
 
-**Algorithm:** Forward the request and yield every update through unchanged. Where an update carries
+**Algorithm:** Forward the request and yield every update through unchanged. Clear the recorded prompt
+size when the request starts, then, where an update carries
 usage content holding an input-token count, record it as the most recent prompt size. Nothing else is
 recorded: the model, finish reason, revision, catalog observation and turn usage are facts of a whole
 response, and a stream is not given any it did not state.

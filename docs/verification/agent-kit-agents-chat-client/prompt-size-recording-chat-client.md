@@ -76,14 +76,15 @@ mistaken for another by coincidence.
 **Tests**:
 
 - `PromptSizeRecordingChatClient_LastPromptTokens_BeforeAnyRequest_IsNull`
-- `PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_KeepsThePreviousReading`
+- `PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_ClearsThePreviousReading`
+- `PromptSizeRecordingChatClient_GetStreamingResponse_RequestReportingNoUsage_ClearsThePreviousReading`
 
 Boundary values. The first reads the figure before any request has been made and asserts there is
 none, rather than a figure of zero — a session reads the difference to tell a conversation that has
 not started from one occupying nothing. The second scripts a provider reporting a prompt size and
-then reporting none, and asserts the figure that was reported still stands: a tool-calling turn makes
-several requests and a provider need not report usage on every one of them, so clearing it there
-would make a session that had been told the truth refuse the turn that followed.
+then reporting none, and asserts the figure is cleared (and the turn's input usage is not reported):
+occupancy is the last request's prompt, so an earlier request's smaller figure must not stand in for
+it. The third does the same for streamed requests.
 
 #### AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsStreamedUsage: Usage Arrives as an Update
 

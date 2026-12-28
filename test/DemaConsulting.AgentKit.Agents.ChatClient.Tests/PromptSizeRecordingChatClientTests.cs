@@ -102,17 +102,11 @@ public class PromptSizeRecordingChatClientTests
     }
 
     /// <summary>
-    ///     Proves a request whose answer reports no usage leaves the previous reading standing.
+    ///     Proves a request whose answer reports no usage clears the previous reading: occupancy is the
+    ///     last request's prompt, and an earlier request's smaller figure never stands in for it.
     /// </summary>
-    /// <remarks>
-    ///     A tool-calling turn makes several requests and a provider need not report usage on every
-    ///     one of them. Clearing the figure there would make a session that had been told the truth
-    ///     refuse the turn that followed it; the last figure that was true is the better answer. A
-    ///     provider that reports usage on no request at all still leaves nothing recorded, which is
-    ///     the condition the session refuses.
-    /// </remarks>
     [Fact]
-    public async Task PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_KeepsThePreviousReading()
+    public async Task PromptSizeRecordingChatClient_GetResponse_RequestReportingNoUsage_ClearsThePreviousReading()
     {
         // Arrange: a provider reporting a prompt size once and then reporting none
         var provider = new RecordingChatClient()
@@ -126,8 +120,39 @@ public class PromptSizeRecordingChatClientTests
         await recorder.GetResponseAsync(
             [new ChatMessage(ChatRole.User, "two")], cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert: the figure that was reported still stands
-        Assert.Equal(100, recorder.LastPromptTokens);
+        // Assert: the last request reported nothing, so nothing is recorded; the turn's input usage
+        // is incomplete rather than the first request's figure
+        Assert.Null(recorder.LastPromptTokens);
+        Assert.Null(recorder.TurnUsage.InputTokens);
+    }
+
+    /// <summary>
+    ///     Proves a streamed request that reports no usage clears the previous request's reading too.
+    /// </summary>
+    [Fact]
+    public async Task PromptSizeRecordingChatClient_GetStreamingResponse_RequestReportingNoUsage_ClearsThePreviousReading()
+    {
+        // Arrange: one streamed request that reports usage, then one that does not
+        var provider = new RecordingChatClient()
+            .Queue("first", inputTokens: 100)
+            .Queue(RecordingChatClient.AnswerWithoutUsage("second"));
+        using var recorder = new PromptSizeRecordingChatClient(provider);
+
+        // Act: consume both streams
+        var updates = new List<ChatResponseUpdate>();
+        foreach (var text in new[] { "one", "two" })
+        {
+            await foreach (var update in recorder.GetStreamingResponseAsync(
+                [new ChatMessage(ChatRole.User, text)],
+                cancellationToken: TestContext.Current.CancellationToken))
+            {
+                updates.Add(update);
+            }
+        }
+
+        // Assert: the second request's unknown prompt is not the first's, and both streams arrived
+        Assert.Null(recorder.LastPromptTokens);
+        Assert.Equal(2, updates.Count(update => update.Text.Length > 0));
     }
 
     /// <summary>

@@ -229,6 +229,58 @@ public class ChatClientProviderSessionTests
     }
 
     /// <summary>
+    ///     Proves a tool-calling turn whose first request reports usage and whose last does not is
+    ///     refused and retires the session when usage is required, rather than accepting the first
+    ///     request's smaller prompt as occupancy.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageWhenRequired_RefusesAndRetires()
+    {
+        // Arrange: request one calls a tool and reports usage; request two answers without it
+        var client = new RecordingChatClient()
+            .Queue(ToolCallAnswer(inputTokens: 100))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("done"))
+            .Queue("never asked for", inputTokens: 50);
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: true),
+            ProbeSeed());
+
+        // Act: the partially reported turn, then another send
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("go", TestContext.Current.CancellationToken));
+        var later = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.SendAsync("again", TestContext.Current.CancellationToken));
+
+        // Assert: refused for missing usage, then retired with no further request
+        Assert.Contains("requireUsage", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("retired", later.Message, StringComparison.Ordinal);
+        Assert.Equal(2, client.Requests.Count);
+    }
+
+    /// <summary>
+    ///     Proves the same turn with usage not required is recorded as not reported: no stale occupancy,
+    ///     and the turn's input usage is null rather than the first request's figure.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageNotRequired_RecordsNotReported()
+    {
+        // Arrange: the same two requests, over a session that does not require usage
+        var client = new RecordingChatClient()
+            .Queue(ToolCallAnswer(inputTokens: 100))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("done"));
+        await using var session = await CreateSessionAsync(
+            new ChatClientProviderSessionFactory(client, Window, requireUsage: false),
+            ProbeSeed());
+
+        // Act
+        var turn = await session.SendAsync("go", TestContext.Current.CancellationToken);
+
+        // Assert: occupancy is zero, not the first request's 100, and input usage is not reported
+        Assert.Equal(0, session.CurrentUsage.ConversationTokens);
+        Assert.Null(turn.Metadata.Usage.InputTokens);
+    }
+
+    /// <summary>
     ///     Proves a provider that reports usage once and then stops is refused on the turn that
     ///     stopped, rather than carrying the earlier figure forward, when the host asked for usage
     ///     to be required.
@@ -695,6 +747,23 @@ public class ChatClientProviderSessionTests
     /// </summary>
     /// <returns>A seed with no instructions, tools or history.</returns>
     private static ProviderSessionSeed EmptySeed() => new(null, [], []);
+
+    /// <summary>
+    ///     Builds a seed offering one tool, for a test whose turn calls it.
+    /// </summary>
+    /// <returns>A seed carrying the <c>probe</c> tool.</returns>
+    private static ProviderSessionSeed ProbeSeed() =>
+        new(null, [AIFunctionFactory.Create(() => "42", "probe")], []);
+
+    /// <summary>
+    ///     Builds an answer that calls the <c>probe</c> tool, reporting the given prompt size.
+    /// </summary>
+    /// <param name="inputTokens">The prompt size the request reports.</param>
+    /// <returns>The scripted response.</returns>
+    private static ChatResponse ToolCallAnswer(long inputTokens) =>
+        RecordingChatClient.Answer(
+            [new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe", null)])],
+            inputTokens);
 
     /// <summary>
     ///     Renders a conversation as role-and-text strings, so an ordering assertion reads as the

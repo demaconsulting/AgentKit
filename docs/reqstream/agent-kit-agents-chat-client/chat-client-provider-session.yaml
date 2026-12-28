@@ -116,10 +116,11 @@ sections:
               failure its host cannot see. Requiring usage by default for a windowed session lets a host
               learn of a provider that reports none on its first turn, which is the turn an application
               can act on, with a message that names both settings and the remedy: a client that reports
-              usage, or an explicit opt-out for a conversation that need not compact. A single later
-              request reporting none, within a turn made of several, leaves the last figure that was
-              true standing rather than failing a turn the session was already able to measure; a whole
-              later turn reporting none is refused rather than inheriting the earlier turn's figure. An
+              usage, or an explicit opt-out for a conversation that need not compact. A turn whose
+              last request reports no usage is refused, however many earlier requests of the turn
+              reported a figure, because occupancy is the last request's prompt and an earlier,
+              smaller one would delay rotation; a whole later turn reporting none is refused rather
+              than inheriting the earlier turn's figure. An
               explicit requirement with no window refuses too, because the host asked for it. The
               refusal comes after the provider, and any tools the invoking layer ran for it, completed
               the turn, so the session cannot honestly stay as it was: the transcript lacks a turn the
@@ -129,6 +130,7 @@ sections:
             tests:
               - ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws
               - ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn
+              - ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageWhenRequired_RefusesAndRetires
               - ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings
               - ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses
               - ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession
@@ -160,6 +162,7 @@ sections:
               - ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates
               - ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata
               - ChatClientProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal
+              - ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageNotRequired_RecordsNotReported
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
             title: >-

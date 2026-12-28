@@ -149,6 +149,7 @@ the two cannot be confused.
 
 - `ChatClientProviderSession_Send_ProviderReportsNoUsageWhenRequired_Throws`
 - `ChatClientProviderSession_Send_ProviderStopsReportingUsageWhenRequired_RefusesThatTurn`
+- `ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageWhenRequired_RefusesAndRetires`
 - `ChatClientProviderSession_Send_FiniteWindowAndNoUsage_ThrowsByDefaultNamingTheSettings`
 - `ChatClientProviderSession_Send_NoWindowAndRequireUsageTrue_Refuses`
 - `ChatClientProviderSession_Send_UsageRefusedAfterTheProviderAnswered_RetiresTheSession`
@@ -167,9 +168,9 @@ refused turn in the conversation. The fourth is the explicit side: `requireUsage
 refuses. The fifth and sixth cover the retirement: after a usage refusal, and after a completed turn whose
 tool-call arguments cannot be rendered into transcript entries, a further send throws an
 `InvalidOperationException` that says the session is retired and names the cause, and the scripted client shows
-it received no second request. The boundary on the other side — one request within a turn reporting none, when an
-earlier one reported a figure — belongs to the recorder and is covered in *PromptSizeRecordingChatClient Unit
-Verification Design*.
+it received no second request. The seventh is the end-to-end partial-usage case: a tool-calling turn whose
+first request reports a prompt size and whose final request reports none is refused, the session retired,
+and no third request made — the first request's smaller figure never stands in for the last request's.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported: Absent Usage Is Recorded, Not Guessed
 
@@ -179,17 +180,19 @@ Verification Design*.
 - `ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates`
 - `ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata`
 - `ChatClientProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal`
+- `ChatClientProviderSession_Send_LastRequestOfATurnOmitsUsageNotRequired_RecordsNotReported`
 
-The first scripts a provider answering with no usage figure to a factory with no window, and asserts the
-turn stands with its answer, the metadata's usage is explicitly not reported with both counts null, and the
-occupancy stays at zero. The second builds a factory with a window and `requireUsage: false` and asserts the
-same for the turn, and that a `CompactingAgentSession` over it takes several turns and never rotates: the
-documented consequence of the opt-out, that compaction cannot happen without usage. The third scripts a
-provider reporting both counts, then only the output count, and asserts the first lands on the metadata
-whole while the second leaves the input count explicitly absent yet the usage as a whole reported. The
-fourth scripts a tool-using turn of two requests that both report input tokens and only the first output
-tokens, and asserts the input counter is the sum while the output counter is null rather than the first
-request's subtotal.
+The first scripts a provider answering with no usage figure to a factory with no window, and asserts the turn stands
+with its answer, the metadata's usage is explicitly not reported with both counts null, and the occupancy stays at zero.
+The second builds a factory with a window and `requireUsage: false` and asserts the same for the turn, and that a
+`CompactingAgentSession` over it takes several turns and never rotates: the documented consequence of the opt-out, that
+compaction cannot happen without usage. The third scripts a provider reporting both counts, then only the output count,
+and asserts the first lands on the metadata whole while the second leaves the input count explicitly absent yet the
+usage as a whole reported. The fourth scripts a tool-using turn of two requests that both report input tokens and only
+the first output tokens, and asserts the input counter is the sum while the output counter is null rather than the first
+request's subtotal. The fifth scripts the same tool-calling turn as the refusal scenario above over a session that does
+not require usage, and asserts the turn stands with occupancy zero and its input usage not reported, not the first
+request's figure.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction: No Window, No Rotation
 
