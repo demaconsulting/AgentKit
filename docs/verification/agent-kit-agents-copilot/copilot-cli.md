@@ -263,11 +263,15 @@ asserted below it, so moving the gate without the evidence fails a test rather t
 bound a runtime may ignore.
 
 The evidence itself is the opt-in live suite's zero-turn probe (T2): an unlimited control request must make a model
-call, then a request limited to zero model turns must be taken and finished by the runtime (its user-message and
-idle events) with no model call; zero calls alone is inconclusive, since a request refused client-side makes none
-either. On the installed CLI the request made one model call; on the runtime bundled with the SDK it made none and
-was refused, which the earlier, call-counting probe took as honoring the limit. That probe could not tell a runtime
-refusal from a client-side one, so the 1.0.129 value awaits a run of the stricter probe. The probe also fails if the
+call, then a request limited to zero model turns must be taken by the runtime (its user-message event), make no model
+call, and be ended by a session error the runtime itself raised that names the limit. Zero calls alone is inconclusive,
+since a request refused client-side makes none either, and so is a request the runtime took but never explained.
+Recorded on 2026-12-28 (Windows 11, model `gpt-5.6-luna`): on the installed CLI (1.0.114) the zero-turn request made
+one model call and answered (not honored); on the runtime bundled with SDK 2.0.16 (1.0.129) it made none, the runtime
+raised "Execution failed: Reached maxToolTurns (0) before completing the request", and the verdict was honored, so the
+1.0.129 value rests on positive evidence. The probe also fails if the
 gate ever claims a runtime on which its verdict was not honored, and T3b
 exercises the option through the high-level API on both sides of the gate. A hermetic theory in the live project pins
-the classification itself.
+the classification itself, including that a missing model call with no runtime error, with an error that does not name
+the limit, or with the message never taken by the runtime is inconclusive. Were the probe unable to show positive
+evidence, the gate would be unset and the option declared for no runtime version.

@@ -53,8 +53,7 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   `MinAiCredits`) is carried by `ProviderCapabilities.Limits`, and a value outside a limit throws
   `ArgumentOutOfRangeException`. `ChatClientProviderSessionFactory` declares the 32-bit seed range for a client that
   reports the provider `ollama`, so an out-of-range Ollama seed is refused on every path before anything is sent;
-  `OllamaCallMetadataChatClient` keeps its own refusal as a second line. Copilot declares its credit minimum of 30
-  as a limit, so a smaller ceiling is refused before a session exists.
+  `OllamaCallMetadataChatClient` keeps its own refusal as a second line.
 - **Behavior change: native structured output over an OpenAI-compatible client is now strict.** AgentKit set the
   wrong `ChatOptions` key (`strictJsonSchema`), so the OpenAI mapping silently sent the JSON-schema response format
   without `strict`. The key is now `strict`, and wire tests assert `strict` and the output-token ceiling on the
@@ -80,12 +79,15 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   unchecked is now refused when it exposes a tool. The user guide states what the SDK can and cannot guarantee,
   including that managed-catalog and account MCP servers are contained rather than prevented and that the runtime's
   default system prompt remains.
-- **Copilot per-call options and metadata** (issues 73 and 74). `CopilotProviderSession` declares the AI-credit
-  limit, and the tool-turn limit only on a runtime version verified to honor it (it fails closed); output tokens,
-  temperature, seed and JSON response are refused before any session is created. Each turn carries metadata: the
-  model, the runtime version, tokens summed over the turn (or not reported), the finish reason, timing and options.
-  The AI-credit ceiling is the Copilot session's, not the request's, and the SDK cannot clear it: once a call sets one,
-  later calls on that session keep running under it and report it as their effective `MaxAiCredits`.
+- **Copilot per-call options and metadata** (issues 73 and 74). `CopilotProviderSession` declares only the tool-turn
+  limit, and only on a runtime version verified to honor it (it fails closed, on positive evidence from the runtime);
+  output tokens, temperature, seed, JSON response and a per-call AI-credit ceiling are refused before any session is
+  created. Each turn carries metadata: the model, the runtime version, tokens summed over the turn (or not reported),
+  the finish reason, timing and options.
+  The AI-credit ceiling is the Copilot session's, not the request's, and the SDK cannot clear or restore it per
+  request, so it is a session-creation option: the `maxAiCredits` argument of `CopilotProviderSessionFactory` (at least
+  30) is applied once through the session's creation options and reported as the effective `MaxAiCredits` of every
+  call.
 - **A Copilot `ModelSelection` now sends the catalog's capabilities** for the selected model (issue 49): tool calling,
   vision and reasoning effort where stated, the maximum output tokens and the vision limits, on create and resume. The
   context window and prompt limit are not sent. Why the runtime's own model-list fetch fails on `*.ghe.com` accounts is

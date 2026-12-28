@@ -103,21 +103,24 @@ public sealed class CopilotProviderSession : IProviderSession
     private string? _unusableReason;
 
     /// <summary>
-    ///     The AI-credit ceiling the runtime last accepted for this session, or <see langword="null"/>
-    ///     while none has been set.
+    ///     The AI-credit ceiling this session was created with, or <see langword="null"/> when it was
+    ///     created with none.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The SDK's limit is the session's, not a request's, and there is no way to undo it. The only
-    ///     typed route is <c>SessionUpdateExecutionOptions.Limits</c>, documented "Pass null to clear",
-    ///     but the property is serialized only when non-null, so a null patch is the omitted field,
-    ///     which the SDK documents as "retain their current values". Restoring a previous number is no
-    ///     better: there may be none to restore, and the runtime refuses a ceiling not above what the
-    ///     session has used. So the ceiling is carried forward as the session's, and is reported on the
-    ///     effective options of every later call that ran under it.
+    ///     A session-creation setting, never a per-call one. The SDK's limit belongs to the session's
+    ///     accounting window and there is no way to undo or restore it per request:
+    ///     <c>SessionUpdateExecutionOptions.Limits</c> is documented "Pass null to clear", but the
+    ///     property is serialized only when non-null, so a null patch is the omitted field, which the
+    ///     SDK documents as "retain their current values". A previous number may not exist to restore,
+    ///     and the runtime refuses a ceiling not above what the session has already used. So a per-call
+    ///     ceiling cannot be honored truthfully and is refused; the ceiling is given to the SDK once,
+    ///     in the session's creation options (<c>SessionOptionsBase.Execution.Limits</c>), by
+    ///     <see cref="CopilotProviderSessionFactory"/>, and is the effective ceiling of every call
+    ///     this session makes, reported on each call's metadata.
     ///     </para>
     /// </remarks>
-    private double? _sessionMaxAiCredits;
+    private readonly double? _sessionMaxAiCredits;
 
     /// <summary>
     ///     The sign-in of the runtime this session runs on, whose tokens are redacted from the runtime
@@ -142,13 +145,13 @@ public sealed class CopilotProviderSession : IProviderSession
     private readonly TimeProvider _timeProvider;
 
     /// <summary>
-    ///     The smallest AI-credit limit the SDK documents the runtime accepting.
+    ///     The smallest AI-credit ceiling the SDK documents the runtime accepting.
     /// </summary>
     /// <remarks>
     ///     "When setting a limit, the value must be at least 30" — the SDK's own statement for
-    ///     <c>SessionLimitsConfig.MaxAiCredits</c>. Declared as a capability limit, so a smaller value
-    ///     is refused before a session is created and with nothing sent, with a message that names
-    ///     the minimum, instead of as a remote error.
+    ///     <c>SessionLimitsConfig.MaxAiCredits</c>. <see cref="CopilotProviderSessionFactory"/> refuses a
+    ///     smaller session-creation ceiling when it is constructed, with a message that names the
+    ///     minimum, instead of as a remote error after a session is created.
     /// </remarks>
     internal const double MinimumAiCredits = 30;
 
@@ -187,6 +190,10 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     <see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>). When <see langword="false"/> the
     ///     <see cref="ProviderCallOption.MaxToolTurns"/> option is refused before anything is sent.
     /// </param>
+    /// <param name="sessionMaxAiCredits">
+    ///     The AI-credit ceiling the session was created with, reported as the effective ceiling of every
+    ///     call, or <see langword="null"/> when it was created with none.
+    /// </param>
     /// <param name="timeProvider">The clock timing each call, or <see langword="null"/> for the system clock.</param>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="channel"/> or <paramref name="observer"/> is <see langword="null"/>.
@@ -199,7 +206,8 @@ public sealed class CopilotProviderSession : IProviderSession
         CopilotSignInPlan? signIn = null,
         string? runtimeVersion = null,
         bool honorsMaxToolTurns = false,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        double? sessionMaxAiCredits = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(observer);
@@ -212,6 +220,7 @@ public sealed class CopilotProviderSession : IProviderSession
         _signIn = signIn;
         _runtimeVersion = string.IsNullOrWhiteSpace(runtimeVersion) ? null : runtimeVersion;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _sessionMaxAiCredits = sessionMaxAiCredits;
         _capabilities = CapabilitiesFor(honorsMaxToolTurns);
     }
 
@@ -221,8 +230,10 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <remarks>
     ///     Shared by the session and by <see cref="CopilotProviderSessionFactory"/>, so a factory can
     ///     declare, before any session exists, exactly what its sessions will honor, and the two
-    ///     cannot diverge. The AI-credit minimum is a limit (<see cref="ProviderOptionLimits.MinAiCredits"/>),
-    ///     so a smaller ceiling is refused with the other unsupported values, before a session is created.
+    ///     cannot diverge. <see cref="ProviderCallOption.MaxAiCredits"/> is deliberately never declared:
+    ///     the SDK's ceiling is the session's and cannot be set and restored per request, so it is a
+    ///     session-creation option of the factory and a per-call one is refused, before a session is
+    ///     created and with nothing sent.
     /// </remarks>
     /// <param name="honorsMaxToolTurns">Whether the runtime is verified to honor a per-request tool-turn limit.</param>
     /// <returns>The declaration.</returns>
@@ -230,9 +241,8 @@ public sealed class CopilotProviderSession : IProviderSession
         new(
             CopilotModelCatalog.ProviderId,
             honorsMaxToolTurns
-                ? [ProviderCallOption.MaxAiCredits, ProviderCallOption.MaxToolTurns]
-                : [ProviderCallOption.MaxAiCredits],
-            new ProviderOptionLimits { MinAiCredits = MinimumAiCredits });
+                ? [ProviderCallOption.MaxToolTurns]
+                : []);
 
     /// <summary>
     ///     Gets a value indicating whether this session has been released.
@@ -242,13 +252,17 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <inheritdoc/>
     /// <remarks>
     ///     <para>
-    ///     Copilot honors two per-call options: <see cref="ProviderCallOption.MaxAiCredits"/>, always, and
-    ///     <see cref="ProviderCallOption.MaxToolTurns"/> only on a runtime version verified to honor it
-    ///     (<see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>; unverified versions fail closed, because a
-    ///     limit the runtime ignores would be a silent one).
+    ///     Copilot honors one per-call option, <see cref="ProviderCallOption.MaxToolTurns"/>, and only on a
+    ///     runtime version verified to honor it (<see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>;
+    ///     unverified versions fail closed, because a limit the runtime ignores would be a silent one).
+    ///     <see cref="ProviderCallOption.MaxAiCredits"/> is <b>not</b> a per-call option here: the SDK's
+    ///     ceiling is the session's and can be neither cleared nor restored per request, so it is a
+    ///     session-creation option of <see cref="CopilotProviderSessionFactory"/> and a per-call one is
+    ///     refused.
     ///     </para>
     ///     <para>
-    ///     <b>Never supported:</b> the maximum output tokens, temperature, seed, JSON response and JSON
+    ///     <b>Never supported per call:</b> the AI-credit ceiling, the maximum output tokens, temperature,
+    ///     seed, JSON response and JSON
     ///     schema response. The SDK offers no such setting on a request. Setting one is refused with
     ///     <see cref="ProviderOptionNotSupportedException"/> before anything is sent. A structured-output
     ///     call on this provider runs in prompt mode: the schema is stated in the instructions and the reply
@@ -343,17 +357,13 @@ public sealed class CopilotProviderSession : IProviderSession
     /// <remarks>
     ///     <para>
     ///     The options are validated and checked against <see cref="Capabilities"/> before anything else
-    ///     happens, so an option Copilot cannot honor fails with nothing sent. An accepted
+    ///     happens, so an option Copilot cannot honor - including any per-call
+    ///     <see cref="ProviderCallOptions.MaxAiCredits"/> - fails with nothing sent. An accepted
     ///     <see cref="ProviderCallOptions.MaxToolTurns"/> travels on the request
-    ///     (<c>MessageOptions.MaxToolTurns</c>). An accepted <see cref="ProviderCallOptions.MaxAiCredits"/>
-    ///     is a session limit in the SDK, so it is set on the session immediately before the prompt is
-    ///     sent; a runtime that refuses it (below its minimum, or below what the session has already
-    ///     used) fails the call before anything reaches the model, and the session stays usable. The
-    ///     limit then stays in force for the session's later calls, because it is the session's and the
-    ///     SDK offers no way to clear it. Those later calls report it as the effective
-    ///     <see cref="ProviderCallOptions.MaxAiCredits"/> on their metadata, so the audit record
-    ///     states the ceiling the call ran under; a later call that sets one replaces it. A caller who
-    ///     needs a call free of the ceiling uses a new session.
+    ///     (<c>MessageOptions.MaxToolTurns</c>). The AI-credit ceiling is not a call's: it was applied once,
+    ///     when the session was created, and is reported as the effective
+    ///     <see cref="ProviderCallOptions.MaxAiCredits"/> on every call's metadata, whether or not the call
+    ///     set anything else, so the audit record always states the ceiling the call ran under.
     ///     </para>
     ///     <para>
     ///     The metadata on the returned turn is built from what the runtime reported during the turn: the
@@ -365,8 +375,7 @@ public sealed class CopilotProviderSession : IProviderSession
     ///     An option was set that this session does not honor; nothing was sent.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     An option is out of range, or <see cref="ProviderCallOptions.MaxAiCredits"/> is below the
-    ///     smallest limit the runtime accepts; nothing was sent.
+    ///     An option is out of range; nothing was sent.
     /// </exception>
     public async Task<ProviderTurn> SendAsync(
         string message,
@@ -398,18 +407,6 @@ public sealed class CopilotProviderSession : IProviderSession
 
         var startedAt = _timeProvider.GetUtcNow();
         var timestamp = _timeProvider.GetTimestamp();
-
-        // The limit is set before the prompt is handed over, so a runtime that refuses it has seen
-        // nothing: the session is unchanged and the seeded record has not been consumed, which is why
-        // a failure here, unlike one after the send, does not retire the session.
-        if (options.MaxAiCredits is { } limit)
-        {
-            await SetLimitsAsync(limit, cancellationToken).ConfigureAwait(false);
-
-            // The runtime accepted it, and the SDK offers no way to take it back (see
-            // _sessionMaxAiCredits), so it is now this session's ceiling for every later call.
-            _sessionMaxAiCredits = limit;
-        }
 
         // The send is inside the guard, not before it. Once the prompt has been handed to the
         // runtime this session cannot tell whether it arrived, so a failure here is as uncertain as
@@ -463,34 +460,6 @@ public sealed class CopilotProviderSession : IProviderSession
     }
 
     /// <summary>
-    ///     Sets the session's AI-credit limit before a send, relaying a failure redacted.
-    /// </summary>
-    /// <remarks>
-    ///     A failure here is not a reason to retire the session: nothing has been sent, so the runtime and
-    ///     the transcript still agree.
-    /// </remarks>
-    /// <param name="maxAiCredits">The ceiling to set.</param>
-    /// <param name="cancellationToken">Cancels the update.</param>
-    /// <returns>A task that completes when the runtime has accepted the limit.</returns>
-    private async Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await _channel.SetLimitsAsync(maxAiCredits, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception failure)
-        {
-            var relayed = CopilotSignIn.RedactRelayed(failure, _signIn);
-            if (ReferenceEquals(relayed, failure))
-            {
-                throw;
-            }
-
-            throw relayed;
-        }
-    }
-
-    /// <summary>
     ///     Describes one finished call for audit, reporting only what the runtime revealed.
     /// </summary>
     /// <param name="options">The options the call was made with.</param>
@@ -524,10 +493,9 @@ public sealed class CopilotProviderSession : IProviderSession
             Duration = duration,
             EffectiveOptions = options with
             {
-                // The ceiling the call actually ran under: the SDK's limit belongs to the session and
-                // is never cleared, so a call that did not ask for one still ran under the one an
-                // earlier call set, and its audit record says so.
-                MaxAiCredits = options.MaxAiCredits ?? _sessionMaxAiCredits,
+                // The ceiling the call actually ran under: the session's, applied once at creation. A
+                // per-call ceiling is refused before this point, so the call's own value is never set.
+                MaxAiCredits = _sessionMaxAiCredits,
             },
             StructuredOutput = StructuredOutputMode.None,
         };

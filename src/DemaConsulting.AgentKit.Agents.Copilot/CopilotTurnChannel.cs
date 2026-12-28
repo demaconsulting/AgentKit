@@ -69,20 +69,6 @@ internal interface ICopilotTurnChannel : IAsyncDisposable
     /// </returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken);
-
-    /// <summary>
-    ///     Sets the session's AI-credit limit, immediately before a send that asked for one.
-    /// </summary>
-    /// <remarks>
-    ///     The SDK's limit is a property of the session's current accounting window, not of one request,
-    ///     so a per-call ceiling is applied here, on the session, just before the prompt is handed over.
-    ///     A runtime that refuses the limit — below its minimum, or below what the session has already
-    ///     used — fails this call, and because it is made before the send, nothing has reached the model.
-    /// </remarks>
-    /// <param name="maxAiCredits">The ceiling to set.</param>
-    /// <param name="cancellationToken">Cancels the update.</param>
-    /// <returns>A task that completes when the runtime has accepted the limit.</returns>
-    Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -279,18 +265,6 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
     /// </remarks>
     public Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken) =>
         _session.SendAndWaitAsync(message, Timeout.InfiniteTimeSpan, cancellationToken);
-
-    /// <inheritdoc/>
-    public Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken) =>
-        _session.Rpc.Options.UpdateAsync(execution: CreateLimitsPatch(maxAiCredits), cancellationToken: cancellationToken);
-
-    /// <summary>
-    ///     Creates the session-options patch that sets the session's AI-credit limit.
-    /// </summary>
-    /// <param name="maxAiCredits">The ceiling to set.</param>
-    /// <returns>The patch, which changes nothing but the limit.</returns>
-    internal static SessionUpdateExecutionOptions CreateLimitsPatch(double maxAiCredits) =>
-        new() { Limits = new SessionLimitsConfig { MaxAiCredits = maxAiCredits } };
 
     /// <inheritdoc/>
     /// <remarks>

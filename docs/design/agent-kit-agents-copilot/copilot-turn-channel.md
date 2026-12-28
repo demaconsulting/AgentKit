@@ -92,13 +92,11 @@ Implementations are not safe for concurrent use: one channel serves one conversa
   agent records it after opening a conversation's first session, so a later run — on the same agent
   instance or on a new one given the serialized session — can resume the same runtime session.
 - **`SendAndWaitAsync(MessageOptions, CancellationToken)`** — One turn; see below.
-- **`SetLimitsAsync(double maxAiCredits, CancellationToken)`** — Sets the session's AI-credit limit,
-  immediately before a send that asked for one. The SDK's limit belongs to the session's accounting
-  window, not to one request, so a per-call ceiling is applied on the session just in time. A runtime
-  that refuses it (below its minimum, or below what the session has used) fails the call, and because
-  it is made before the send nothing has reached the model. The SDK offers no way to clear the limit
-  afterwards (the typed patch omits a null `Limits`), so it stays in force for the session; the provider
-  session above reports it on later calls.
+
+There is deliberately no operation that sets the session's AI-credit limit after creation. The SDK's limit belongs to
+the session's accounting window, a later update cannot clear or restore it (the typed patch omits a null `Limits`,
+which the SDK reads as "retain the current value"), and a per-call ceiling is therefore refused above this seam. The
+ceiling is set once, in the creation options `CopilotProviderSessionFactory` builds.
 
 **`CopilotChannelOpener`** (delegate) — Creates one session from `CreateSessionOptions` and presents
 it as a channel. A production opener creates a real session on a real client; a test's opener returns
@@ -305,12 +303,6 @@ through that handler and takes only the final answer from the return value.
 
 **Postconditions:** The final assistant message, or null when the session went idle without
 producing one.
-
-#### CreateLimitsPatch(double maxAiCredits)
-
-Internal helper returning the session-options patch `SetLimitsAsync` sends: an execution patch whose
-only content is the AI-credit limit. A patch that also touched the autopilot policy or the
-continuation setting would change how the session behaves for every later call.
 
 #### DisposeAsync()
 

@@ -19,16 +19,15 @@ namespace DemaConsulting.AgentKit.Agents.Copilot.LiveTests;
 ///     <b>The version gate is set from the T2 probe.</b> <see cref="CopilotCli.MaxToolTurnsMinimumVersion"/>
 ///     names the first runtime version verified to honor a per-request tool-turn limit. T2 first sends an
 ///     unlimited control request, which must make a model call so the probe can see one, then a request
-///     limited to zero model turns. The runtime is credited with honoring the limit only when it took and
-///     finished the zero-turn request (its own user-message and idle events) and made no model call; zero
-///     model calls alone, such as from a request refused client-side, is reported as inconclusive. The
-///     gate may name a version only if T2's verdict was honored on it, and T2 fails if the gate claims a
-///     version on which it was not. Measured when the gate was set, with the earlier probe that counted
-///     model calls only: CLI 1.0.114 ignored the limit; the runtime bundled with SDK 2.0.16 (1.0.129) made
-///     no model call and refused the request. That earlier probe could not tell a runtime refusal from a
-///     client-side one, so the 1.0.129 gate value awaits a run of this stricter probe. Run with
-///     <c>AGENTKIT_COPILOT_LIVE_RUNTIME=bundled</c> to probe the bundled runtime and without it to probe the
-///     installed CLI.
+///     limited to zero model turns. The runtime is credited with honoring the limit only on its own evidence:
+///     it took the zero-turn request (it raised the user-message event), made no model call, and ended the
+///     request with a session error it raised that names the limit. Zero model calls alone, such as from a
+///     request refused client-side, is reported as inconclusive, never honored. The gate may name a version
+///     only if T2's verdict was honored on it, and T2 fails if the gate claims a version on which it was
+///     not. Measured with this probe: CLI 1.0.114 made a model call (not honored); the runtime bundled with
+///     SDK 2.0.16 (1.0.129) made none and raised "Reached maxToolTurns (0) before completing the request"
+///     (honored). Run with <c>AGENTKIT_COPILOT_LIVE_RUNTIME=bundled</c> to probe the bundled runtime and
+///     without it to probe the installed CLI.
 ///     </para>
 /// </remarks>
 [Collection(CopilotLiveCollection.Name)]
@@ -110,15 +109,15 @@ public sealed class CopilotToolFreeLiveTests
 
     /// <summary>
     ///     T2: the tool-turn limit probe. A control request with no limit must make a model call, so the
-    ///     probe can see one; then a request limited to zero model turns must reach the runtime, be
-    ///     accepted and finished by it, and make none. Anything else is not proof of honoring. The version
-    ///     gate must agree.
+    ///     probe can see one; then a request limited to zero model turns must reach the runtime, make no model
+    ///     call, and be ended by an error the runtime itself raised naming the limit. Anything else is not
+    ///     proof of honoring. The version gate must agree.
     /// </summary>
     /// <remarks>
     ///     Zero model calls alone prove nothing: a request refused by the client or the SDK before it is
     ///     sent also makes none, as does a session that cannot reach a model at all. The verdict is
     ///     therefore three-valued (see <see cref="ZeroTurnVerdict"/>) and <em>honored</em> needs the
-    ///     runtime's own events as evidence.
+    ///     runtime's own event naming the limit as evidence.
     /// </remarks>
     /// <returns>A task that completes when the probe has been recorded and checked against the gate.</returns>
     [Fact]
@@ -156,7 +155,7 @@ public sealed class CopilotToolFreeLiveTests
             Assert.True(
                 verdict == ZeroTurnVerdict.Honored,
                 $"The version gate claims this runtime honors MaxToolTurns, but the zero-turn probe's verdict is {verdict}: "
-                + "only Honored (runtime accepted the request and finished it with no model call, while an unlimited control made one) supports the gate.");
+                + "only Honored (the runtime took the request and itself reported the limit it enforced, while an unlimited control made a model call) supports the gate.");
         }
     }
 
@@ -166,27 +165,29 @@ public sealed class CopilotToolFreeLiveTests
     /// </summary>
     /// <param name="controlCalls">The model calls the unlimited control made.</param>
     /// <param name="probeCalls">The model calls the zero-turn request made.</param>
-    /// <param name="accepted">Whether the runtime echoed the zero-turn request's message.</param>
-    /// <param name="idle">Whether the runtime went idle for the zero-turn request.</param>
+    /// <param name="accepted">Whether the runtime raised the user-message event for the zero-turn request.</param>
+    /// <param name="runtimeError">The text of the session error the runtime raised for the zero-turn request, if any.</param>
     /// <param name="expected">The verdict name.</param>
     [Theory]
-    [InlineData(1, 0, true, true, "Honored")]
-    [InlineData(1, 1, true, true, "NotHonored")]
-    [InlineData(1, 0, false, false, "Inconclusive")] // rejected before the runtime took it: a client-side failure looks the same
-    [InlineData(1, 0, true, false, "Inconclusive")] // taken but never finished
-    [InlineData(1, 0, false, true, "Inconclusive")] // finished without the message being seen
-    [InlineData(0, 0, true, true, "Inconclusive")] // the control saw no model call, so a missing one proves nothing
+    [InlineData(1, 0, true, "Execution failed: Reached maxToolTurns (0) before completing the request", "Honored")]
+    [InlineData(1, 1, true, "Execution failed: Reached maxToolTurns (0) before completing the request", "NotHonored")]
+    [InlineData(1, 1, true, null, "NotHonored")]
+    [InlineData(1, 0, false, null, "Inconclusive")] // rejected before the runtime took it: a client-side failure looks the same
+    [InlineData(1, 0, false, "Reached maxToolTurns (0)", "Inconclusive")] // an error without the runtime having taken the message is not its evidence
+    [InlineData(1, 0, true, null, "Inconclusive")] // taken, no model call, but the runtime never said why: no proof it saw the limit
+    [InlineData(1, 0, true, "Execution failed: the model is unavailable", "Inconclusive")] // some other failure explains the missing call
+    [InlineData(0, 0, true, "Execution failed: Reached maxToolTurns (0) before completing the request", "Inconclusive")] // the control saw no model call, so a missing one proves nothing
     public void AgentKitAgentsCopilotLive_ZeroTurnProbe_Classification_NeedsRuntimeEvidenceToHonor(
         int controlCalls,
         int probeCalls,
         bool accepted,
-        bool idle,
+        string? runtimeError,
         string expected)
     {
         // Act
         var verdict = ClassifyZeroTurnProbe(
-            new ZeroTurnPhase(controlCalls, true, true, "control"),
-            new ZeroTurnPhase(probeCalls, accepted, idle, "probe"));
+            new ZeroTurnPhase(controlCalls, true, null, "control"),
+            new ZeroTurnPhase(probeCalls, accepted, runtimeError, "probe"));
 
         // Assert
         Assert.Equal(expected, verdict.ToString());
@@ -220,7 +221,7 @@ public sealed class CopilotToolFreeLiveTests
         return new ZeroTurnPhase(
             caused.OfType<AssistantUsageEvent>().Count(usage => usage.AgentId is null),
             caused.OfType<UserMessageEvent>().Any(),
-            caused.OfType<SessionIdleEvent>().Any(),
+            caused.OfType<SessionErrorEvent>().Select(error => error.Data?.Message).FirstOrDefault(message => !string.IsNullOrEmpty(message)),
             outcome);
     }
 
@@ -230,11 +231,14 @@ public sealed class CopilotToolFreeLiveTests
     /// <param name="control">The request with no limit.</param>
     /// <param name="probe">The request limited to zero model turns.</param>
     /// <returns>
-    ///     <see cref="ZeroTurnVerdict.Honored"/> only when the control made a model call and the zero-turn
-    ///     request, which the runtime took (it echoed the message) and finished (it went idle), made none;
+    ///     <see cref="ZeroTurnVerdict.Honored"/> only on positive evidence that the runtime itself received and
+    ///     enforced the limit: the control made a model call, and the zero-turn request, which the runtime took
+    ///     (it raised the user-message event), made none and was ended by a session error the runtime raised
+    ///     that names the tool-turn limit;
     ///     <see cref="ZeroTurnVerdict.NotHonored"/> when the zero-turn request made a model call; and
-    ///     <see cref="ZeroTurnVerdict.Inconclusive"/> otherwise, including a request that threw without the
-    ///     runtime ever taking it, which a client- or SDK-side validation failure looks identical to.
+    ///     <see cref="ZeroTurnVerdict.Inconclusive"/> otherwise. A request that threw without the runtime ever
+    ///     taking it, a client- or SDK-side validation failure, or a missing model call the runtime never
+    ///     explained is unknown, never honored.
     /// </returns>
     private static ZeroTurnVerdict ClassifyZeroTurnProbe(ZeroTurnPhase control, ZeroTurnPhase probe)
     {
@@ -249,7 +253,11 @@ public sealed class CopilotToolFreeLiveTests
             return ZeroTurnVerdict.Inconclusive;
         }
 
-        return probe.RuntimeAcceptedMessage && probe.RuntimeWentIdle
+        // The runtime's own words about the limit are the evidence. A session error is an event the runtime
+        // raises; a validation failure inside the SDK or client never reaches it, so it cannot supply one.
+        var runtimeNamedTheLimit = probe.RuntimeError?.Contains("maxToolTurns", StringComparison.OrdinalIgnoreCase) == true;
+
+        return probe.RuntimeAcceptedMessage && runtimeNamedTheLimit
             ? ZeroTurnVerdict.Honored
             : ZeroTurnVerdict.Inconclusive;
     }
@@ -259,7 +267,7 @@ public sealed class CopilotToolFreeLiveTests
     /// </summary>
     private enum ZeroTurnVerdict
     {
-        /// <summary>The runtime took the zero-turn request, finished it, and made no model call where an unlimited one did.</summary>
+        /// <summary>The runtime took the zero-turn request, made no model call where an unlimited one did, and itself reported the limit it enforced.</summary>
         Honored,
 
         /// <summary>The runtime made a model call for the zero-turn request.</summary>
@@ -274,33 +282,32 @@ public sealed class CopilotToolFreeLiveTests
     /// </summary>
     /// <param name="ModelCalls">The model calls the runtime reported for the session's own agent.</param>
     /// <param name="RuntimeAcceptedMessage">Whether the runtime raised the user-message event for the request.</param>
-    /// <param name="RuntimeWentIdle">Whether the runtime raised the session-idle event for the request.</param>
+    /// <param name="RuntimeError">The text of the first session error the runtime raised for the request, or <see langword="null"/> when it raised none.</param>
     /// <param name="Outcome">How the send ended, for the log.</param>
-    private sealed record ZeroTurnPhase(int ModelCalls, bool RuntimeAcceptedMessage, bool RuntimeWentIdle, string Outcome)
+    private sealed record ZeroTurnPhase(int ModelCalls, bool RuntimeAcceptedMessage, string? RuntimeError, string Outcome)
     {
         /// <inheritdoc/>
         public override string ToString() =>
-            $"modelCalls={ModelCalls} runtimeAcceptedMessage={RuntimeAcceptedMessage} runtimeWentIdle={RuntimeWentIdle} outcome={Outcome}";
+            $"modelCalls={ModelCalls} runtimeAcceptedMessage={RuntimeAcceptedMessage} runtimeError={RuntimeError ?? "(none)"} outcome={Outcome}";
     }
 
     /// <summary>
     ///     T3: a no-tools call through the high-level API returns metadata the runtime can vouch for, and
-    ///     an AI-credit limit is accepted by the runtime when set before the send.
+    ///     a session-creation AI-credit ceiling is accepted by the runtime and reported on the call.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit()
+    public async Task AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling()
     {
         // Arrange
         _live.RequireOptIn();
-        var factory = new CopilotProviderSessionFactory(_live.Runtime, _live.Model);
-        var options = new ProviderCallOptions { MaxAiCredits = GenerousCredits };
+        var factory = new CopilotProviderSessionFactory(_live.Runtime, _live.Model, maxAiCredits: GenerousCredits);
 
         // Act
         var result = await factory.CompleteAsync(
             "You are a concise assistant.",
             "Reply with the single word ready.",
-            options,
+            ProviderCallOptions.Default,
             TestContext.Current.CancellationToken);
         var metadata = result.Metadata;
         _live.Log(
@@ -316,6 +323,44 @@ public sealed class CopilotToolFreeLiveTests
         Assert.True(metadata.Usage.IsReported);
         Assert.True(metadata.Duration > TimeSpan.Zero);
         Assert.Equal(GenerousCredits, metadata.EffectiveOptions.MaxAiCredits);
+    }
+
+    /// <summary>
+    ///     T3c: the creation-time ceiling reaches the runtime. A ceiling the runtime cannot accept (below its
+    ///     documented minimum) rides the create request and the runtime itself refuses the session; an
+    ///     acceptable one creates it. Without the first, a ceiling the runtime silently ignored would pass T3.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentKitAgentsCopilotLive_MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime()
+    {
+        // Arrange: a ceiling below the minimum, built past the factory's own check so only the runtime can refuse it
+        _live.RequireOptIn();
+        var seed = new ProviderSessionSeed(null, [], []);
+        var unacceptable = CopilotProviderSessionFactory.BuildProviderSessionConfig(seed, _ => { }, _live.Model, maxAiCredits: 1);
+        var acceptable = CopilotProviderSessionFactory.BuildProviderSessionConfig(seed, _ => { }, _live.Model, maxAiCredits: GenerousCredits);
+
+        // Act
+        string refusal;
+        try
+        {
+            var created = await CopilotSessionChannel.CreateConfinedSessionAsync(_live.Runtime, unacceptable, TestContext.Current.CancellationToken);
+            await created.DisposeAsync();
+            await _live.Client.DeleteSessionAsync(created.SessionId, TestContext.Current.CancellationToken);
+            refusal = "(created: the runtime did not act on the ceiling)";
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            refusal = $"{failure.GetType().Name}: {failure.Message}";
+        }
+
+        var accepted = await CopilotSessionChannel.CreateConfinedSessionAsync(_live.Runtime, acceptable, TestContext.Current.CancellationToken);
+        await accepted.DisposeAsync();
+        await _live.Client.DeleteSessionAsync(accepted.SessionId, TestContext.Current.CancellationToken);
+        _live.Log($"T3c runtime={_live.Runtime.RuntimeVersion} ceiling=1 -> {refusal}; ceiling={GenerousCredits} -> created");
+
+        // Assert: the runtime itself refused the unacceptable ceiling at creation
+        Assert.DoesNotContain("did not act", refusal, StringComparison.Ordinal);
     }
 
     /// <summary>

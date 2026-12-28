@@ -233,24 +233,28 @@ sections:
           - id: AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits
             title: >-
               The Copilot SDK shall carry a per-request limit on model turns on a message and a
-              session's AI-credit limit in a session-options update, and the runtime it provisions
-              shall honor the turn limit.
+              session's AI-credit limit in the options the session is created with, and the runtime
+              it provisions shall honor the turn limit.
             justification: |
               The Copilot SDK documents no per-response output limit, so a single call is bounded by
-              the two limits it does have. The turn limit travels on the request; the credit limit is
-              the session's and is set on the session just before a send. A runtime that predates the
-              turn limit ignores the field, which would make a bound the caller relied on silent, so
-              the adapter declares the option only on a runtime version verified to honor it. The
-              opt-in live suite sends an unlimited control request and then a request limited to zero
-              model turns, and credits a runtime only when it took and finished the second without a
-              model call: the installed CLI that was probed ignored the limit and the runtime bundled
-              with the SDK made no call, which is what the version gate records (the stricter probe
-              has yet to confirm the bundled runtime).
+              the two limits it does have. The turn limit travels on the request. The credit limit is
+              the session's: the SDK offers it in the session's creation options and in a later
+              session-options update, but cannot clear or restore it per request (a null patch is the
+              omitted field, which retains the current value), so it is applied once, in the creation
+              options, and a per-call ceiling is refused. The opt-in live suite shows the runtime
+              receives the creation-time limit: a ceiling below its documented minimum rides the create
+              request and the runtime itself refuses the session. A runtime that predates the turn
+              limit ignores the field, which would make a bound the caller relied on silent, so the
+              adapter declares the option only on a runtime version verified to honor it. The opt-in
+              live suite sends an unlimited control request and then a request limited to zero model
+              turns, and credits a runtime only on its own evidence that it took the request and ended
+              it with an error naming the limit, with no model call: the installed CLI that was
+              probed ignored the limit, and the runtime bundled with the SDK raised "Reached
+              maxToolTurns (0) before completing the request", which is what the version gate records.
             tags: [ots]
             tests:
               - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
-              - CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent
-              - CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
+              - CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-CallReporting
             title: >-

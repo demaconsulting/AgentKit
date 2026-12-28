@@ -190,10 +190,10 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
             title: >-
               The factory shall declare, without creating a session or doing any I/O, exactly the
-              per-call options its sessions honor — the AI-credit limit, at least 30, always, and the
-              tool-turn limit only when the version of the runtime the host started is verified to
-              honor it, so that an empty or unreadable version declares no tool-turn limit — and a
-              call that asks for anything else shall be refused before a model session is created.
+              per-call options its sessions honor — the tool-turn limit only when the version of the
+              runtime the host started is verified to honor it, so that an empty or unreadable
+              version declares no tool-turn limit, and never the AI-credit ceiling — and a call that
+              asks for anything else shall be refused before a model session is created.
             justification: |
               A refusal that comes from a session arrives after the runtime has been asked to create
               one, which is a model session opened, and possibly billed, for a call that could never
@@ -203,16 +203,39 @@ sections:
               session and no further call. The factory and each session it creates build their
               declaration with one function, so the factory can never promise more than a session
               honors. A version the library cannot read is not a verified version, so the tool-turn
-              limit fails closed there, as it does on a session. The credit minimum is a limit in the
-              declaration rather than a check inside a session, so a ceiling below 30 is refused with
-              the other unsupported values, with the minimum named, before any session exists.
+              limit fails closed there, as it does on a session. The AI-credit ceiling is the SDK
+              session's and cannot be set and restored per request, so it is not declared: a call that
+              asks for one is refused with the other unsupported values, before any session exists.
             tests:
               - CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate
               - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing
               - ProviderCompletion_CompleteAsync_OnCopilot_SeveralUnsupportedOptions_AreAllNamedAndCreateNoSession
-              - ProviderCompletion_CompleteAsync_OnCopilot_MaxAiCreditsBelowTheMinimum_CreatesNoSession
+              - ProviderCompletion_CompleteAsync_OnCopilot_PerCallMaxAiCredits_IsRefusedBeforeAnySessionExists
               - ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession
               - ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-AppliesTheCreditCeilingAtCreation
+            title: >-
+              The factory shall apply an AI-credit ceiling it was given once, in the creation options of
+              every session it creates, shall set no limit when it was given none, shall refuse a
+              ceiling the runtime cannot accept when it is constructed, and shall fail a creation the
+              runtime refuses with a redacted copy of the failure.
+            justification: |
+              The SDK's credit limit belongs to a session's accounting window. It cannot be cleared or
+              restored per request, so a per-call ceiling cannot be honored truthfully; the one route
+              that sets it before any turn exists, and that no later call has to undo, is the session's
+              creation options. Applying it there once means every call on the session ran under it,
+              which the session reports. A ceiling below the SDK's documented minimum of 30, or one that
+              is not finite, is refused when the factory is built, naming the minimum, instead of as a
+              remote error after a session is created. A runtime that still refuses the limit fails
+              the creation, relayed redacted like every runtime failure because an RPC error can quote a
+              token, and no session is left open. A session created without a ceiling sends no limit, so
+              the runtime's own defaults are unchanged.
+            tests:
+              - CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
+              - CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone
+              - CopilotProviderSessionFactory_Constructor_MaxAiCreditsTheRuntimeCannotAccept_IsRefused
+              - CopilotProviderSessionFactory_CreateAsync_RuntimeRefusesTheCeiling_FailsCreationRedacted
 
           - id: AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection
             title: >-

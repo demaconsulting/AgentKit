@@ -150,11 +150,14 @@ rather than asserted.
   tool-turn limit (`CopilotCli.HonorsMaxToolTurns`), handed to every session so it declares the
   `MaxToolTurns` capability only where it holds. Fails closed: an empty or unreadable version is not
   verified.
+- **`_maxAiCredits`** (`double?`) — The AI-credit ceiling every session this factory creates is given at creation, or
+  null for none. Invariant: finite and at least `CopilotProviderSession.MinimumAiCredits` (30) when stated, refused
+  at construction otherwise. A session-creation option, never a per-call one: the SDK's limit belongs to the session's
+  accounting window and cannot be cleared or restored per request.
 - **`Capabilities`** (`ProviderCapabilities`) — The per-call options every session this factory creates
   honors, declared before any session exists. Invariant: built in the constructor by
   `CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns)` — the same function each session uses — so it is
-  never wider than a session's: `MaxAiCredits` always with the minimum of 30 as `Limits.MinAiCredits`, and
-  `MaxToolTurns` only on a verified runtime.
+  never wider than a session's: `MaxToolTurns` only on a verified runtime, and never `MaxAiCredits`.
 - **`_timeProvider`** (`TimeProvider?`) — The clock timing each call; null for the system clock.
 - **`RecordOpening`**, **`RecordClosing`** (`const string`) — The fixed lines opening and closing a
   seeded record. Plain text rather than generated tokens, so the rendering is deterministic and a
@@ -162,11 +165,12 @@ rather than asserted.
 
 ### Key Methods
 
-#### The CopilotProviderSessionFactory Constructor (CopilotRuntime, string?, int?, string?, ModelSelection?)
+#### The CopilotProviderSessionFactory Constructor (CopilotRuntime, string?, int?, string?, ModelSelection?, double?)
 
 **Purpose:** Hold what every session this factory creates needs, and nothing else.
 
-**Algorithm:** Reject a null runtime and a ceiling below one, check the runtime is not disposed
+**Algorithm:** Reject a null runtime and a ceiling below one, refuse an AI-credit ceiling that is not finite or is
+below 30 (`ArgumentOutOfRangeException` naming the minimum), check the runtime is not disposed
 (`CopilotRuntime.ThrowIfDisposed`), and refuse an ambiguous or foreign selection, and one carrying an
 output limit the runtime cannot take, through `CopilotAgentFactory.ValidateSelection` with
 `windowAccounted: true` — this factory accounts against a window, so a selection's window is accepted
@@ -180,8 +184,8 @@ checking it: only the runtime knows which models the signed-in user may use, so 
 is refused at session creation rather than here. Record the window ceiling through `Ceiling`, and the
 working directory without checking it: the runtime resolves it when a session is created. Record the
 selection, the runtime's sign-in (`runtime.SignIn`), which every session redacts its refusals
-with, and the runtime's version with the verdict of the tool-turn gate on it, and build `Capabilities`
-from that verdict.
+with, the runtime's version with the verdict of the tool-turn gate on it, and the AI-credit ceiling, and build
+`Capabilities` from that verdict.
 
 **Where the version comes from, and what starting the CLI means.** The runtime's version is the one the
 runtime's own status reported when the *host* called `CopilotRuntime.StartAsync`, which launches the CLI and starts
@@ -205,21 +209,31 @@ against, and it is never sent to the runtime. A live session reports the tier's 
 is smaller than the tier's total window; see *CopilotModelCatalog Unit Design*, "Context Tiers and the
 Reported Limit".
 
-**Parameter ordering.** The working directory and the selection are trailing optional parameters, so
+**Parameter ordering.** The working directory, the selection and the credit ceiling are trailing optional parameters, so
 every existing positional call keeps binding to the parameter it always bound to.
 
-**Preconditions:** `runtime` is not null and not disposed; any stated ceiling is one or greater; a
-model is named at most once and a ceiling stated at most once.
+**The AI-credit ceiling rides on the creation request.** `BuildProviderSessionConfig` sets
+`Execution.Limits.MaxAiCredits` on the creation options when a ceiling was given, and sets no limit otherwise, so
+the runtime applies it to a session that has used nothing and no turn can run before it is in force. Each session a
+rotation creates starts a fresh accounting window under the same ceiling. The factory hands the same value to the
+session, which reports it as the effective `MaxAiCredits` of every call. A runtime that refuses the creation
+(below its minimum, or for any other reason) fails the creation, relayed redacted like every open failure.
+The SDK also offers a later session-options update, which is deliberately not used: it cannot clear or restore a
+limit per request, so it could only make a per-call ceiling leak into later calls.
+
+**Preconditions:** `runtime` is not null and not disposed; any stated window ceiling is one or greater; any stated
+AI-credit ceiling is finite and at least 30; a model is named at most once and a window ceiling stated at most once.
 
 **Postconditions:** A factory ready to create sessions, owning nothing disposable.
 
-#### The CopilotProviderSessionFactory Constructor (CopilotChannelOpener, string?, int?, string?, ModelSelection?, CopilotSignInPlan?)
+#### The CopilotProviderSessionFactory Constructor (CopilotChannelOpener, string?, int?, string?, ModelSelection?, CopilotSignInPlan?, string?, bool, TimeProvider?, double?)
 
 **Purpose:** The test seam.
 
-**Algorithm:** Reject a null opener, refuse an ambiguous selection as the public constructor does, and record the
+**Algorithm:** Reject a null opener, refuse an ambiguous selection and an unacceptable AI-credit ceiling as the public
+constructor does, and record the
 opener, the model, the ceiling, the working directory, the selection and the optional sign-in, runtime version,
-tool-turn verdict and clock (a test states each directly), and build `Capabilities` from the verdict exactly as the
+tool-turn verdict, clock and AI-credit ceiling (a test states each directly), and build `Capabilities` from the verdict exactly as the
 public constructor does. The SDK's session type is sealed with a non-public
 constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised without a live
 runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam Exists* in
@@ -236,9 +250,8 @@ runtime and credentials unless the opening of a session is injectable. See *Why 
 
 **Algorithm:** Return the value built at construction. The property reads a field: it creates no session, does no
 I/O and contacts neither the runtime nor a model. Core reads it, in `CompleteAsync` and `CompleteAsync<T>`, to refuse an
-option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits (a credit ceiling
-below 30, `ArgumentOutOfRangeException`) and to choose the structured-output mode, all before the factory is asked for a
-session. A session's own check of the same declaration stays as the second line.
+option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits and to choose the structured-output mode, all before the factory is asked for a
+session. A per-call AI-credit ceiling is not declared, so it is refused here. A session's own check of the same declaration stays as the second line.
 
 **Preconditions:** None.
 
@@ -258,8 +271,8 @@ standard error or an RPC error carrying the runtime's data, is relayed as a reda
 same kind, never the SDK's own exception; a clean cancellation passes unchanged. Then, under a
 guard, check cancellation once more and
 construct the provider session, handing it the composed history preamble so the first message it
-sends carries the record, the sign-in its refusals redact with, and the runtime version, tool-turn
-verdict and clock its call metadata and
+sends carries the record, the sign-in its refusals redact with, the runtime version, tool-turn
+verdict, clock and AI-credit ceiling its call metadata and
 capabilities need; on any failure, release the
 session that was opened and rethrow.
 
@@ -274,7 +287,7 @@ the same window `CompactingAgentSession` guards when it adopts a replacement, gu
 holding the seeded history ready to travel on its first message; or nothing, with no session left
 behind on the runtime.
 
-#### BuildProviderSessionConfig(seed, Action&lt;SessionEvent&gt; onEvent, string? model, string? workingDirectory, ModelSelection? selection)
+#### BuildProviderSessionConfig(seed, Action&lt;SessionEvent&gt; onEvent, string? model, string? workingDirectory, ModelSelection? selection, double? maxAiCredits)
 
 **Purpose:** Build the `CreateSessionOptions` one seed produces.
 
@@ -284,8 +297,10 @@ with the seeded tools, the model, the working directory and the selection to
 derives the source-qualified allow-list, withholds the runtime's injection channels, pins the permission
 mode, installs the default-deny permission handler, applies the model, the selection's effort and tier
 when chosen, and the working directory, and
-raises the runtime's own compaction threshold clear of the engine's rotation point — and then set the
-observer's handler as `Events.OnEvent`.
+raises the runtime's own compaction threshold clear of the engine's rotation point — then set the
+observer's handler as `Events.OnEvent`, and, when an AI-credit ceiling was given, set it as
+`Execution.Limits.MaxAiCredits` (no limit is set otherwise). The method does not validate the ceiling: the factory's
+constructor does.
 
 The seeded history is deliberately **not** part of what this method builds. Passing the instructions
 through untouched is what makes a session the engine drives configured byte for byte as the agent
@@ -341,8 +356,9 @@ asserts on it directly — the configuration no longer carries it.
 | Opening the session fails | Relayed as a redacted copy of the same kind (`RelayAsync`); nothing to release |
 | Two seeded tools carry one name | `ArgumentException` propagates |
 | A seeded tool carries a built-in tool's name | `ArgumentException` propagates |
-| An option the factory does not declare | `ProviderOptionNotSupportedException`; no session created |
-| A credit ceiling below 30 | `ArgumentOutOfRangeException`; no session created |
+| An option the factory does not declare, a per-call `MaxAiCredits` included | `ProviderOptionNotSupportedException`; no session created |
+| A session-creation credit ceiling that is not finite or is below 30 | `ArgumentOutOfRangeException` naming `maxAiCredits` at construction; no session created |
+| The runtime refuses the creation, the credit ceiling included | Relayed as a redacted copy of the same kind; nothing to release |
 
 ### Dependencies
 

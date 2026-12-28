@@ -90,27 +90,13 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
     internal int DisposeCount { get; private set; }
 
     /// <summary>
-    ///     Gets the AI-credit limits this channel was asked to set, in order.
+    ///     Gets the order of the operations this channel performed: <c>send</c> for each prompt.
     /// </summary>
-    internal List<double> Limits { get; } = [];
-
-    /// <summary>
-    ///     Gets the order of the operations this channel performed: <c>limits</c> and <c>send</c>.
-    /// </summary>
+    /// <remarks>
+    ///     There is deliberately no limit operation: a session's AI-credit ceiling is set once, in its
+    ///     creation options, so nothing on a channel can change it afterwards.
+    /// </remarks>
     internal List<string> Operations { get; } = [];
-
-    /// <summary>
-    ///     Gets or sets the failure a limit update throws, or <see langword="null"/> to accept it.
-    /// </summary>
-    internal Exception? SetLimitsFailure { get; set; }
-
-    /// <inheritdoc/>
-    public Task SetLimitsAsync(double maxAiCredits, CancellationToken cancellationToken)
-    {
-        Operations.Add("limits");
-        Limits.Add(maxAiCredits);
-        return SetLimitsFailure is null ? Task.CompletedTask : Task.FromException(SetLimitsFailure);
-    }
 
     /// <inheritdoc/>
     /// <remarks>

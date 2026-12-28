@@ -98,7 +98,9 @@ runtime NuGet dependency of the AgentKitAgentsCopilot package only, deliberately
 - **The execution limits** — `MessageOptions.MaxToolTurns` (a per-request limit on model turns, honored
   only by a runtime new enough, which AgentKit verifies with a live probe and gates), and the session
   AI-credit limit (`SessionLimitsConfig.MaxAiCredits`, at least 30 and above what the session has used)
-  set with `Rpc.Options.UpdateAsync` through `SessionUpdateExecutionOptions`
+  set once in the session's creation options (`SessionOptionsBase.Execution.Limits`). The later
+  `Rpc.Options.UpdateAsync` route is not used: its limit patch cannot be cleared or restored per request, because
+  a null limit is the omitted field, which retains the current value
 - **The call-reporting events** — `AssistantUsageEvent` (model, returned model, input and output tokens,
   finish reason, content-filter flag, per model call) and `SessionStartEvent` (selected model, runtime
   version), read by the session observer; absent figures stay absent

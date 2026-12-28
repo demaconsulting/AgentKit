@@ -241,34 +241,34 @@ sections:
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
             title: >-
-              The session shall declare the per-call options it honors — the AI-credit limit always,
-              and the tool-turn limit only on a runtime verified to honor it — and shall declare no
-              other.
+              The session shall declare the per-call options it honors — only the tool-turn limit, and
+              only on a runtime verified to honor it — and shall declare no other, the AI-credit
+              ceiling included.
             justification: |
               A caller learns what an option will do from what the session declares, so a declaration
-              must never promise more than the runtime delivers. The credit limit is the session's and
-              is applied by the library, so it is always declared. The tool-turn limit is carried on
+              must never promise more than the runtime delivers. The tool-turn limit is carried on
               the request and works only on a runtime that reads the field, so it is declared only on
               a version the library has verified, and fails closed otherwise. The Copilot SDK has no
               setting for output tokens, temperature, seed or a JSON response, so none is declared.
-              The smallest credit limit the SDK accepts is part of the declaration, as a limit, so
-              it can be checked wherever the declaration is read, including before a session exists.
+              The AI-credit ceiling is the SDK session's: it can be neither cleared nor restored per
+              request, so a per-call ceiling cannot be honored truthfully and is never declared; it is
+              a session-creation option of the factory instead.
               The session builds its declaration with the same function as the factory that creates
               it, so the two cannot disagree.
             tests:
-              - CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits
-              - CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns
+              - CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresNoPerCallOption
+              - CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresMaxToolTurnsButNotMaxAiCredits
               - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
             title: >-
-              The session shall refuse an option it does not declare with a typed exception naming it,
-              before anything is asked of the runtime, shall leave itself usable, and shall run a
-              structured-output call in prompt mode.
+              The session shall refuse an option it does not declare, a per-call AI-credit ceiling
+              included, with a typed exception naming it, before anything is asked of the runtime,
+              shall leave itself usable, and shall run a structured-output call in prompt mode.
             justification: |
               An option dropped silently makes the audit record of the call false, so an option the
               session cannot carry is an error, raised before the runtime has been asked anything so
-              that no turn, limit or seeded record is consumed by a call that could not have been
+              that no turn or seeded record is consumed by a call that could not have been
               honored. The session stays usable, because the caller's mistake is not the session's
               fault. Copilot cannot be asked to enforce a JSON schema, so a typed call on it states the
               schema in the instructions and validates the reply afterwards, and a caller that insists
@@ -282,37 +282,30 @@ sections:
               - CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent
               - ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession
 
-          - id: AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-SendsTheToolTurnLimit
             title: >-
-              The session shall send an accepted tool-turn limit on the request, shall set an accepted
-              credit limit on the session immediately before the prompt is sent, shall refuse a credit
-              limit below the smallest the SDK documents as a limit of its declaration, and shall
-              leave the session unchanged when the runtime refuses the limit, and shall carry the
-              ceiling it set as the session's, reporting it on the effective options of every later
-              call that ran under it.
+              The session shall send an accepted tool-turn limit on the request, and a call without
+              one shall send none.
             justification: |
               The tool-turn limit is a property of one request and travels with it; a call without one
-              sends none, so the session's own default stays in force. The credit limit is a property
-              of the session in the SDK, so it is applied just in time, before the prompt, and a
-              runtime that refuses it — below its minimum, or below what the session has already used
-              — has seen nothing: the seeded record has not been consumed and the session is not
-              retired, so the caller can retry on it. The SDK offers no way to clear or restore the
-              limit, so once the runtime has accepted one it governs the session's later calls too;
-              the session reports it as the effective ceiling of each of them, so the audit record
-              never says a call ran without a ceiling it actually ran under, and a ceiling the runtime
-              refused is never claimed. A value below the SDK's documented minimum is
-              refused with that minimum named instead of as a remote error: the minimum is a limit in
-              the session's capabilities, so the check is the declaration's, the same one that refuses
-              it before a session is created. A failure setting the limit
-              is relayed redacted, like every runtime failure, because an RPC error can quote a token.
+              sends none, so the session's own default stays in force.
             tests:
               - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
-              - CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent
-              - CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls
-              - CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone
-              - CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent
-              - CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession
-              - CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling
+            title: >-
+              The session shall report the AI-credit ceiling it was created with as the effective
+              ceiling of every call it makes, and none when it was created with none, and a
+              per-call ceiling, refused, shall never change what a call reports.
+            justification: |
+              The SDK's ceiling belongs to the session's accounting window, so every call on the
+              session ran under it. The metadata states the effective options of the call, so it
+              states that ceiling on every call and never says a call ran without a ceiling it
+              actually ran under. A ceiling a call asked for itself is refused before anything is
+              sent, so it is never claimed either.
+            tests:
+              - CopilotProviderSession_Send_SessionCeiling_IsReportedOnEveryCallsMetadata
+              - CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
             title: >-

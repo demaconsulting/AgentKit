@@ -156,18 +156,20 @@ public static partial class CopilotCli
     ///     <see langword="null"/> the capability is never declared.
     ///     </para>
     ///     <para>
-    ///     <b>Set from evidence, and the evidence is narrow.</b> The opt-in live suite first sends an
+    ///     <b>Set from evidence, and the evidence is positive.</b> The opt-in live suite first sends an
     ///     unlimited control request, which must make a model call, then a request limited to zero model
-    ///     turns, and credits a runtime with honoring the field only when it took and finished that
-    ///     request (its own user-message and idle events) and made no model call; zero calls alone is
-    ///     reported as inconclusive, because a request refused before it was sent makes none either.
-    ///     Copilot CLI 1.0.114 (the installed CLI the suite ran against) made a model call and answered,
-    ///     so it ignores the field. The runtime bundled with SDK 2.0.16, 1.0.129, made none and refused the
-    ///     request, which the earlier probe counted as honoring it; that probe could not tell a runtime
-    ///     refusal from a client-side one, so the value awaits a run of the stricter probe on that
-    ///     runtime. Versions in between were not probed and are refused, which is the safe side: the gate
-    ///     is the first version <em>verified</em>, not the first that honors it. The gate moves only when
-    ///     the stricter probe has passed on the version it names.
+    ///     turns. It credits a runtime with honoring the field only on the runtime's own words: the runtime
+    ///     took the request (it raised the user-message event), made no model call, and ended it with a
+    ///     session error it raised that names the limit. A request refused inside the client or the SDK,
+    ///     or a missing model call the runtime never explained, is inconclusive and never honored.
+    ///     Measured with that probe: Copilot CLI 1.0.114 (the installed CLI the suite ran against) made a
+    ///     model call and answered, so it ignores the field; the runtime bundled with SDK 2.0.16, 1.0.129,
+    ///     made none and raised "Execution failed: Reached maxToolTurns (0) before completing the request",
+    ///     so it received and enforced the field. Versions in between were not probed and are refused,
+    ///     which is the safe side: the gate is the first version <em>verified</em>, not the first that
+    ///     honors it. The gate moves only when this probe has passed on the version it names; if the probe
+    ///     cannot show positive evidence the gate is <see langword="null"/> and the capability is declared
+    ///     for no runtime.
     ///     </para>
     /// </remarks>
     internal static Version? MaxToolTurnsMinimumVersion { get; } = new(1, 0, 129);

@@ -327,14 +327,15 @@ Verification Design*.
 
 **Tests**:
 
-- `CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits`
-- `CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns`
+- `CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresNoPerCallOption`
+- `CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresMaxToolTurnsButNotMaxAiCredits`
 - `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
 
-The first opens a session on a runtime the gate does not verify and asserts the declared set is exactly
-the credit limit: a declaration that promised the tool-turn limit there would let a caller rely on a
-bound a runtime that predates the field ignores. The second opens one on a verified runtime and asserts
-the tool-turn limit is added and the output-token limit is still absent. The third drives a turn through
+The first opens a session on a runtime the gate does not verify and asserts the declared set is empty: a
+declaration that promised the tool-turn limit there would let a caller rely on a bound a runtime that predates
+the field ignores, and the AI-credit ceiling is never declared per call. The second opens one on a verified
+runtime and asserts the tool-turn limit is added, the AI-credit ceiling is still absent and the output-token
+limit is still absent. The third drives a turn through
 a factory handed a runtime version and a verdict and asserts both arrive on the session — the version on
 the turn's metadata and the verdict in the capabilities — because a factory that dropped either would
 leave every session on the unverified default or with no version, and nothing else would show it.
@@ -344,46 +345,45 @@ leave every session on the unverified default or with no version, and nothing el
 **Tests**:
 
 - `CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent` (one case each for
-  the output-token limit, temperature, seed, a JSON response and a JSON schema response)
+  the output-token limit, temperature, seed, a JSON response, a JSON schema response and a per-call AI-credit
+  ceiling)
 - `CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent`
 - `ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession`
 
-Each option the Copilot SDK has no setting for is set in turn and the typed exception is asserted to name
-exactly that option, with **no operation of any kind recorded on the channel** — neither a limit update
-nor a send — and with the session still answering a following turn, because the caller's mistake is not
-the session's. The tool-turn limit is asserted refused the same way on an unverified runtime. These are the
+Each option the Copilot SDK has no per-call setting for is set in turn and the typed exception is asserted to name
+exactly that option, with **no operation of any kind recorded on the channel** and with the session still
+answering a following turn, because the caller's mistake is not the session's. The tool-turn limit is asserted
+refused the same way on an unverified runtime. These are the
 session's own refusal, the second line of defense: a one-call completion is refused earlier, from the factory's
 declaration and before any session is created, which is verified in *CopilotProviderSessionFactory Unit Verification
-Design* (`ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing` and
+Design* (`ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`,
+`ProviderCompletion_CompleteAsync_OnCopilot_PerCallMaxAiCredits_IsRefusedBeforeAnySessionExists` and
 `ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_CreatesNoSession`). The typed call proves prompt mode
 end to end — the schema appears in the instructions of a session created with an empty allow-list and
 excluded built-ins, the hostile-looking input does not, the reply is validated and the metadata records
 the prompt mode.
 
-#### AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits: Limits Set Just in Time, and a Refusal Costs Nothing
+#### AgentKitAgentsCopilot-CopilotProviderSession-SendsTheToolTurnLimit: The Limit Rides on the Request
+
+**Test**: `CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest`
+
+The channel records every message it was sent, so the assertion is about what the runtime was asked: the
+tool-turn limit is on the request that carried it and absent from the next, which leaves the session's own
+default in force.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling: Every Call Reports the Ceiling It Ran Under
 
 **Tests**:
 
-- `CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest`
-- `CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent`
-- `CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls`
-- `CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone`
-- `CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent`
-- `CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession`
-- `CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted`
+- `CopilotProviderSession_Send_SessionCeiling_IsReportedOnEveryCallsMetadata`
+- `CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone`
 
-The channel records the order of its operations, so the assertions are about what the runtime was asked:
-the tool-turn limit is on the request that carried it and absent from the next; the credit limit update
-is recorded **before** the send, and a call without a limit records none. A value below the SDK's
-documented minimum is refused naming it with nothing recorded; the minimum is a limit in the session's
-capabilities, and a one-call completion is refused on it before any session is created (see
-*CopilotProviderSessionFactory Unit Verification Design*). The runtime's refusal of the limit is
-scripted: the call fails with the runtime's message, **no send was recorded**, the session is not
-retired, and the retry sends the seeded record — which would be gone had the failure been treated like a
-failure of the send. A limit failure quoting a known secret reaches the caller with the secret redacted. The SDK
-cannot clear the limit, so a scripted four-call session shows the ceiling carried forward: a call that omits it
-reports the one an earlier call set (45), a call that sets another replaces it (90), a call whose limit the
-runtime refused does not claim it, and a session no call ever set one on reports none.
+A session created with a ceiling of 45 makes three calls, one of them also setting the tool-turn limit, and each
+reports 45 as its effective AI-credit ceiling. A fourth call asks for a ceiling of its own (90): it is refused with
+`ProviderOptionNotSupportedException` naming the option, nothing is sent (the channel records the three sends and
+nothing else), and the call after it still reports 45, so a refused request is never claimed. A session created with
+no ceiling reports none. The SDK's ceiling is the session's and cannot be cleared or restored per request, so the
+session never carries a per-call value forward: it only reports the creation-time one.
 
 #### AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata: The Record States What the Runtime Said
 

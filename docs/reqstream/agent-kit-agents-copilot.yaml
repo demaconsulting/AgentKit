@@ -627,11 +627,14 @@ sections:
           The factory declares from the runtime's version, which the host's earlier start of the
           runtime already read; starting the CLI client is that earlier step, and the completion
           starts nothing. A version that cannot be read declares no tool-turn limit.
-          What the SDK does carry is honored: the credit ceiling, which must be at least 30 and is
-          refused below that from the same declaration, is applied to the session
-          immediately before the prompt is sent, and the tool-turn limit travels on the request on a
-          runtime version verified to honor it, failing closed everywhere else because a runtime that
-          ignores the field would leave the caller believing a single-turn call cannot loop. A
+          What the SDK does carry per request is honored: the tool-turn limit travels on the request
+          on a runtime version verified to honor it, failing closed everywhere else because a runtime
+          that ignores the field would leave the caller believing a single-turn call cannot loop. The
+          credit ceiling is not a per-call option: the SDK's limit belongs to the session and can be
+          neither cleared nor restored per request, so a per-call ceiling would silently carry into
+          later calls. A per-call ceiling is therefore refused like any other option the SDK cannot
+          carry, and the ceiling is a session-creation option of the factory, applied once through the
+          session's creation options and reported as the effective ceiling of every call. A
           structured reply on Copilot is requested in the instructions and validated afterwards, and
           the metadata says so. The record states only what the runtime revealed: the model comes from
           the usage events, the tokens are summed over the turn's model calls, and anything absent is
@@ -640,9 +643,10 @@ sections:
           - AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession
           - AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
-          - AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits
+          - AgentKitAgentsCopilot-CopilotProviderSession-SendsTheToolTurnLimit
+          - AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling
+          - AgentKitAgentsCopilot-CopilotProviderSessionFactory-AppliesTheCreditCeilingAtCreation
           - AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
-          - AgentKitAgentsCopilot-CopilotTurnChannel-SetsTheCreditLimitOnTheSession
           - AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsModelCalls
           - AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession

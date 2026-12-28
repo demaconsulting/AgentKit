@@ -368,8 +368,8 @@ never concatenated into them. What an adapter guarantees about "no tools" at its
 adapter's design to state; Core fixes only what the library asks for.
 
 **Options are honored or refused, never ignored.** A call may carry `ProviderCallOptions` (an
-output-token ceiling, temperature, seed, a JSON or JSON-schema response format, and the Copilot
-runtime's tool-turn and credit ceilings). A provider session factory declares the options its sessions
+output-token ceiling, temperature, seed, a JSON or JSON-schema response format, a tool-turn ceiling and an AI-credit
+ceiling). A provider session factory declares the options its sessions
 honor, and the value limits within them (`ProviderOptionLimits`: the seed range, the minimum AI-credit
 ceiling), through `ProviderCapabilities` on `IProviderSessionFactory.Capabilities`, which is readable
 without creating a session or doing I/O. `CompleteAsync` checks the options against that declaration

@@ -441,24 +441,25 @@ selection's host capabilities are `Vision`, and the session's options name the m
 Verifies `AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified` and
 `AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable`. `CompleteAsync` over a
 `CopilotProviderSessionFactory` on a scripted runtime sends text written to steer a model into running a
-shell tool, with a credit limit. The session the runtime was asked to create publishes no tool and has an
+shell tool, on a factory given a session credit ceiling. The session the runtime was asked to create publishes no tool and has an
 empty allow-list with the shell built-ins excluded by name; the hostile text is not in the system message
 and is the only prompt sent. The result carries the answer and metadata naming the provider, the model the
 scripted usage event reported, the runtime version, the tokens it counted, the finish reason and the
-credit limit as applied, which the channel received once. A second call that sets the output-token limit
-is refused with the typed exception naming it before any session is created: the scripted runtime records
-no session configuration and no opened channel for it, so nothing was created and nothing was sent; only
+credit ceiling the session ran under, which rode the one creation request and was never set again. A second call that sets the output-token limit
+is refused with the typed exception naming it before any session is created, and so is a third that sets a per-call
+credit ceiling: the scripted runtime records
+no session configuration and no opened channel for either, so nothing was created and nothing was sent; only
 the first call's single session exists.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
 
 Also verifies `AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable`. A theory over every
-option Copilot cannot carry, run through `CompleteAsync` over the factory on a scripted runtime: each is
+option Copilot cannot carry per call, run through `CompleteAsync` over the factory on a scripted runtime: each is
 refused with the typed exception naming it, and the runtime recorded no create request, no channel and no
 prompt. The refusal is read from the factory's declaration, built from the version the host's earlier
-`CopilotRuntime.StartAsync` already reported, so `CompleteAsync` started nothing. The credit-minimum and
-native-structured-output cases, and the declaration's version gate, are in *CopilotProviderSessionFactory Unit
-Verification Design*.
+`CopilotRuntime.StartAsync` already reported, so `CompleteAsync` started nothing. The per-call credit-ceiling and
+native-structured-output cases, the session-creation ceiling, and the declaration's version gate, are in
+*CopilotProviderSessionFactory Unit Verification Design*.
 
 ## Acceptance Criteria
 
@@ -484,7 +485,7 @@ So does a model listed without a capability the application required, the automa
 session configured without the chosen model, effort or tier, any session created with no tools that exposes a tool
 or whose built-ins are not excluded by name, any option Copilot cannot carry that is accepted, that creates a
 session or that reaches the runtime,
-any credit limit that is not set before the prompt, any tool-turn limit declared on a runtime the gate does not
+any credit ceiling that is not carried once on the creation request or is claimed on a call that was refused, any tool-turn limit declared on a runtime the gate does not
 verify, or any call metadata that records a figure the runtime did not report.
 
 ## Supplementary Live Verification
@@ -604,9 +605,9 @@ leaves the TRX in `artifacts/live/` too, and the log beside it when
 Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-six tests cover
 twenty-four scenarios; the image-delivery scenario, L8, is two tests, the agent scenario, L10, is three, the
 ambient-server scenario, L12, is four, and the MCP-source scenario, L14, is six. L16 to L18 are in
-`CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (eight tests: T1, T1b, T2, the
+`CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (nine tests: T1, T1b, T2, the
 hermetic `ZeroTurnProbe_Classification_NeedsRuntimeEvidenceToHonor` theory that needs no opt-in, T3,
-T3b, T4 and T5) in `CopilotToolFreeLiveTests`.
+T3b, T3c, T4 and T5) in `CopilotToolFreeLiveTests`.
 
 | # | Test | Recorded result |
 | --- | --- | --- |
@@ -652,9 +653,10 @@ The tool-free scenarios, in `CopilotToolFreeLiveTests`, are:
 | --- | --- | --- |
 | T1 | `NoTools_ProductionSession_ExposesNoTool` | Pass; zero tools listed, installed and bundled |
 | T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass; an empty allow-list alone also lists none |
-| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Earlier probe: CLI ignores, bundled no call; not rerun |
-| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` | Pass; metadata reported, limit accepted |
+| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Honored on bundled 1.0.129 (runtime error "Reached maxToolTurns (0)..."); NotHonored on installed 1.0.114 (a model call was made) |
+| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` | Pass; metadata reported, session ceiling accepted and reported |
 | T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass; completes on bundled, refused on installed |
+| T3c | `MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime` | Pass; a ceiling of 1 refused by the runtime at creation ("Minimum session limit is 30 AI credits"), 1000 creates the session, on both runtimes |
 | T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass; one attempt, prompt mode recorded |
 | T5 | `Selection_CatalogCapabilities_AreAcceptedByTheRuntime` | Pass; no window or prompt limit sent |
 
@@ -800,9 +802,9 @@ working as designed against a machine without a supported CLI, and the refusal's
 run's log as "Runtime start refused: …", is the evidence. A failure of L0 means the runtime that started is not the one
 selected or not a supported version. A failure of T1 means a no-tools session exposes a tool on the real runtime, or the
 runtime reports no listing; of T2, that the version gate claims a runtime on which the zero-turn probe's verdict was not
-honored (a model call was made, or the runtime's own events do not show it took and finished the request); of T3, that
-the call metadata or the credit limit is not what the runtime accepts and reports; of T3b, that the gate and the
-capability disagree; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that the runtime
+honored (a model call was made, or the runtime itself did not report the limit it enforced); of T3, that
+the call metadata or the session credit ceiling is not what the runtime accepts and reports; of T3b, that the gate and the
+capability disagree; of T3c, that the runtime does not act on a creation-time credit ceiling; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that the runtime
 refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on the real
 runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b, that a
 tool's result does not reach the model intact; of L9, that the session engine does not hold on the runtime's own usage;
@@ -824,16 +826,19 @@ of L-S5, that a refusal omits a source's finding or carries a secret. Any such f
 
 ### Recorded Run
 
-The tool-free scenarios (T1 to T5) were run on 2026-12-28, on Windows 11 (build 26100), with the model `gpt-5.6-luna`,
-on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI and the runtime bundled with
-the SDK. All seven passed on each, and the whole suite (42 tests) passed on each. The measurements that matter: a
+The tool-free scenarios (T1 to T5) were re-run on 2026-12-28, on Windows 11 (build 26100), with the model `gpt-5.6-luna`,
+on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI (1.0.114) and the runtime
+bundled with the SDK (1.0.129). All passed on each, and the whole suite (51 test cases, counting each row of the
+hermetic theory) passed on each. The measurements that matter: a
 session opened through the production path with an empty allow-list and every built-in excluded lists **zero** tools on
-both; a request limited to zero model turns made one model call on the installed CLI and none on the bundled runtime
-(measured with the earlier probe that counted model calls only, which could not tell a runtime refusal from a
-client-side one; the stricter T2, which also needs the runtime's own events, has not been run),
-which is why the tool-turn gate names the bundled runtime's version; a no-tools call through the high-level API reported
-the provider, the model the runtime resolved, its version, the tokens, the finish reason and the duration, and accepted
-a credit limit; and the runtime accepted the catalog capability override.
+both; a request limited to zero model turns, after an unlimited control that made a model call, made one model call and
+answered on the installed CLI (verdict not honored) and made none on the bundled runtime, which raised the session error
+"Execution failed: Reached maxToolTurns (0) before completing the request" (verdict honored, on the runtime's own
+evidence), which is why the tool-turn gate names the bundled runtime's version; a creation-time credit ceiling of 1 was
+refused by the runtime itself ("Minimum session limit is 30 AI credits") and one of 1000 created the session, on both
+runtimes; a no-tools call through the high-level API on a factory with a session ceiling reported
+the provider, the model the runtime resolved, its version, the tokens, the finish reason, the duration and the ceiling;
+and the runtime accepted the catalog capability override.
 
 The suite was run manually on 2026-11-20, on Windows 11 (build 26100), with the model `claude-haiku-5.5`. All 13 tests
 then in the suite passed, in 1 minute 48 seconds. Two behaviors for which the design kept a fallback in reserve held on

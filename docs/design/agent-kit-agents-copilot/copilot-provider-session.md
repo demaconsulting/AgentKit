@@ -62,26 +62,27 @@ session's event handler would answer turns and report no occupancy at all. See
   makes its accounting drift; see *CopilotProviderSessionFactory Unit Design*.
 - **`_unusableReason`** (`string?`) — Why this session may no longer be used, or null while it may.
   Invariant: it latches — once set, never cleared. The failure's text it quotes is redacted.
-- **`_sessionMaxAiCredits`** (`double?`) — The AI-credit ceiling the runtime last accepted for this session, or null
-  while none has been set. Invariant: assigned only after the runtime accepted the limit, never cleared (the SDK cannot
-  clear it); reported as the effective `MaxAiCredits` of every call that did not ask for one.
+- **`_sessionMaxAiCredits`** (`double?`, readonly) — The AI-credit ceiling this session was created with, or null when it
+  was created with none. Invariant: fixed at construction by `CopilotProviderSessionFactory`, never changed; reported
+  as the effective `MaxAiCredits` of every call. A session-creation setting, never a per-call one, because the SDK's
+  limit belongs to the session's accounting window and can be neither cleared nor restored per request (see
+  *SendAsync*).
 - **`_signIn`** (`CopilotSignInPlan?`) — The sign-in of the runtime the session runs on, whose tokens
   are redacted from the runtime text a refusal quotes and from a turn's relayed failure, or null to
   redact token-shaped text only.
   Supplied by `CopilotProviderSessionFactory` (`runtime.SignIn` in production).
 - **`_capabilities`** (`ProviderCapabilities`) — The per-call options this session honors, published as
-  `Capabilities`. Invariant: always the credit limit (`MaxAiCredits`); the tool-turn limit
-  (`MaxToolTurns`) only when the runtime version is verified to honor it (`CopilotCli.HonorsMaxToolTurns`);
-  never output tokens, temperature, seed, JSON response or JSON schema, which the Copilot SDK has no
-  setting for. Its `Limits.MinAiCredits` is `MinimumAiCredits`. Built by the internal static
-  `CapabilitiesFor(honorsMaxToolTurns)`, which `CopilotProviderSessionFactory` also uses for its own
-  `Capabilities`, so a factory can never declare more than its sessions honor.
+  `Capabilities`. Invariant: the tool-turn limit (`MaxToolTurns`) only when the runtime version is verified to honor
+  it (`CopilotCli.HonorsMaxToolTurns`), and nothing else; never the AI-credit ceiling (a session-creation option),
+  output tokens, temperature, seed, JSON response or JSON schema, which the Copilot SDK has no per-call setting
+  for. Built by the internal static `CapabilitiesFor(honorsMaxToolTurns)`, which `CopilotProviderSessionFactory`
+  also uses for its own `Capabilities`, so a factory can never declare more than its sessions honor.
 - **`_runtimeVersion`** (`string?`) — The runtime's version as it reported, recorded on every call's
   metadata; null when it reported none, in which case the version the runtime states at session start
   is used.
 - **`_timeProvider`** (`TimeProvider`) — The clock timing each call; the system clock outside a test.
-- **`MinimumAiCredits`** (`const double`, 30) — The smallest credit limit the SDK documents accepting,
-  declared as the `MinAiCredits` limit of the capabilities rather than checked inside `SendAsync`.
+- **`MinimumAiCredits`** (`const double`, 30) — The smallest credit ceiling the SDK documents accepting;
+  `CopilotProviderSessionFactory` refuses a smaller session-creation ceiling when it is constructed.
 - **`IsReleased`** (`bool`) — Whether this session has been released. Invariant: once true, never
   false again.
 - **`ProvisionalWindowTokens`** (`const int`, one) — The window reported before the runtime has
@@ -89,7 +90,7 @@ session's event handler would answer turns and report no occupancy at all. See
 
 ### Key Methods
 
-#### The CopilotProviderSession Constructor (ICopilotTurnChannel, CopilotSessionObserver, int?, string?, CopilotSignInPlan?, string?, bool, string?, TimeProvider?)
+#### The CopilotProviderSession Constructor (ICopilotTurnChannel, CopilotSessionObserver, int?, string?, CopilotSignInPlan?, string?, bool, TimeProvider?, double?)
 
 **Purpose:** Take ownership of one runtime session and the observer watching it, and hold what the
 seed produced until the first turn carries it.
@@ -97,8 +98,9 @@ seed produced until the first turn carries it.
 **Algorithm:** Reject a null channel and a null observer, and record both, along with the window
 ceiling where the host stated one, the composed history preamble where the seed carried history, and
 the runtime's sign-in, whose tokens the session's refusals redact, the runtime's version, whether that
-version is verified to honor a per-request tool-turn limit and the clock;
-the capabilities are derived from the last of the gate through `CapabilitiesFor`.
+version is verified to honor a per-request tool-turn limit, the clock and the AI-credit ceiling the session
+was created with;
+the capabilities are derived from the gate through `CapabilitiesFor`.
 There is nothing else to do: the confinement and the instructions were settled when the session was
 created, so a constructed session is ready to take its first turn.
 
@@ -148,10 +150,10 @@ exactly what it is. Reading it contacts nothing and cannot fail.
 
 #### Capabilities
 
-Published `ProviderCapabilities` for provider `copilot`, as above, including the credit minimum as a limit.
-`CopilotProviderSessionFactory.Capabilities` declares the same value, so Core's `CompleteAsync` refuses an
-unsupported option or an out-of-limit credit ceiling before it creates a session, and this session's own check
-in `SendAsync` is the second line, for a caller that drives a session directly.
+Published `ProviderCapabilities` for provider `copilot`, as above: the tool-turn limit on a verified runtime and
+nothing else. `CopilotProviderSessionFactory.Capabilities` declares the same value, so Core's `CompleteAsync`
+refuses an unsupported option, a per-call AI-credit ceiling included, before it creates a session, and this
+session's own check in `SendAsync` is the second line, for a caller that drives a session directly.
 
 #### SendAsync(string message, CancellationToken cancellationToken)
 
@@ -163,14 +165,10 @@ Delegates to the options overload with `ProviderCallOptions.Default`.
 carry and refusing the rest.
 
 **Algorithm:** Reject a null message or options and a released session. Validate the options and check them against
-`Capabilities` — the one check refuses both an undeclared option and an out-of-limit value: an option not declared
-throws `ProviderOptionNotSupportedException` naming it, **before anything is asked of the runtime**, and a credit
-limit below the declared minimum (`MinimumAiCredits`) throws `ArgumentOutOfRangeException` naming the minimum. Then
+`Capabilities` — an option not declared throws `ProviderOptionNotSupportedException` naming it, **before anything is
+asked of the runtime**; a per-call `MaxAiCredits` is such an option and is refused here whatever its value. Then
 reject a session already found unusable and a canceled token. Tell the observer a turn is starting, which
-discards anything the last one left behind, and take the start time. If a credit limit was asked for, set it on the
-session through the channel **before the prompt is handed over**; a failure there is relayed redacted but does **not**
-retire the session, because nothing has been sent, the seeded record has not been consumed and the runtime and the
-transcript still agree. Then, under a guard: take the text to send — the caller's message, preceded by the seeded record
+discards anything the last one left behind, and take the start time. Then, under a guard: take the text to send — the caller's message, preceded by the seeded record
 where one is still pending — send it through the channel as the prompt of a `MessageOptions` carrying no attachments
 and, where the call asked for one, the tool-turn limit, and wait for the session to become idle. A failure of the send
 is relayed through `CopilotSignIn.RedactRelayed(failure, signIn)`: a new exception of the same kind with a redacted
@@ -188,23 +186,23 @@ it is never recorded as the model that answered; the provider's returned model i
 differs from the model (a dated or versioned name — Copilot publishes no digest); the runtime's version; the tokens
 summed over the turn's model calls (or not reported — never zero); the finish reason of the last call, mapped from the
 runtime's OpenAI-style vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with
-the raw string kept, an absent one is `NotReported`); the start time and the duration measured around the credit-limit
-update and the send; the options as requested, with the credit ceiling the call actually ran under (an earlier call's,
-when this one set none); and structured output `None`, because Copilot enforces no format (a typed call stamps `Prompt`
-itself). Nothing is estimated.
+the raw string kept, an absent one is `NotReported`); the start time and the duration measured around the send; the
+options as requested, with the AI-credit ceiling the session was created with as the effective `MaxAiCredits`
+(the call itself can never set one); and structured output `None`, because Copilot enforces no format (a typed call
+stamps `Prompt` itself). Nothing is estimated.
 
-**The two options Copilot carries.** The tool-turn limit rides on the request. The credit limit is the
-session's in the SDK, so it is set just in time and stays in force for the session's later calls; it must
-exceed what the session has already used, which a runtime enforces. It cannot be cleared or restored: the
-only typed route, `SessionUpdateExecutionOptions.Limits`, is documented "pass null to clear" but is serialized
-only when non-null, so a null patch is the omitted field, which the SDK documents as retaining the current
-value, and restoring a previous number is no better (there may be none, and the runtime refuses a ceiling not
-above what the session has used). The session therefore remembers the ceiling the runtime last accepted
-(`_sessionMaxAiCredits`, set only after the runtime accepted it) and reports it as the effective `MaxAiCredits`
-of every call that did not ask for one, so the audit record states the ceiling the call ran under; a later call
-that sets another replaces it. Neither option is ever applied silently:
-an unverified runtime refuses the tool-turn option, so a caller cannot believe a single-turn call
-cannot loop when the runtime would ignore the field.
+**The one per-call option Copilot carries, and the credit ceiling it does not.** The tool-turn limit rides on the
+request. The AI-credit ceiling is the SDK session's, not a request's, and **it cannot be made per call**: the only
+typed route after creation, `SessionUpdateExecutionOptions.Limits`, is documented "pass null to clear" but is
+serialized only when non-null, so a null patch is the omitted field, which the SDK documents as retaining the current
+value, and restoring a previous number is no better (there may be none, and the runtime refuses a ceiling not above
+what the session has used). A per-call ceiling could therefore only leak into later calls, so it is refused like any
+other option the SDK cannot carry, and the ceiling is instead a **session-creation option** of
+`CopilotProviderSessionFactory`, applied once through the session's creation options
+(`SessionOptionsBase.Execution.Limits`) before any turn exists. The session reports it as the effective
+`MaxAiCredits` of every call, so the audit record states the ceiling the call ran under. The tool-turn option is never
+applied silently: an unverified runtime refuses it, so a caller cannot believe a single-turn call cannot loop when the
+runtime would ignore the field.
 
 The three refusals are ordered because the first invalidates the others:
 
@@ -344,9 +342,8 @@ sight that it is a clamp.
 | Null `channel` or `observer` | `ArgumentNullException` propagates |
 | Null `message` | `ArgumentNullException` propagates |
 | Turn on a released session | `ObjectDisposedException` propagates |
-| An option the session does not declare | `ProviderOptionNotSupportedException`, before any send |
-| Credit limit below the minimum, or an option out of range | `ArgumentOutOfRangeException`, before any send |
-| Runtime refuses the credit limit | Redacted copy relayed; nothing sent; session stays usable |
+| An option the session does not declare, a per-call `MaxAiCredits` included | `ProviderOptionNotSupportedException`, before any send |
+| An option out of range | `ArgumentOutOfRangeException`, before any send |
 | Cancellation before the turn | `OperationCanceledException` propagates |
 | Runtime rewrote the history | `InvalidOperationException` propagates |
 | Session idle with no assistant message | `InvalidOperationException` propagates |

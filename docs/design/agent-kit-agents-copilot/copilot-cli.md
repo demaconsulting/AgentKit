@@ -35,14 +35,15 @@ verify the started runtime.
 - **`MaxToolTurnsMinimumVersion`** (`Version?`, internal) — the first runtime version **verified** to honor a
   per-request limit on model turns (`MessageOptions.MaxToolTurns`), or null when none is. Set from evidence: the opt-in
   live suite sends an unlimited control request, which must make a model call, then a request limited to zero model
-  turns, and credits a runtime with honoring the field only when it took and finished that request (its own
-  user-message and idle events) and made no model call; zero calls alone is *inconclusive*, since a request refused
-  before it was sent makes none either. The installed CLI the suite ran against made one (it ignores the field); the
-  runtime bundled with the SDK made none and refused the request, which the earlier, call-counting probe took as
-  honoring it but could not tell from a client-side refusal, so the value awaits a run of the stricter probe. The
-  gate's value is the bundled runtime's version, held in source. The gate is the first version verified, not
-  the first that honors it: versions in between were not probed and are refused. It moves only when the stricter
-  probe has passed on the version it names.
+  turns, and credits a runtime with honoring the field only on positive evidence from the runtime itself: it took the
+  request (its user-message event), made no model call, and ended it with a session error it raised that names the
+  limit. Zero calls alone is *inconclusive*, since a request refused inside the client or the SDK makes none either,
+  and a local validation failure is never evidence. The installed CLI the suite ran against (1.0.114) made one model call
+  (it ignores the field); the runtime bundled with the SDK (1.0.129) made none and raised "Reached maxToolTurns (0)
+  before completing the request", so it received and enforced the field. The gate's value is the bundled runtime's
+  version, held in source. The gate is the first version verified, not the first that honors it: versions in between
+  were not probed and are refused. It moves only when the probe has passed on the version it names, and is null, so
+  the option is declared for no runtime version, whenever positive evidence is not on record.
 - **`SupportedProtocolVersion`** (`const int`, internal) — the protocol version the SDK speaks and
   accepts, revisited with `MinimumVersion`.
 - **`VersionProbeTimeout`** (`TimeSpan`, internal) — two minutes. A cold first run of a CLI version
@@ -174,7 +175,7 @@ the comparison is testable independently of the shipped value.
 
 **Why fail closed.** A runtime that predates the field ignores it, and a limit silently ignored is worse
 than one refused: the caller would believe a single-turn call cannot loop. A host on an unverified
-runtime is refused with the option named, and can still use the credit limit.
+runtime is refused with the option named. The AI-credit ceiling is unaffected: it is a session-creation option.
 
 #### RunProcessAsync(ProcessStartInfo startInfo, TimeSpan timeout, CancellationToken cancellationToken)
 

@@ -343,21 +343,6 @@ public class CopilotTurnChannelTests
     }
 
     /// <summary>
-    ///     Proves the limit patch changes the credit limit and nothing else.
-    /// </summary>
-    [Fact]
-    public void CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit()
-    {
-        // Act
-        var patch = CopilotSessionChannel.CreateLimitsPatch(120);
-
-        // Assert
-        Assert.Equal(120, patch.Limits!.MaxAiCredits);
-        Assert.Null(patch.Autopilot);
-        Assert.Null(patch.ContinueOnAutoMode);
-    }
-
-    /// <summary>
     ///     Proves a server the runtime still reports enabled after creation — one that discovery is
     ///     not documented to report, such as a server from a managed catalog or one the signed-in
     ///     account or its organization provides — is disabled for the

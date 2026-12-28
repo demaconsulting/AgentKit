@@ -55,8 +55,10 @@ later 0.x release. Nothing here is a stable 1.0 contract.
 - **`Seed`** (`long?`) — Sampling seed.
 - **`ResponseFormat`** (`ProviderResponseFormat`) — Reply shape; free text by default.
 - **`MaxToolTurns`** (`int?`) — Ceiling on tool-calling rounds.
-- **`MaxAiCredits`** (`double?`) — Ceiling on AI credits. Where a provider keeps the ceiling on the session rather than
-  the request (Copilot), it stays in force for the session's later calls, which report it in their effective options.
+- **`MaxAiCredits`** (`double?`) — Ceiling on AI credits. Honored only by a provider whose request carries a ceiling.
+  A provider whose ceiling belongs to the session rather than the request (Copilot) does not declare it, so it is
+  refused before any session is created; that provider takes the ceiling once at session creation and reports it in
+  the effective options of every call.
 - **`Default`** — The shared instance that asks for nothing.
 - **`Requested`** (`IReadOnlyList<ProviderCallOption>`) — The options this instance sets.
 

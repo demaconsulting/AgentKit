@@ -205,14 +205,20 @@ traffic is the runtime's.
 **Options are honored or refused before a session is created.** The Copilot SDK has no maximum output tokens,
 temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
 `CopilotProviderSessionFactory` declares them, and a call that sets one is refused with
-`ProviderOptionNotSupportedException`. Both declare the AI-credit limit, applied to the session immediately before the
-prompt (the SDK's limit is the session's) and bounded below by the SDK's minimum of 30 as a limit of the declaration
-(`ArgumentOutOfRangeException` below it), and the tool-turn limit, which rides on the request but is declared **only on
-a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that the
-installed CLI the suite ran against ignores the field, and the runtime bundled with the SDK made no model call and
-refused the request (the value awaits confirmation by the stricter probe, which needs the runtime's own events, not just
-zero calls), so the gate fails closed everywhere unverified, including a version the runtime did not report or that does
-not parse.
+`ProviderOptionNotSupportedException`. Both declare the tool-turn limit, which rides on the request but is declared **only on
+a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe that requires the
+runtime's own evidence found that the installed CLI the suite ran against ignores the field, and the runtime bundled
+with the SDK received and enforced it (it raised an error naming the limit), so the gate fails closed everywhere
+unverified, including a version the runtime did not report or that does not parse. Were that evidence ever absent the
+gate would be unset and the option declared for no runtime.
+
+**The AI-credit ceiling is not a per-call option; it is a session-creation option.** The SDK's limit belongs to a
+session's accounting window and cannot be cleared or restored per request, so a per-call ceiling would silently carry
+into later calls. Neither declaration includes it and a call that sets one is refused before any session exists.
+`CopilotProviderSessionFactory` takes the ceiling once (at least 30, the SDK's documented minimum, refused below it
+when the factory is constructed) and applies it through each session's creation options
+(`SessionOptionsBase.Execution.Limits`), so it is in force before any turn exists; every call the session makes
+reports it as its effective `MaxAiCredits`.
 
 The factory declares from the version the runtime already reported to the *host's* earlier
 `CopilotRuntime.StartAsync`, which launches the CLI and starts the client before any factory exists, so

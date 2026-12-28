@@ -285,12 +285,3 @@ empty one, because a conflation of the two would either refuse every session or 
 The same check is measured on the real runtime by the opt-in live suite: the production path opens a
 no-tools session on the installed CLI and on the runtime bundled with the SDK, and both list no tool (T1);
 the control with the empty allow-list alone lists none either, which is recorded as a finding (T1b).
-
-#### AgentKitAgentsCopilot-CopilotTurnChannel-SetsTheCreditLimitOnTheSession: The Patch Carries the Limit and Nothing Else
-
-**Test**: `CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit`
-
-Builds the patch for a limit and asserts the limit is carried and the autopilot policy and the
-continuation setting are absent, because a patch that touched either would change how the session
-behaves for every later call. That the runtime accepts the update is shown by the live suite (T3, a
-no-tools call with a credit limit through the high-level API).

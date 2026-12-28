@@ -403,12 +403,15 @@ none, which requires the member to exist on the message options and be settable.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`.
 
-#### CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
+#### CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
 
-**Scenario**: The session-options execution patch for a credit limit is built.
+**Scenario**: A factory given an AI-credit ceiling creates a session through the scripted opener and the session
+sends two prompts.
 
-**Expected**: The patch carries `Limits.MaxAiCredits` and leaves the autopilot and continuation members
-unset, which requires the execution patch and the limits type to be constructable with those members.
+**Expected**: The one creation configuration carries `Execution.Limits.MaxAiCredits`, which requires the creation
+options to have an execution member holding a limits member with that setting, and no later operation touches the
+session's limits. The opt-in live suite shows the runtime receives it: a ceiling of 1 on the create request is
+refused by the runtime ("Minimum session limit is 30 AI credits"), and one of 1000 creates the session.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`.
 
@@ -514,8 +517,7 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
 - **`AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`** _(the limits are carried to the runtime; that it honors
   them is shown by the live probe)_:
   CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest,
-  CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent,
-  CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
+  CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions
 - **`AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`** _(the listing and the events are read; that the runtime reports
   them is shown by the live suite)_: CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone,
   CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts,
@@ -530,10 +532,11 @@ The live suite's supplementary evidence for the same functionality, by scenario:
 
 - **Execution limits and call reporting**:
   `AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` (the installed CLI ignored a zero-turn
-  limit; the bundled runtime made no model call, which the stricter probe has yet to confirm as honoring it),
-  `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
-  `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` (the tool listing, the
-  usage events and the credit limit on the real runtime)
+  limit; the bundled runtime made no model call and raised an error naming the limit, so it honored it),
+  `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool`,
+  `AgentKitAgentsCopilotLive_MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime` and
+  `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` (the tool listing, the
+  creation-time credit ceiling and the usage events on the real runtime)
 - **Session options**: `AgentKitAgentsCopilotLive_Confinement_EmptyModeCustomAllowList_ExposesOnlySuppliedTools`,
   `AgentKitAgentsCopilotLive_Confinement_BareAllowList_WouldAdmitBuiltIns`,
   `AgentKitAgentsCopilotLive_BuiltInToolNames_AreAllReserved`,

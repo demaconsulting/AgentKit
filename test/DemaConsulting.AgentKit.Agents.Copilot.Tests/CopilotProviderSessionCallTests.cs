@@ -6,15 +6,15 @@ namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 
 /// <summary>
 ///     Unit tests for what a <see cref="CopilotProviderSession"/> offers a single tool-free call: the
-///     per-call options it honors and the ones it refuses before anything is sent, the credit limit and
-///     tool-turn limit it passes to the runtime, the metadata it reports for the call, and the
-///     structured-output mode it runs in.
+///     per-call options it honors and the ones it refuses before anything is sent, the session-creation
+///     credit ceiling it applies once and reports on every call, the tool-turn limit it passes to the
+///     runtime, the metadata it reports for the call, and the structured-output mode it runs in.
 /// </summary>
 /// <remarks>
 ///     Every session is opened through <see cref="CopilotProviderSessionFactory"/> over a fake channel,
-///     which records the order of its operations, so "nothing was sent" and "the limit was set before the
-///     prompt" are assertions about what the runtime was actually asked. No runtime is started and no
-///     credential is used.
+///     which records the order of its operations and the creation configuration it was opened from, so
+///     "nothing was sent" and "the ceiling rode the creation options" are assertions about what the runtime
+///     was actually asked. No runtime is started and no credential is used.
 /// </remarks>
 public class CopilotProviderSessionCallTests
 {
@@ -24,31 +24,33 @@ public class CopilotProviderSessionCallTests
     private const string RuntimeVersion = "1.0.129";
 
     /// <summary>
-    ///     Proves a runtime not verified to honor the tool-turn limit declares only the credit limit: an
-    ///     option the runtime could ignore is never offered.
+    ///     Proves a runtime not verified to honor the tool-turn limit declares no per-call option at all:
+    ///     an option the runtime could ignore is never offered, and the AI-credit ceiling is a
+    ///     session-creation option, not a call's.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits()
+    public async Task CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresNoPerCallOption()
     {
         // Arrange / Act
         await using var session = await OpenAsync(Runtime(Turn()));
 
         // Assert
         Assert.Equal(CopilotModelCatalog.ProviderId, session.Capabilities.Provider);
-        Assert.Equal([ProviderCallOption.MaxAiCredits], session.Capabilities.Supported.Order());
+        Assert.Empty(session.Capabilities.Supported);
     }
 
     /// <summary>
-    ///     Proves a runtime verified to honor the tool-turn limit declares it as well.
+    ///     Proves a runtime verified to honor the tool-turn limit declares it, and still never declares the
+    ///     per-call AI-credit ceiling.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns()
+    public async Task CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresMaxToolTurnsButNotMaxAiCredits()
     {
         // Arrange / Act
         await using var session = await OpenAsync(Runtime(Turn()), honorsMaxToolTurns: true);
 
         // Assert
-        Assert.True(session.Capabilities.Supports(ProviderCallOption.MaxAiCredits));
+        Assert.False(session.Capabilities.Supports(ProviderCallOption.MaxAiCredits));
         Assert.True(session.Capabilities.Supports(ProviderCallOption.MaxToolTurns));
         Assert.False(session.Capabilities.Supports(ProviderCallOption.MaxOutputTokens));
     }
@@ -100,6 +102,7 @@ public class CopilotProviderSessionCallTests
     [InlineData(ProviderCallOption.Seed)]
     [InlineData(ProviderCallOption.JsonResponse)]
     [InlineData(ProviderCallOption.JsonSchemaResponse)]
+    [InlineData(ProviderCallOption.MaxAiCredits)]
     public async Task CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent(ProviderCallOption option)
     {
         // Arrange
@@ -134,6 +137,7 @@ public class CopilotProviderSessionCallTests
     [InlineData(ProviderCallOption.JsonResponse)]
     [InlineData(ProviderCallOption.JsonSchemaResponse)]
     [InlineData(ProviderCallOption.MaxToolTurns)]
+    [InlineData(ProviderCallOption.MaxAiCredits)]
     public async Task ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing(ProviderCallOption option)
     {
         // Arrange: a factory on an unverified runtime
@@ -179,32 +183,37 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves an AI-credit ceiling below the runtime's minimum is refused from the factory's
-    ///     declaration, naming the minimum, before any session is created.
+    ///     Proves a per-call AI-credit ceiling is refused before any session exists, even when the factory
+    ///     was given a session ceiling: the call is the wrong place for it, so no create RPC is issued, no
+    ///     channel opens and nothing is prompted, and the refusal names the option.
     /// </summary>
-    [Fact]
-    public async Task ProviderCompletion_CompleteAsync_OnCopilot_MaxAiCreditsBelowTheMinimum_CreatesNoSession()
+    /// <param name="perCall">The per-call ceiling the caller asks for.</param>
+    [Theory]
+    [InlineData(29.9)]
+    [InlineData(90)]
+    public async Task ProviderCompletion_CompleteAsync_OnCopilot_PerCallMaxAiCredits_IsRefusedBeforeAnySessionExists(double perCall)
     {
-        // Arrange
+        // Arrange: a factory that does carry a session ceiling
         var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
-        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null);
+        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, maxAiCredits: 45);
 
         // Act
-        var failure = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => factory.CompleteAsync(
+        var failure = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(() => factory.CompleteAsync(
             "instructions",
             "input",
-            new ProviderCallOptions { MaxAiCredits = 29.9 },
+            new ProviderCallOptions { MaxAiCredits = perCall },
             TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Contains("30", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([ProviderCallOption.MaxAiCredits], failure.Options);
+        Assert.Equal(CopilotModelCatalog.ProviderId, failure.Provider);
         Assert.Empty(runtime.Configs);
         Assert.Empty(runtime.Channels);
     }
 
     /// <summary>
-    ///     Proves the options Copilot does honor are not refused by the preflight: each call creates
-    ///     exactly one session and sends exactly once.
+    ///     Proves the options Copilot does honor are not refused by the preflight, and that a session
+    ///     ceiling does not interfere: each call creates exactly one session and sends exactly once.
     /// </summary>
     /// <param name="verified">Whether the runtime is verified to honor the tool-turn limit.</param>
     [Theory]
@@ -218,10 +227,11 @@ public class CopilotProviderSessionCallTests
             runtime.Opener,
             model: null,
             runtimeVersion: RuntimeVersion,
-            honorsMaxToolTurns: verified);
+            honorsMaxToolTurns: verified,
+            maxAiCredits: 30);
         var options = verified
-            ? new ProviderCallOptions { MaxAiCredits = 30, MaxToolTurns = 2 }
-            : new ProviderCallOptions { MaxAiCredits = 30 };
+            ? new ProviderCallOptions { MaxToolTurns = 2 }
+            : ProviderCallOptions.Default;
 
         // Act
         var result = await factory.CompleteAsync(
@@ -279,69 +289,36 @@ public class CopilotProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves the credit limit is set on the session immediately before the prompt is sent — the SDK's
-    ///     limit is the session's, so a per-call ceiling is applied on the session just in time — and that
-    ///     a call without one touches no limit.
+    ///     Proves the AI-credit ceiling is applied once, on the session's creation options, and never again:
+    ///     the configuration the runtime is asked to create the session from carries it, and no later operation
+    ///     touches the session's limits.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent()
+    public async Task CopilotProviderSessionFactory_CreateAsync_MaxAiCredits_IsAppliedOnceInTheCreationOptions()
     {
         // Arrange
         var runtime = Runtime(
             Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")),
             Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")));
-        await using var session = await OpenAsync(runtime);
+        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, maxAiCredits: 45.5);
 
         // Act
-        await session.SendAsync("first", new ProviderCallOptions { MaxAiCredits = 45.5 }, TestContext.Current.CancellationToken);
+        await using var session = await factory.CreateAsync(new ProviderSessionSeed(null, [], []), TestContext.Current.CancellationToken);
+        await session.SendAsync("first", TestContext.Current.CancellationToken);
         await session.SendAsync("second", TestContext.Current.CancellationToken);
 
-        // Assert
-        var channel = runtime.Channels[0];
-        Assert.Equal([45.5], channel.Limits);
-        Assert.Equal(["limits", "send", "send"], channel.Operations);
+        // Assert: carried by the one creation request; afterwards the channel only ever sent prompts
+        var config = Assert.Single(runtime.Configs);
+        Assert.Equal(45.5, config.Execution?.Limits?.MaxAiCredits);
+        Assert.Equal(["send", "send"], runtime.Channels[0].Operations);
     }
 
     /// <summary>
-    ///     Proves the credit ceiling, which the SDK keeps on the session and never clears, is reported on
-    ///     the effective options of every later call that ran under it, is replaced by a later call that
-    ///     sets another, and is not claimed when the runtime refused it.
+    ///     Proves a session created with no ceiling sets no limit in its creation options, so the runtime's
+    ///     own defaults are left alone, and reports no ceiling.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_MaxAiCredits_StaysTheSessionsCeilingAndIsReportedOnLaterCalls()
-    {
-        // Arrange: four turns; the third call's limit is refused by the runtime
-        var runtime = Runtime(
-            Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")),
-            Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")),
-            Turn(CopilotEvents.Usage(300, 8000), CopilotEvents.Assistant("three")),
-            Turn(CopilotEvents.Usage(400, 8000), CopilotEvents.Assistant("four")));
-        await using var session = await OpenAsync(runtime);
-        var channel = runtime.Channels[0];
-
-        // Act
-        var first = await session.SendAsync("first", new ProviderCallOptions { MaxAiCredits = 45 }, TestContext.Current.CancellationToken);
-        var second = await session.SendAsync("second", TestContext.Current.CancellationToken);
-        var third = await session.SendAsync("third", new ProviderCallOptions { MaxAiCredits = 90 }, TestContext.Current.CancellationToken);
-        channel.SetLimitsFailure = new InvalidOperationException("refused");
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => session.SendAsync("refused", new ProviderCallOptions { MaxAiCredits = 35 }, TestContext.Current.CancellationToken));
-        channel.SetLimitsFailure = null;
-        var fourth = await session.SendAsync("fourth", TestContext.Current.CancellationToken);
-
-        // Assert: a call without the option reports the ceiling it actually ran under; a refused one is not claimed
-        Assert.Equal(45, first.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal(45, second.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal(90, third.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal(90, fourth.Metadata.EffectiveOptions.MaxAiCredits);
-        Assert.Equal([45, 90, 35], channel.Limits);
-    }
-
-    /// <summary>
-    ///     Proves a session no call has set a ceiling on reports none.
-    /// </summary>
-    [Fact]
-    public async Task CopilotProviderSession_Send_NoCeilingEverSet_ReportsNone()
+    public async Task CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone()
     {
         // Arrange
         var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")));
@@ -351,82 +328,89 @@ public class CopilotProviderSessionCallTests
         var turn = await session.SendAsync("first", TestContext.Current.CancellationToken);
 
         // Assert
+        Assert.Null(Assert.Single(runtime.Configs).Execution?.Limits);
         Assert.Null(turn.Metadata.EffectiveOptions.MaxAiCredits);
     }
 
     /// <summary>
-    ///     Proves a credit limit below the smallest the SDK documents is refused before anything is
-    ///     asked of the runtime, naming the minimum, and the session stays usable.
+    ///     Proves the session's ceiling is the effective ceiling of every call, reported on each call's
+    ///     metadata whatever else the call set, and that a refused per-call ceiling changes nothing: it is
+    ///     never claimed, and the session's own ceiling still stands on the next call.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent()
+    public async Task CopilotProviderSession_Send_SessionCeiling_IsReportedOnEveryCallsMetadata()
     {
         // Arrange
-        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
-        await using var session = await OpenAsync(runtime);
+        var runtime = Runtime(
+            Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("one")),
+            Turn(CopilotEvents.Usage(200, 8000), CopilotEvents.Assistant("two")),
+            Turn(CopilotEvents.Usage(300, 8000), CopilotEvents.Assistant("three")));
+        await using var session = await OpenAsync(runtime, honorsMaxToolTurns: true, maxAiCredits: 45);
+        var channel = runtime.Channels[0];
 
         // Act
-        var failure = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => session.SendAsync("question", new ProviderCallOptions { MaxAiCredits = 29.9 }, TestContext.Current.CancellationToken));
+        var first = await session.SendAsync("first", TestContext.Current.CancellationToken);
+        var second = await session.SendAsync("second", new ProviderCallOptions { MaxToolTurns = 2 }, TestContext.Current.CancellationToken);
+        var refused = await Assert.ThrowsAsync<ProviderOptionNotSupportedException>(
+            () => session.SendAsync("refused", new ProviderCallOptions { MaxAiCredits = 90 }, TestContext.Current.CancellationToken));
+        var third = await session.SendAsync("third", TestContext.Current.CancellationToken);
+
+        // Assert: every call that ran reports the session's ceiling; the refused one sent nothing
+        Assert.Equal(45, first.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(45, second.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal(2, second.Metadata.EffectiveOptions.MaxToolTurns);
+        Assert.Equal(45, third.Metadata.EffectiveOptions.MaxAiCredits);
+        Assert.Equal([ProviderCallOption.MaxAiCredits], refused.Options);
+        Assert.Equal(["send", "send", "send"], channel.Operations);
+    }
+
+    /// <summary>
+    ///     Proves an AI-credit ceiling the runtime cannot accept is refused when the factory is built,
+    ///     naming the minimum, before any session is created.
+    /// </summary>
+    /// <param name="ceiling">The ceiling under test.</param>
+    [Theory]
+    [InlineData(29.9)]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void CopilotProviderSessionFactory_Constructor_MaxAiCreditsTheRuntimeCannotAccept_IsRefused(double ceiling)
+    {
+        // Arrange
+        var runtime = Runtime(Turn());
+
+        // Act
+        var failure = Assert.Throws<ArgumentOutOfRangeException>(
+            () => new CopilotProviderSessionFactory(runtime.Opener, model: null, maxAiCredits: ceiling));
 
         // Assert
+        Assert.Equal("maxAiCredits", failure.ParamName);
         Assert.Contains("30", failure.Message, StringComparison.Ordinal);
-        Assert.Empty(runtime.Channels[0].Operations);
-        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
-        Assert.Equal("ok", turn.ResponseText);
+        Assert.Empty(runtime.Configs);
     }
 
     /// <summary>
-    ///     Proves a runtime that refuses the credit limit fails the call before the prompt is sent, and
-    ///     that the session is left exactly as it was: the seeded record has not been consumed, so the next
-    ///     call still carries it.
+    ///     Proves a runtime that refuses the session's ceiling at creation fails the creation, relayed
+    ///     redacted like every runtime failure, and leaves nothing open.
     /// </summary>
     [Fact]
-    public async Task CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession()
-    {
-        // Arrange: a seeded record that rides the first message
-        var runtime = Runtime(Turn(CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")));
-        var seed = new ProviderSessionSeed(
-            null,
-            [],
-            [TranscriptEntry.User("an earlier question")]);
-        await using var session = await OpenAsync(runtime, seed);
-        var channel = runtime.Channels[0];
-        channel.SetLimitsFailure = new InvalidOperationException("the limit is below what the session has used");
-
-        // Act
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => session.SendAsync("question", new ProviderCallOptions { MaxAiCredits = 40 }, TestContext.Current.CancellationToken));
-        channel.SetLimitsFailure = null;
-        var turn = await session.SendAsync("question", TestContext.Current.CancellationToken);
-
-        // Assert: nothing was sent by the failed call, the session was not retired, and the record is intact
-        Assert.Contains("below what the session has used", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(["limits", "send"], channel.Operations);
-        Assert.Equal("ok", turn.ResponseText);
-        Assert.Contains("an earlier question", Assert.Single(channel.Prompts), StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Proves a failure setting the credit limit is relayed redacted, as every runtime failure is: the
-    ///     text of an RPC error can quote a token.
-    /// </summary>
-    [Fact]
-    public async Task CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted()
+    public async Task CopilotProviderSessionFactory_CreateAsync_RuntimeRefusesTheCeiling_FailsCreationRedacted()
     {
         // Arrange
         const string secret = "s3cr3t-provider-xyz";
-        var runtime = Runtime(Turn());
-        var factory = new CopilotProviderSessionFactory(runtime.Opener, model: null, signIn: CopilotSignInTests.PlanKnowing(secret));
-        await using var session = Assert.IsType<CopilotProviderSession>(
-            await factory.CreateAsync(new ProviderSessionSeed(null, [], []), TestContext.Current.CancellationToken));
-        runtime.Channels[0].SetLimitsFailure = new InvalidOperationException($"refused with {secret}");
+        var factory = new CopilotProviderSessionFactory(
+            (_, _) => throw new InvalidOperationException($"refused: the limit is not acceptable ({secret})"),
+            model: null,
+            signIn: CopilotSignInTests.PlanKnowing(secret),
+            maxAiCredits: 40);
 
         // Act
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => session.SendAsync("question", new ProviderCallOptions { MaxAiCredits = 40 }, TestContext.Current.CancellationToken));
+            () => factory.CreateAsync(new ProviderSessionSeed(null, [], []), TestContext.Current.CancellationToken));
 
         // Assert
+        Assert.Contains("not acceptable", failure.Message, StringComparison.Ordinal);
         SecretAssert.NoSecret(failure, secret);
     }
 
@@ -445,8 +429,8 @@ public class CopilotProviderSessionCallTests
             CopilotEvents.AssistantUsage(1500, 30, model: "gpt-test", responseModel: "gpt-test-2026-01-15", finishReason: "stop"),
             CopilotEvents.Assistant("the answer")));
         var clock = new SteppingTimeProvider(new DateTimeOffset(2026, 12, 27, 3, 4, 5, TimeSpan.Zero), TimeSpan.FromMilliseconds(250));
-        await using var session = await OpenAsync(runtime, honorsMaxToolTurns: true, timeProvider: clock);
-        var options = new ProviderCallOptions { MaxToolTurns = 2, MaxAiCredits = 60 };
+        await using var session = await OpenAsync(runtime, honorsMaxToolTurns: true, timeProvider: clock, maxAiCredits: 60);
+        var options = new ProviderCallOptions { MaxToolTurns = 2 };
 
         // Act
         var turn = await session.SendAsync("question", options, TestContext.Current.CancellationToken);
@@ -462,7 +446,7 @@ public class CopilotProviderSessionCallTests
         Assert.Null(metadata.RawFinishReason);
         Assert.Equal(new DateTimeOffset(2026, 12, 27, 3, 4, 5, TimeSpan.Zero), metadata.StartedAt);
         Assert.Equal(TimeSpan.FromMilliseconds(250), metadata.Duration);
-        Assert.Equal(options, metadata.EffectiveOptions);
+        Assert.Equal(options with { MaxAiCredits = 60 }, metadata.EffectiveOptions);
         Assert.Equal(StructuredOutputMode.None, metadata.StructuredOutput);
     }
 
@@ -659,7 +643,7 @@ public class CopilotProviderSessionCallTests
     /// <summary>
     ///     Proves the factory declares its capabilities without a session, from the runtime version's
     ///     gate: the tool-turn limit only for a verified runtime, never for an empty or unreadable
-    ///     version, the credit limit with its minimum always, and the same as each session it creates.
+    ///     version, never the per-call credit ceiling, and the same as each session it creates.
     /// </summary>
     /// <param name="version">The runtime version the host's started runtime reported.</param>
     /// <param name="expectMaxToolTurns">Whether the gate verifies it.</param>
@@ -684,10 +668,9 @@ public class CopilotProviderSessionCallTests
 
         // Assert
         Assert.Equal(CopilotModelCatalog.ProviderId, capabilities.Provider);
-        Assert.True(capabilities.Supports(ProviderCallOption.MaxAiCredits));
+        Assert.False(capabilities.Supports(ProviderCallOption.MaxAiCredits));
         Assert.Equal(expectMaxToolTurns, capabilities.Supports(ProviderCallOption.MaxToolTurns));
         Assert.False(capabilities.Supports(ProviderCallOption.Seed));
-        Assert.Equal(CopilotProviderSession.MinimumAiCredits, capabilities.Limits.MinAiCredits);
         Assert.Empty(runtime.Configs);
         Assert.Empty(runtime.Channels);
 
@@ -738,6 +721,7 @@ public class CopilotProviderSessionCallTests
             ResponseFormat = ProviderResponseFormat.JsonSchema("verdict", JsonDocument.Parse("{\"type\":\"object\"}").RootElement),
         },
         ProviderCallOption.MaxToolTurns => new ProviderCallOptions { MaxToolTurns = 2 },
+        ProviderCallOption.MaxAiCredits => new ProviderCallOptions { MaxAiCredits = 45 },
         _ => throw new ArgumentOutOfRangeException(nameof(option), option, "No options are built for this one."),
     };
 
@@ -765,6 +749,7 @@ public class CopilotProviderSessionCallTests
     /// <param name="requestedModel">The model the host asked for.</param>
     /// <param name="runtimeVersion">The version the runtime reported.</param>
     /// <param name="timeProvider">The clock timing each call, or <see langword="null"/> for the system clock.</param>
+    /// <param name="maxAiCredits">The session-creation AI-credit ceiling, or <see langword="null"/> for none.</param>
     /// <returns>The opened session.</returns>
     private static async Task<CopilotProviderSession> OpenAsync(
         FakeCopilotRuntime runtime,
@@ -772,14 +757,16 @@ public class CopilotProviderSessionCallTests
         bool honorsMaxToolTurns = false,
         string? requestedModel = null,
         string? runtimeVersion = RuntimeVersion,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        double? maxAiCredits = null)
     {
         var factory = new CopilotProviderSessionFactory(
             runtime.Opener,
             model: requestedModel,
             runtimeVersion: runtimeVersion,
             honorsMaxToolTurns: honorsMaxToolTurns,
-            timeProvider: timeProvider);
+            timeProvider: timeProvider,
+            maxAiCredits: maxAiCredits);
         var session = await factory.CreateAsync(
             seed ?? new ProviderSessionSeed(null, [], []),
             TestContext.Current.CancellationToken);

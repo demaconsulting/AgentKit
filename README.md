@@ -123,8 +123,10 @@ Console.WriteLine($"{result.Value.Sentiment} from {result.Metadata.ModelId}");
 
 The same call runs on the GitHub Copilot runtime with `new CopilotProviderSessionFactory(runtime)`. There the empty tool
 list builds a no-tools session whose tool listing AgentKit reads from the runtime and refuses the session unless it is
-empty, the credit limit is honored (at least 30), and the options the Copilot SDK has no setting for — output tokens,
-temperature, seed and plain JSON — are refused before any session is created and before anything is sent.
+empty, an AI-credit ceiling is set once when the session is created (the factory's `maxAiCredits` argument, at least
+30, because the SDK cannot restore a limit per call), and the options the Copilot SDK has no per-call setting for —
+output tokens, temperature, seed, plain JSON and a per-call credit ceiling — are refused before any session is created
+and before anything is sent.
 
 What that posture does not promise, stated plainly:
 
