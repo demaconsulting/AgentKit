@@ -77,13 +77,16 @@ into an unsigned 64-bit member is accepted.
 `StructuredOutputValidation_Validate_RequiredMemberMissing_RejectsThroughContractMetadata`,
 `StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath`,
 `StructuredOutputValidation_Validate_NullRoot_Rejects`,
-`StructuredOutputValidation_Validate_NullIntoNonNullableMember_Rejects`
+`StructuredOutputValidation_Validate_NullIntoNonNullableMember_Rejects`,
+`StructuredOutputValidation_Validate_LoneSurrogate_IsOneFixedInvalidReplyError`
 
 Error paths. Duplicate properties, a comment, a trailing comma, a Markdown fence, trailing content (a second
 object and a word), an empty reply and a blank reply each yield one `InvalidReply` error and no value. A
 hostile extra member name yields one error at `$`; a reply missing two members the C# type leaves optional
 yields one error; a string where a number is required yields one error; the reply `null` yields one error at
-`$` with no line; a null in a non-nullable member is rejected at `$.Id`.
+`$` with no line; a null in a non-nullable member is rejected at `$.Id`. A lone high and a lone low
+surrogate, each in a value, in a property name and as the whole reply, yield one `InvalidReply` error at `$`
+with the fixed message, no location and no value, and no exception.
 
 #### AgentKitCore-StructuredOutputValidation-OneLocatedError: The Error Is Located by Safe Path and Byte Column
 

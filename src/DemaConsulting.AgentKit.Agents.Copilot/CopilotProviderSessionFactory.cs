@@ -180,6 +180,7 @@ public sealed class CopilotProviderSessionFactory : IProviderSessionFactory
     ///     <see langword="null"/> when it selected none.
     /// </summary>
     private readonly string? _requestedModelId;
+
     /// <summary>
     ///     The clock timing each call, or <see langword="null"/> for the system clock.
     /// </summary>

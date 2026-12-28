@@ -414,5 +414,7 @@ is a table: the runtime's finish reason is passed through as a `ChatFinishReason
 content-filter flag wins, and a blank reason is not reported).
 
 The same facts are measured on the real runtime by the opt-in live suite (T3): the provider, the model
-the runtime resolved, the runtime's version, reported tokens, the finish reason, the duration and the
-credit limit as applied, for a no-tools call through the high-level API.
+that answered where the call-level evidence names one (and the requested and session-selected models, reported
+separately and never substituted for it), the runtime's version, reported tokens, the finish reason, the duration and
+the credit limit as applied, for a no-tools call through the high-level API. That live scenario has not been run
+against this revision.

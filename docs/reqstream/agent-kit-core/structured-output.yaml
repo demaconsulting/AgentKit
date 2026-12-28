@@ -54,6 +54,7 @@ sections:
             tests:
               - StructuredOutputError_ToDisplayString_IncludesTheLocationOnlyWhenKnown
               - ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText
+              - ProviderCompletion_CompleteAsyncOfT_LoneSurrogateReply_IsCorrectedNotThrown
 
           - id: AgentKitCore-StructuredOutput-AttemptsAreRecorded
             title: >-

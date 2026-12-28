@@ -95,6 +95,14 @@ Error path. A hostile first reply repeats a canary as a value and as a property 
 model receives starts with the template, locates the problem by a path of declared names, and contains no
 trace of the canary.
 
+#### AgentKitCore-StructuredOutput-ErrorsLocateWithoutQuoting: A Reply With an Unpaired Surrogate Is Corrected
+
+**Test**: `ProviderCompletion_CompleteAsyncOfT_LoneSurrogateReply_IsCorrectedNotThrown`
+
+Error path. A first reply cut inside a surrogate pair is recorded as an invalid attempt with one `InvalidReply`
+error, the model receives the fixed correction in the same session, and the second reply is returned; no
+exception escapes.
+
 #### AgentKitCore-StructuredOutput-AttemptsAreRecorded: A Valid First Reply Gives One Attempt
 
 **Test**: `ProviderCompletion_CompleteAsyncOfT_ValidFirstReply_ReturnsTheValueFromOneAttempt`

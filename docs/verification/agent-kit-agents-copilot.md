@@ -648,12 +648,12 @@ T3b, T3c, T4 and T5) in `CopilotToolFreeLiveTests`.
 
 The tool-free scenarios, in `CopilotToolFreeLiveTests`, are:
 
-| # | Test | Recorded result |
+| # | Test | Recorded result (pre-refactor) |
 | --- | --- | --- |
 | T1 | `NoTools_ProductionSession_ExposesNoTool` | Pass; zero tools listed, installed and bundled |
 | T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass; an empty allow-list alone also lists none |
 | T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Honored on 1.0.129; not honored on 1.0.114 |
-| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` | Pass; metadata, ceiling reported |
+| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditCeiling` | Not run (compile-only) |
 | T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass; completes on bundled, refused on installed |
 | T3c | `MaxAiCredits_CreationCeiling_IsReceivedByTheRuntime` | Pass; runtime refuses a ceiling of 1 |
 | T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass; one attempt, prompt mode recorded |
@@ -826,10 +826,15 @@ finding or carries a secret. Any such failure is investigated before a release.
 
 ### Recorded Run
 
-The tool-free scenarios (T1 to T5) were re-run on 2026-12-28, on Windows 11 (build 26100), with the model
+The tool-free scenarios (T1 to T5) were last run on 2026-12-28, on the revision before the tool-free-call refactor
+(strict contract, explicit capability profiles, separated provenance), on Windows 11 (build 26100), with the model
 `gpt-5.6-luna`, on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI (1.0.114) and
 the runtime bundled with the SDK (1.0.129). All passed on each, and the whole suite (51 test cases, counting each row of
-the hermetic theory) passed on each. The measurements that matter: a session opened through the production path with an
+the hermetic theory) passed on each. **The live suites were not re-run for the refactored revision**: they are opt-in,
+the refactored revision's live-test projects were only compiled, and T3's assertions on the reported model were changed
+to the separated provenance (the model that answered is reported only from call-level evidence and may be absent; the
+session-selected model is reported separately) without a live run. The measurements below are from that earlier run.
+The measurements that matter: a session opened through the production path with an
 empty allow-list and every built-in excluded lists **zero** tools on both; a request limited to zero model turns, after
 an unlimited control that made a model call, made one model call and answered on the installed CLI (verdict not honored)
 and made none on the bundled runtime, which raised the session error "Execution failed: Reached maxToolTurns (0) before

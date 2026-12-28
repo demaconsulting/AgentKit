@@ -73,6 +73,16 @@ internal static class StructuredOutputValidation
     private const string Root = "$";
 
     /// <summary>
+    ///     The fixed message for a reply that could not be read as the required type.
+    /// </summary>
+    private const string UnreadableMessage = "The reply could not be deserialized as the required output type.";
+
+    /// <summary>
+    ///     UTF-8 that refuses, rather than replaces, an unpaired surrogate.
+    /// </summary>
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
     ///     Reads and validates a reply.
     /// </summary>
     /// <typeparam name="T">The type the reply is read as.</typeparam>
@@ -101,13 +111,20 @@ internal static class StructuredOutputValidation
         T? parsed;
         try
         {
-            parsed = JsonSerializer.Deserialize(reply, contract.TypeInfo);
+            // Strict UTF-8 first: an unpaired surrogate cannot be text, and the serializer would throw
+            // ArgumentException for it rather than JsonException. Reading the bytes also makes the
+            // reported byte column the column of the bytes read.
+            parsed = JsonSerializer.Deserialize(StrictUtf8.GetBytes(reply), contract.TypeInfo);
+        }
+        catch (EncoderFallbackException)
+        {
+            return Invalid(UnreadableMessage, Root, null, null);
         }
         catch (JsonException exception)
         {
             var path = IsSafePath(exception.Path, contract.SafePropertyNames) ? exception.Path! : Root;
             return Invalid(
-                "The reply could not be deserialized as the required output type.",
+                UnreadableMessage,
                 path,
                 exception.LineNumber is { } line ? (int)Math.Min(line + 1, int.MaxValue) : null,
                 exception.BytePositionInLine is { } column ? (int)Math.Min(column + 1, int.MaxValue) : null);

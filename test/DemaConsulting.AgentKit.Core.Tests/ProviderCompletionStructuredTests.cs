@@ -107,6 +107,34 @@ public class ProviderCompletionStructuredTests
     }
 
     /// <summary>
+    ///     Proves a reply holding an unpaired surrogate is corrected like any other invalid reply - the
+    ///     loop neither throws the serializer's exception nor skips the attempt record.
+    /// </summary>
+    [Fact]
+    public async Task ProviderCompletion_CompleteAsyncOfT_LoneSurrogateReply_IsCorrectedNotThrown()
+    {
+        // Arrange: the first reply is cut inside a surrogate pair
+        const string Broken = "{\"Label\":\"sp\uD83D";
+        var factory = Factory(PromptOnly, Broken, Good);
+
+        // Act
+        var result = await factory.CompleteAsync<Verdict>(
+            "Classify.",
+            "input",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: one correction in the same session, both attempts recorded, the second valid
+        var session = Assert.Single(factory.Sessions);
+        Assert.Equal(2, session.Messages.Count);
+        Assert.StartsWith("Your reply was not valid: ", session.Messages[1], StringComparison.Ordinal);
+        Assert.Equal(2, result.Attempts.Count);
+        Assert.False(result.Attempts[0].IsValid);
+        Assert.Equal(StructuredOutputErrorKind.InvalidReply, Assert.Single(result.Attempts[0].Errors).Kind);
+        Assert.True(result.Attempts[1].IsValid);
+        Assert.Equal(new Verdict("spam", 3), result.Value);
+    }
+
+    /// <summary>
     ///     Proves exhausted attempts throw the typed exception, carrying every attempt, with a fixed
     ///     message that holds no reply text, after the configured number of corrections.
     /// </summary>

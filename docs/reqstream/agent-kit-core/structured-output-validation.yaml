@@ -29,7 +29,8 @@ sections:
               The unit shall reject, as an invalid reply, a reply that is empty, has duplicate
               properties, comments, a trailing comma, Markdown fences or trailing content, has an
               unknown member, lacks a required member (including one the C# type leaves optional),
-              has a value of the wrong type, is a null root, or has null in a non-nullable member.
+              has a value of the wrong type, is a null root, has null in a non-nullable member, or
+              contains an unpaired UTF-16 surrogate, as an error rather than an exception.
             justification: |
               Models often wrap JSON in prose or code fences, or write it loosely. A reply that
               parses only under lenient rules would be accepted here and rejected by a stricter
@@ -42,6 +43,7 @@ sections:
               - StructuredOutputValidation_Validate_WrongType_RejectsWithASafePath
               - StructuredOutputValidation_Validate_NullRoot_Rejects
               - StructuredOutputValidation_Validate_NullIntoNonNullableMember_Rejects
+              - StructuredOutputValidation_Validate_LoneSurrogate_IsOneFixedInvalidReplyError
 
           - id: AgentKitCore-StructuredOutputValidation-OneLocatedError
             title: >-

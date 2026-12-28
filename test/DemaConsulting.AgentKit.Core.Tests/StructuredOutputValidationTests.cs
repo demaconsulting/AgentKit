@@ -227,6 +227,39 @@ public class StructuredOutputValidationTests
     }
 
     /// <summary>
+    ///     Proves a reply holding an unpaired UTF-16 surrogate, which cannot be encoded as text, is one
+    ///     fixed invalid-reply error rather than an exception - in a value, in a property name, and as
+    ///     the whole reply, for a lone high and a lone low surrogate.
+    /// </summary>
+    /// <param name="surrogate">The lone surrogate.</param>
+    [Theory]
+    [InlineData('\uD800')]
+    [InlineData('\uDC00')]
+    public void StructuredOutputValidation_Validate_LoneSurrogate_IsOneFixedInvalidReplyError(char surrogate)
+    {
+        // Arrange: the surrogate in a value, in a property name, and as the whole reply
+        var replies = new[]
+        {
+            $$"""{"Id":"A{{surrogate}}1","Level":"Low","Note":null,"Items":[]}""",
+            $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"x{{surrogate}}":1}""",
+            surrogate.ToString(),
+        };
+
+        // Act and assert
+        foreach (var reply in replies)
+        {
+            var errors = Run(reply, out var value);
+
+            var error = Assert.Single(errors);
+            Assert.Null(value);
+            Assert.Equal(StructuredOutputErrorKind.InvalidReply, error.Kind);
+            Assert.Equal("The reply could not be deserialized as the required output type.", error.Message);
+            Assert.Equal("$", error.Path);
+            Assert.DoesNotContain(surrogate, error.ToDisplayString());
+        }
+    }
+
+    /// <summary>
     ///     Proves the framework exception's message, which can quote the reply, is never copied.
     /// </summary>
     [Fact]

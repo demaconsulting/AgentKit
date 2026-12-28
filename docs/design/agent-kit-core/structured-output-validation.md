@@ -49,7 +49,9 @@ The class holds no state between calls.
 1. A reply longer than `MaxReplyLength` characters is one `InvalidReply` error at `$` with no location,
    "The reply is longer than 1,048,576 characters". It is returned before the reply is deserialized and
    quotes nothing from it.
-2. Deserialize the whole reply with the contract's metadata. A `JsonException` becomes one `InvalidReply`
+2. Deserialize the whole reply with the contract's metadata, reading its strict UTF-8 encoding. A reply that
+   cannot be encoded (an unpaired UTF-16 surrogate, anywhere) is one `InvalidReply` error at `$` with the
+   same fixed message and no location. A `JsonException` becomes one `InvalidReply`
    error with the fixed message "The reply could not be deserialized as the required output type", located
    by the sanitized path, the one-based line and the one-based byte column; the exception's own message is
    discarded.
@@ -100,6 +102,7 @@ is not shown.
 | --- | --- |
 | Reply longer than the limit | `InvalidReply` error; no exception |
 | Empty reply, syntax error, trailing content, comment, duplicate, fence | `InvalidReply` error, located where known |
+| Unpaired surrogate in the reply (not encodable as UTF-8) | `InvalidReply` error at `$`, no location |
 | Unknown member, missing member, wrong type, null in a non-nullable member | `InvalidReply` error, one per reply |
 | Null root | `InvalidReply` error at `$` |
 | Caller's rule reports a problem | `BusinessRule` error, up to 20 |

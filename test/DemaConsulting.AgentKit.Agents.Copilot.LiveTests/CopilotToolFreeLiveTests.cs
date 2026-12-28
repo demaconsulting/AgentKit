@@ -311,14 +311,19 @@ public sealed class CopilotToolFreeLiveTests
             TestContext.Current.CancellationToken);
         var metadata = result.Metadata;
         _live.Log(
-            $"T3 provider={metadata.Provider} model={metadata.ModelId} modelVersion={metadata.ModelVersion} runtime={metadata.RuntimeVersion} "
+            $"T3 provider={metadata.Provider} model={metadata.ModelId} requested={metadata.RequestedModelId} selected={metadata.SessionSelectedModelId} "
+            + $"modelVersion={metadata.ModelVersion} runtime={metadata.RuntimeVersion} "
             + $"in={metadata.Usage.InputTokens} out={metadata.Usage.OutputTokens} finish={metadata.FinishReason} "
             + $"started={metadata.StartedAt:O} duration={metadata.Duration?.TotalSeconds:0.0}s credits={metadata.ConfiguredSessionMaxAiCredits}");
 
         // Assert
         Assert.False(string.IsNullOrWhiteSpace(result.Text));
         Assert.Equal(CopilotModelCatalog.ProviderId, metadata.Provider);
-        Assert.False(string.IsNullOrWhiteSpace(metadata.ModelId));
+
+        // Provenance is never substituted: ModelId is only what call-level evidence said answered, so it may
+        // be absent, but it is never blank; what the session selected is reported separately and is present.
+        Assert.True(metadata.ModelId is null || !string.IsNullOrWhiteSpace(metadata.ModelId));
+        Assert.False(string.IsNullOrWhiteSpace(metadata.ModelId ?? metadata.SessionSelectedModelId));
         Assert.Equal(_live.Runtime.RuntimeVersion, metadata.RuntimeVersion);
         Assert.True(metadata.Usage.IsReported);
         Assert.True(metadata.Duration > TimeSpan.Zero);
