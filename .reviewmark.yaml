@@ -1806,6 +1806,7 @@ reviews:
       - "docs/verification/introduction.md"                                     # verification introduction
       - "docs/verification/agent-kit-agents-copilot.md"                     # system verification
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/AgentKitAgentsCopilotTests.cs"  # integration tests
+      - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotPublicSurfaceTests.cs"  # public-surface check
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/SecretAssert.cs"  # shared secret assertion
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/FakeCopilotCliMachine.cs"  # fake CLI machine
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/XmlDocExampleTests.cs"  # documented-example compile tests
@@ -1937,6 +1938,7 @@ reviews:
       - "src/DemaConsulting.AgentKit.Agents.Copilot/CopilotCliSearchResult.cs"  # unit source (result type)
       - "src/DemaConsulting.AgentKit.Agents.Copilot/CopilotCliProcessTree.cs"   # unit source (probe process tree)
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotCliTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotProviderSessionCallTests.cs"  # tool-turn gate tests
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/SecretAssert.cs"  # shared secret assertion
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/FakeCopilotCliMachine.cs"  # fake CLI machine
 
@@ -1958,6 +1960,7 @@ reviews:
       - "docs/verification/agent-kit-agents-copilot/copilot-provider-session.md"  # unit verification
       - "src/DemaConsulting.AgentKit.Agents.Copilot/CopilotProviderSession.cs"     # unit source
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotProviderSessionTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotProviderSessionCallTests.cs"  # call-contract tests
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/SecretAssert.cs"  # shared secret assertion
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/FakeCopilotTurnChannel.cs"  # scripted runtime fake
 

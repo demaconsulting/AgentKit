@@ -174,3 +174,40 @@ sections:
               opener and resumer shares means no session can miss it.
             tests:
               - CopilotSessionChannel_Open_RuntimeWithTokenProvider_AppliesItToTheSession
+
+          - id: AgentKitAgentsCopilot-CopilotTurnChannel-NoToolsSessionMustListNoTool
+            title: >-
+              The turn channel shall refuse a session created with an empty allow-list unless the
+              runtime's own listing of the session's tools is present and empty, naming any tool it
+              lists, and shall not read that listing for a session that was given tools.
+            justification: |
+              The SDK documents the allow-list as "only these tools will be available when
+              specified" and does not say what an empty one means, so a no-tools session cannot rest
+              on the runtime reading an empty list as none. The runtime's own listing of the tools a
+              session currently exposes is read after the MCP servers have been disabled, so a tool an
+              MCP server contributed is gone first, and a session that lists any tool — built-in,
+              MCP, plugin or custom — is refused and abandoned before any turn. The listing is
+              documented to be absent while the runtime has not initialized the session's tools, and
+              an absent listing proves nothing, so that is refused too. A session given tools
+              legitimately lists them, so the check belongs to the no-tools posture alone, which the
+              channel recognizes from the configuration's allow-list. The refusal names tool
+              identifiers the runtime reported and nothing a model or a user wrote.
+            tests:
+              - CopilotSessionChannel_Seal_NoToolsSession_ListingNothing_IsAccepted
+              - CopilotSessionChannel_Seal_NoToolsSession_ListingATool_IsRefusedNamingIt
+              - CopilotSessionChannel_Seal_NoToolsSession_WithNoListing_IsRefused
+              - CopilotSessionChannel_Seal_SessionWithTools_DoesNotReadTheToolListing
+              - CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone
+
+          - id: AgentKitAgentsCopilot-CopilotTurnChannel-SetsTheCreditLimitOnTheSession
+            title: >-
+              The turn channel shall set a session's AI-credit limit through a session-options update
+              that changes nothing but the limit.
+            justification: |
+              The SDK's limit belongs to the session's accounting window rather than to one request,
+              so a per-call ceiling is applied on the session, just before the prompt is sent. An
+              update that also touched the autopilot policy or the continuation setting would change
+              how the session behaves for every later call, so the patch carries the limit and
+              nothing else.
+            tests:
+              - CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit

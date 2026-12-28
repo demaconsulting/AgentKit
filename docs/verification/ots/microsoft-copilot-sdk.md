@@ -393,6 +393,52 @@ own entry's token is taken.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication`.
 
+#### CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
+
+**Scenario**: A session on a runtime declared to honor the limit sends one call with a tool-turn limit and
+one without, through the scripted channel.
+
+**Expected**: The first request carries the limit in `MessageOptions.MaxToolTurns` and the second carries
+none, which requires the member to exist on the message options and be settable.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`.
+
+#### CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
+
+**Scenario**: The session-options execution patch for a credit limit is built.
+
+**Expected**: The patch carries `Limits.MaxAiCredits` and leaves the autopilot and continuation members
+unset, which requires the execution patch and the limits type to be constructable with those members.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`.
+
+#### CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone
+
+**Scenario**: The runtime's tool metadata result is built once with no listing and once with an empty one.
+
+**Expected**: The first reduces to no listing and the second to an empty list, which requires the
+result's `Tools` to be nullable and settable.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`.
+
+#### CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts
+
+**Scenario**: Two model-call usage events are built and dispatched to the observer.
+
+**Expected**: The observer reads the token counts, model, returned model and finish reason from the
+events, which requires those members on `AssistantUsageData`.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`.
+
+#### CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath
+
+**Scenario**: Create, resume and engine options are built from one selection.
+
+**Expected**: All three carry `Inference.Capabilities` with the supported flags and the output limit, which
+requires the capability override on the shared session-options base.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-InferenceOptions`.
+
 ### Requirements Coverage
 
 The GitHub authentication entries are qualified the same way: the offline tests build the client
@@ -463,7 +509,18 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
   CopilotModelCatalog_ListAsync_ClientNotConnected_FailsWithTheSignInMessage
 - **`AgentKit-OTS-MicrosoftCopilotSDK-InferenceOptions`**:
   CopilotAgentFactory_BuildSessionConfig_Selection_SetsModelEffortAndTier,
-  CopilotAgentFactory_ResumeAndEnginePaths_CarryTheSameSelection
+  CopilotAgentFactory_ResumeAndEnginePaths_CarryTheSameSelection,
+  CopilotAgentFactory_Selection_CarriesTheCatalogCapabilities_OnEveryPath
+- **`AgentKit-OTS-MicrosoftCopilotSDK-ExecutionLimits`** _(the limits are carried to the runtime; that it honors
+  them is shown by the live probe)_:
+  CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest,
+  CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent,
+  CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit
+- **`AgentKit-OTS-MicrosoftCopilotSDK-CallReporting`** _(the listing and the events are read; that the runtime reports them
+  is shown by the live suite)_:
+  CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone,
+  CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts,
+  CopilotProviderSession_Send_ReportsTheCallMetadata
 - **`AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication`** _(evidence above the runtime only)_:
   CopilotRuntime_BuildClientOptions_SignInPlan_CarriesTheTokenAndHost,
   CopilotSignIn_BuildHelperOptions_RunsTheSameExecutableWithNothingElse,
@@ -472,6 +529,11 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
 
 The live suite's supplementary evidence for the same functionality, by scenario:
 
+- **Execution limits and call reporting**: `AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate`
+  (the installed CLI ignored a zero-turn limit; the bundled runtime honored it),
+  `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
+  `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` (the tool listing,
+  the usage events and the credit limit on the real runtime)
 - **Session options**: `AgentKitAgentsCopilotLive_Confinement_EmptyModeCustomAllowList_ExposesOnlySuppliedTools`,
   `AgentKitAgentsCopilotLive_Confinement_BareAllowList_WouldAdmitBuiltIns`,
   `AgentKitAgentsCopilotLive_BuiltInToolNames_AreAllReserved`,

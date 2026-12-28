@@ -46,9 +46,21 @@ for it.
   true, never false again; a rewrite cannot be undone.
 - **`_lastErrorMessage`** (`string?`) — The message of the last session error seen. Invariant:
   cleared when a turn begins, so a refusal names this turn's cause and not an earlier one's.
+- **The call facts** (`_callInputTokens`, `_callOutputTokens`, `_callModel`, `_callResponseModel`,
+  `_callFinishReason`, `_callContentFiltered`, `_modelCalls`) — What the runtime reported about the
+  model calls of the turn now in flight, for the call's audit record. Tokens are **summed** over the
+  turn's calls and stay null until a call reports one, so absent is never recorded as zero; the model,
+  the model identifier the provider returned and the finish reason are those of the **last** call,
+  the one that produced the answer (the model and returned model keep the last non-blank value).
+  Invariant: all cleared when a turn begins.
+- **`_startedModel`**, **`_startedRuntimeVersion`** (`string?`) — The model and the runtime version the
+  runtime stated in its session-start event. Session state: never cleared between turns.
 
 Each field is published by a property of the same name that reads it under the lock: `LatestUsage`,
-`UsageReportedThisTurn`, `ProviderRewroteHistory` and `LastErrorMessage`.
+`UsageReportedThisTurn`, `ProviderRewroteHistory`, `LastErrorMessage`, `StartedModel`,
+`StartedRuntimeVersion`, and `CurrentCall`, which returns the call facts as one immutable
+`CopilotCallFacts` snapshot (input tokens, output tokens, model, returned model, finish reason,
+content-filter flag, number of model calls).
 
 **Why a per-turn flag sits beside the cumulative reading.** The reading is deliberately kept across
 a turn boundary, so a check written against it asks whether the *session* has ever reported. A
@@ -79,8 +91,9 @@ failed, or the empty string where it reported neither. An assistant message beco
 entry. Any of the six events by which the runtime reports reshaping the conversation itself marks
 the history rewritten: a compaction starting, a compaction summarized, a compaction completed, a
 truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces history
-the engine believes it owns, so each is treated alike. A session error is remembered. Everything else
-is ignored.
+the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event (`AssistantUsageEvent`) adds its token counts to the turn's totals
+and replaces the last-call facts; a session-start event states the model and runtime version the
+session started with. Everything else is ignored.
 
 **Every event attributed to a sub-agent is skipped, before it is matched.** A nested agent the
 runtime ran on this session's behalf has its own thread of tool traffic and its own messages, and the
@@ -124,8 +137,9 @@ see *Purpose* and *Data Model*.
 
 **Preconditions:** None.
 
-**Postconditions:** The entry buffer is empty, no error is remembered, and this turn has reported no
-usage; the kept reading and the rewritten-history flag are unchanged.
+**Postconditions:** The entry buffer is empty, no error is remembered, this turn has reported no
+usage, and the call facts are cleared; the kept reading, the rewritten-history flag and the
+session-start facts are unchanged.
 
 #### DrainEntries()
 

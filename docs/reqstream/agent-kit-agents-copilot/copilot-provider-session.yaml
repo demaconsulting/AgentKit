@@ -238,3 +238,88 @@ sections:
             tests:
               - CopilotProviderSession_CurrentUsage_StatedCeilingBelowTheRuntimes_LowersTheWindow
               - CopilotProviderSession_CurrentUsage_StatedCeilingAboveTheRuntimes_IsIgnored
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
+            title: >-
+              The session shall declare the per-call options it honors — the AI-credit limit always,
+              and the tool-turn limit only on a runtime verified to honor it — and shall declare no
+              other.
+            justification: |
+              A caller learns what an option will do from what the session declares, so a declaration
+              must never promise more than the runtime delivers. The credit limit is the session's and
+              is applied by the library, so it is always declared. The tool-turn limit is carried on
+              the request and works only on a runtime that reads the field, so it is declared only on
+              a version the library has verified, and fails closed otherwise. The Copilot SDK has no
+              setting for output tokens, temperature, seed or a JSON response, so none is declared.
+            tests:
+              - CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits
+              - CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns
+              - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
+            title: >-
+              The session shall refuse an option it does not declare with a typed exception naming it,
+              before anything is asked of the runtime, shall leave itself usable, and shall run a
+              structured-output call in prompt mode.
+            justification: |
+              An option dropped silently makes the audit record of the call false, so an option the
+              session cannot carry is an error, raised before the runtime has been asked anything so
+              that no turn, limit or seeded record is consumed by a call that could not have been
+              honored. The session stays usable, because the caller's mistake is not the session's
+              fault. Copilot cannot be asked to enforce a JSON schema, so a typed call on it states the
+              schema in the instructions and validates the reply afterwards, and a caller that insists
+              on native enforcement is refused before a session is asked anything.
+            tests:
+              - CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent
+              - CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent
+              - ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_IsRefusedWithNothingSent
+              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession
+              - ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_IsRefusedBeforeAnythingIsSent
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits
+            title: >-
+              The session shall send an accepted tool-turn limit on the request, shall set an accepted
+              credit limit on the session immediately before the prompt is sent, shall refuse a credit
+              limit below the smallest the SDK documents, and shall leave the session unchanged when
+              the runtime refuses the limit.
+            justification: |
+              The tool-turn limit is a property of one request and travels with it; a call without one
+              sends none, so the session's own default stays in force. The credit limit is a property
+              of the session in the SDK, so it is applied just in time, before the prompt, and a
+              runtime that refuses it — below its minimum, or below what the session has already used
+              — has seen nothing: the seeded record has not been consumed and the session is not
+              retired, so the caller can retry on it. A value below the SDK's documented minimum is
+              refused with that minimum named instead of as a remote error. A failure setting the limit
+              is relayed redacted, like every runtime failure, because an RPC error can quote a token.
+            tests:
+              - CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest
+              - CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent
+              - CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent
+              - CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession
+              - CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted
+
+          - id: AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
+            title: >-
+              The session shall return with each turn metadata naming the provider, the model the
+              runtime used, the provider's returned model identifier where it names more, the runtime
+              version, the tokens its model calls reported or that none were, the finish reason, the
+              start time, the duration and the options the call ran with, and shall report anything the
+              runtime did not state as not reported.
+            justification: |
+              A call that is to be audited must say which model answered, which runtime ran it, how it
+              ended, when and for how long, and under what options. The model comes from the runtime's
+              usage events, falling back to the model the session started with and then to the one the
+              host asked for, so the record is as specific as the runtime allows. Tokens are the sum
+              over the turn's model calls, and the finish reason is the last call's in the library's
+              vocabulary, with a content-filter flag winning. The runtime publishes no digest, so the
+              version recorded is the runtime's own and a model identifier the provider returned that
+              differs from the one asked for. Nothing is estimated and nothing absent is recorded as
+              zero. The figures are the turn's alone, so a second turn never inherits the first's.
+              Copilot enforces no output format, so a plain call records none.
+            tests:
+              - CopilotProviderSession_Send_ReportsTheCallMetadata
+              - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel
+              - CopilotProviderSession_Send_NothingNamed_FallsBackToTheRequestedModelAndTheStartVersion
+              - CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts
+              - CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted
+              - CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary

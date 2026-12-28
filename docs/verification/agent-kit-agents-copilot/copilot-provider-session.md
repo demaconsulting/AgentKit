@@ -55,8 +55,10 @@ record rides the first message, once, ahead of the message the engine was alread
 where a rotation actually produces one: at the factory level in *CopilotProviderSessionFactory Unit
 Verification Design*, and end to end in *AgentKitAgentsCopilot System Verification Design*.
 
-Unit tests reside in `CopilotProviderSessionTests.cs`, with the scripted runtime in
-`FakeCopilotTurnChannel.cs`, both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
+Unit tests reside in `CopilotProviderSessionTests.cs` — the turn, the occupancy and the refusals — and
+`CopilotProviderSessionCallTests.cs` — the per-call options, the limits, the call metadata and the typed call —
+with the scripted runtime in `FakeCopilotTurnChannel.cs`, all within the
+`DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
 
 ### Test Environment
 
@@ -320,3 +322,85 @@ compacting session given a 2,500-token ceiling, far below any window the runtime
 three times in the recorded run and still recalled a codeword stated before the rotations. That suite
 is supplementary evidence outside the trace matrix, described in *AgentKitAgentsCopilot System
 Verification Design*.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities: Only What the Runtime Delivers Is Offered
+
+**Tests**:
+
+- `CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresOnlyMaxAiCredits`
+- `CopilotProviderSession_Capabilities_VerifiedRuntime_AlsoDeclaresMaxToolTurns`
+- `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
+
+The first opens a session on a runtime the gate does not verify and asserts the declared set is exactly
+the credit limit: a declaration that promised the tool-turn limit there would let a caller rely on a
+bound a runtime that predates the field ignores. The second opens one on a verified runtime and asserts
+the tool-turn limit is added and the output-token limit is still absent. The third drives a turn through
+a factory handed a runtime version and a verdict and asserts both arrive on the session — the version on
+the turn's metadata and the verdict in the capabilities — because a factory that dropped either would
+leave every session on the unverified default or with no version, and nothing else would show it.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending: Nothing Is Sent for an Option That Cannot Be Honored
+
+**Tests**:
+
+- `CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent` (one case each for
+  the output-token limit, temperature, seed, a JSON response and a JSON schema response)
+- `CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent`
+- `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_IsRefusedWithNothingSent`
+- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_RunsInPromptModeOnAToolFreeSession`
+- `ProviderCompletion_CompleteAsyncOfT_OnCopilot_NativeRequired_IsRefusedBeforeAnythingIsSent`
+
+Each option the Copilot SDK has no setting for is set in turn and the typed exception is asserted to name
+exactly that option, with **no operation of any kind recorded on the channel** — neither a limit update
+nor a send — and with the session still answering a following turn, because the caller's mistake is not
+the session's. The tool-turn limit is asserted refused the same way on an unverified runtime. The
+high-level API is checked through the real extension method: two unsupported options at once are both
+named and the session it opened is released with nothing asked of it. The typed call proves prompt mode
+end to end — the schema appears in the instructions of a session created with an empty allow-list and
+excluded built-ins, the hostile-looking input does not, the reply is validated and the metadata records
+the prompt mode — and a caller that insists on native enforcement is refused before a session is asked
+anything.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-AppliesCreditAndToolTurnLimits: Limits Set Just in Time, and a Refusal Costs Nothing
+
+**Tests**:
+
+- `CopilotProviderSession_Send_MaxToolTurns_TravelsOnTheRequest`
+- `CopilotProviderSession_Send_MaxAiCredits_IsSetOnTheSessionBeforeThePromptIsSent`
+- `CopilotProviderSession_Send_MaxAiCredits_BelowTheRuntimeMinimum_IsRefusedBeforeAnythingIsSent`
+- `CopilotProviderSession_Send_MaxAiCredits_RefusedByTheRuntime_SendsNothingAndKeepsTheSession`
+- `CopilotProviderSession_Send_MaxAiCredits_FailureQuotingASecret_IsRedacted`
+
+The channel records the order of its operations, so the assertions are about what the runtime was asked:
+the tool-turn limit is on the request that carried it and absent from the next; the credit limit update
+is recorded **before** the send, and a call without a limit records none. A value below the SDK's
+documented minimum is refused naming it with nothing recorded. The runtime's refusal of the limit is
+scripted: the call fails with the runtime's message, **no send was recorded**, the session is not
+retired, and the retry sends the seeded record — which would be gone had the failure been treated like a
+failure of the send. A limit failure quoting a known secret reaches the caller with the secret redacted.
+
+#### AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata: The Record States What the Runtime Said
+
+**Tests**:
+
+- `CopilotProviderSession_Send_ReportsTheCallMetadata`
+- `CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel`
+- `CopilotProviderSession_Send_NothingNamed_FallsBackToTheRequestedModelAndTheStartVersion`
+- `CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts`
+- `CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted`
+- `CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary`
+
+The first scripts a tool loop of two model calls and asserts every field of the metadata: the provider,
+the last call's model, the returned model identifier recorded as the version because it differs, the
+runtime version, tokens summed over both calls, the last call's finish reason, a start time and a
+duration read from a stepping clock, the options as requested, and structured output `None`. The second
+and third show the fallbacks and the absences: no usage event leaves the tokens and the finish reason
+not reported — not zero — and the model falls back to the session-start event's, then to the one the host
+asked for, and the runtime version to the one the start event states. The fourth runs two turns and shows
+the second inherits nothing. The fifth shows a nested agent's usage neither adds tokens nor names the
+model. The sixth is a table: the runtime's vocabulary maps to the library's, an unnamed reason keeps its
+raw string, a content-filter flag wins, and a blank reason is not reported.
+
+The same facts are measured on the real runtime by the opt-in live suite (T3): the provider, the model
+the runtime resolved, the runtime's version, reported tokens, the finish reason, the duration and the
+credit limit as applied, for a no-tools call through the high-level API.

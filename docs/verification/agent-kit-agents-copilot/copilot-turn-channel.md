@@ -261,3 +261,36 @@ by the opt-in live suite (L-S4). The discovery's start failure goes through
 `CopilotRuntime.StartClientAsync` with the runtime's sign-in, so its explanation is redacted and its
 cause is a redacted copy of the runtime's failure; that is asserted in *CopilotRuntime Unit
 Verification Design*.
+
+#### AgentKitAgentsCopilot-CopilotTurnChannel-NoToolsSessionMustListNoTool: The No-Tools Posture Is Checked
+
+**Tests**:
+
+- `CopilotSessionChannel_Seal_NoToolsSession_ListingNothing_IsAccepted`
+- `CopilotSessionChannel_Seal_NoToolsSession_ListingATool_IsRefusedNamingIt`
+- `CopilotSessionChannel_Seal_NoToolsSession_WithNoListing_IsRefused`
+- `CopilotSessionChannel_Seal_SessionWithTools_DoesNotReadTheToolListing`
+- `CopilotSessionChannel_ToolNames_DistinguishesAnEmptyListingFromNone`
+
+The seal is driven with the runtime's calls as delegates. A listing that is present and empty is
+accepted, and the recorded order shows the tool listing is read **after** both MCP listings, so a tool
+an MCP server contributed is gone first. A listing naming two tools is refused with both named and the
+posture stated. A listing the runtime has not initialized is refused too — an absent listing proves
+nothing — with a message that says the posture could not be verified. The fourth shows the check
+belongs to the posture: a seal supplied no listing reads none, and the configuration's allow-list
+decides the posture (present and empty, versus with a tool, versus never set). The fifth pins the
+reduction of the runtime's metadata to names, keeping an uninitialized listing distinguishable from an
+empty one, because a conflation of the two would either refuse every session or accept an unverified one.
+
+The same check is measured on the real runtime by the opt-in live suite: the production path opens a
+no-tools session on the installed CLI and on the runtime bundled with the SDK, and both list no tool (T1);
+the control with the empty allow-list alone lists none either, which is recorded as a finding (T1b).
+
+#### AgentKitAgentsCopilot-CopilotTurnChannel-SetsTheCreditLimitOnTheSession: The Patch Carries the Limit and Nothing Else
+
+**Test**: `CopilotSessionChannel_LimitsPatch_SetsOnlyTheCreditLimit`
+
+Builds the patch for a limit and asserts the limit is carried and the autopilot policy and the
+continuation setting are absent, because a patch that touched either would change how the session
+behaves for every later call. That the runtime accepts the update is shown by the live suite (T3, a
+no-tools call with a credit limit through the high-level API).

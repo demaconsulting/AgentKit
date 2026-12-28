@@ -183,3 +183,21 @@ back. The second asserts the message does not outlive the turn that reported it 
 reading beside it does — because an error carried into a later turn would name the wrong cause in the
 one message whose whole job is to name the right one, and would read as authoritative for saying the
 runtime reported it.
+
+#### AgentKitAgentsCopilot-CopilotSessionObserver-RecordsTheTurnsModelCalls: The Turn's Facts, and Only Its
+
+**Tests**:
+
+- `CopilotSessionObserver_OnEvent_ModelCalls_AreSummedWithTheLastCallsFacts`
+- `CopilotSessionObserver_CurrentCall_NoModelCall_HasNoFigures`
+- `CopilotSessionObserver_BeginTurn_ClearsTheCallFactsButKeepsTheSessionStartFacts`
+- `CopilotSessionObserver_OnEvent_NestedAgentModelCall_IsIgnored`
+- `CopilotSessionObserver_OnEvent_ModelCallWithoutTokens_LeavesThemAbsent`
+- `CopilotSessionObserver_OnEvent_ContentFilteredCall_IsRecorded`
+
+Real `AssistantUsageEvent` and `SessionStartEvent` objects are driven through the observer. A tool loop
+of two model calls is summed for tokens and reports the second call's model, returned model and finish
+reason. An observer that has seen nothing reports no figures at all — absent, not zero. Beginning a turn
+clears the call facts and leaves the session-start facts, which describe the whole session. An event
+carrying a nested agent's identity changes nothing. A call that omits one token count leaves that count
+absent while keeping the other, and a content-filter flag is recorded so the finish reason can say so.

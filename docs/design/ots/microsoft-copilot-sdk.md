@@ -87,9 +87,21 @@ runtime NuGet dependency of the AgentKitAgentsCopilot package only, deliberately
   `TokenPrices.LongContext`); `Policy` (`State` and `Terms`); `SupportedReasoningEfforts`,
   `DefaultReasoningEffort` and `SupportedContextTiers`; the information and warning messages and
   `WarningText.DataRetention`; and the picker category and price category
-- **The per-session inference options** — `SessionInferenceOptions`, with its `ReasoningEffort` and
-  `ContextTier`, on the shared session-options base, so a created and a resumed session carry the
-  same chosen effort and tier
+- **The per-session inference options** — `SessionInferenceOptions`, with its `ReasoningEffort`,
+  `ContextTier` and `Capabilities` (a `ModelCapabilitiesOverride`, deep-merged over the runtime's own),
+  on the shared session-options base, so a created and a resumed session carry the same chosen effort,
+  tier and catalog capabilities
+- **The tool exclusion list** — `SessionToolOptions.ExcludedTools`, set to every reserved built-in
+  name on a session created with an empty allow-list
+- **The tool listing** — `Rpc.Tools.GetCurrentMetadataAsync`, whose `Tools` is documented absent while the
+  runtime has not initialized them; read after creation to prove a no-tools session exposes none
+- **The execution limits** — `MessageOptions.MaxToolTurns` (a per-request limit on model turns, honored
+  only by a runtime new enough, which AgentKit verifies with a live probe and gates), and the session
+  AI-credit limit (`SessionLimitsConfig.MaxAiCredits`, at least 30 and above what the session has used)
+  set with `Rpc.Options.UpdateAsync` through `SessionUpdateExecutionOptions`
+- **The call-reporting events** — `AssistantUsageEvent` (model, returned model, input and output tokens,
+  finish reason, content-filter flag, per model call) and `SessionStartEvent` (selected model, runtime
+  version), read by the session observer; absent figures stay absent
 
 ### Integration Pattern
 
@@ -163,7 +175,9 @@ variant deserializes. AgentKit therefore never calls `GetCurrentAuthAsync`, uses
 for status everywhere, calls `GetAllUsersAsync` only in the helper, only after the status reports a
 stored sign-in as the expected account, with every token variable withheld and the GitHub CLI hidden
 from the helper's `PATH` (an empty `GH_CONFIG_DIR` alone does not hide a GitHub CLI that keeps its
-token in the system credential store), and treats a failure as a finding.
+token in the system credential store), and treats a failure as a finding. The defect was measured before the SDK reference last moved; the
+account list's entry type has since become `AuthIdentity` (AgentKit reads it directly), and the defect has
+not been re-measured, so none of this handling is relaxed.
 
 **Session options are built fresh for every session.** The SDK mutates the options object it is
 handed when it applies its mode defaults, and `Clone()` is shallow — it shares the infinite-session

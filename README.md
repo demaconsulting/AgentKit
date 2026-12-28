@@ -121,6 +121,11 @@ var result = await factory.CompleteAsync<Classification>(
 Console.WriteLine($"{result.Value.Sentiment} from {result.Metadata.ModelId}");
 ```
 
+The same call runs on the GitHub Copilot runtime with `new CopilotProviderSessionFactory(runtime)`. There the empty tool
+list is a checked no-tools posture (the runtime's own tool listing must be empty or the session is refused), the
+credit limit is honored, and the options the Copilot SDK has no setting for — output tokens, temperature, seed and
+plain JSON — are refused before anything is sent.
+
 Read *Tool-Free Calls and Untrusted Input* in the [User Guide][link-releases] for what is and is not guaranteed on each
 adapter, the per-call options, the supported schema subset and the migration notes.
 

@@ -158,9 +158,10 @@ sections:
       - id: AgentKit-ToolFreeCalls
         title: >-
           AgentKit shall let an application make a single model call, on a provider reached through
-          an IChatClient, with no tools, per-call options that are honored or refused before sending,
-          call metadata that states what the provider did not report, and a typed reply validated and
-          corrected without ever repeating untrusted text back to the model.
+          an IChatClient or on the GitHub Copilot runtime, with no tools, per-call options that are
+          honored or refused before sending, call metadata that states what the provider did not
+          report, and a typed reply validated and corrected without ever repeating untrusted text
+          back to the model.
         tags: [system]
         justification: |
           Summarizing, classifying or extracting from text the application does not trust is the
@@ -184,9 +185,12 @@ sections:
           - AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused
           - AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
           - AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully
+          - AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified
+          - AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable
         tests:
           - AgentKitCore_SystemToolFreeCompletion_HostileInput_ReachesNoToolsAndNoCorrection
           - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
+          - AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata
 
       - id: AgentKit-Tools-AnyAgentRuntime
         title: >-

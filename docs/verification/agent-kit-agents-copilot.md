@@ -434,6 +434,20 @@ tier `long_context`, and an agent built with that selection runs one turn on a s
 selection's host capabilities are `Vision`, and the session's options name the model, the effort
 `high` and the long-context tier.
 
+### Tool-Free Call: Untrusted Text Reaches a Session With No Tools, and the Call Is Auditable
+
+**Test**: `AgentKitAgentsCopilot_CompleteAsync_NoTools_RunsOnAProvenToolFreeSessionAndReportsMetadata`
+
+Verifies `AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified` and
+`AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable`. `CompleteAsync` over a
+`CopilotProviderSessionFactory` on a scripted runtime sends text written to steer a model into running a
+shell tool, with a credit limit. The session the runtime was asked to create publishes no tool and has an
+empty allow-list with the shell built-ins excluded by name; the hostile text is not in the system message
+and is the only prompt sent. The result carries the answer and metadata naming the provider, the model the
+scripted usage event reported, the runtime version, the tokens it counted, the finish reason and the
+credit limit as applied, which the channel received once. A second call that sets the output-token limit
+is refused with the typed exception naming it, and the session that call opened is asked nothing at all.
+
 ## Acceptance Criteria
 
 A system-level test run passes when every scenario above passes without error or exception beyond those explicitly
@@ -455,7 +469,10 @@ runtime's error or the remedy, any reader of a retaining composition missing fro
 custom-qualified allow-list or the requests its default handler approves, or any configured retaining tool that does not
 deliver its preview and the page it names constitutes a failure.
 So does a model listed without a capability the application required, the automatic choice listed, or a
-session configured without the chosen model, effort or tier.
+session configured without the chosen model, effort or tier, any session created with no tools that exposes a tool
+or whose built-ins are not excluded by name, any option Copilot cannot carry that is accepted or reaches the runtime,
+any credit limit that is not set before the prompt, any tool-turn limit declared on a runtime the gate does not
+verify, or any call metadata that records a figure the runtime did not report.
 
 ## Supplementary Live Verification
 
@@ -574,11 +591,19 @@ leaves the TRX in `artifacts/live/` too, and the log beside it when
 Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-five tests cover
 twenty-four scenarios; the image-delivery scenario, L8, is two tests, the agent scenario, L10, is three, the
 ambient-server scenario, L12, is four, and the MCP-source scenario, L14, is six. L16 to L18 are in
-`CopilotModelCatalogLiveTests`, and L-S1 to L-S5 in `CopilotSignInLiveTests`.
+`CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (seven tests: T1, T1b, T2, T3,
+T3b, T4 and T5) in `CopilotToolFreeLiveTests`.
 
 | # | Test | Recorded result |
 | --- | --- | --- |
 | L0 | `Runtime_ReportsASupportedRuntime` | Pass (installed and bundled) |
+| T1 | `NoTools_ProductionSession_ExposesNoTool` (`CopilotToolFreeLiveTests`) | Pass (installed and bundled: zero tools listed) |
+| T1b | `NoTools_Controls_RecordWhatEachLayerContributes` | Pass (an empty allow-list alone also lists zero tools; excluded names with no allow-list cannot be tried, because the SDK refuses an Empty-mode session with none) |
+| T2 | `MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` | Pass (installed: one model call, answered, so it ignores the field; bundled: no model call, request refused, so it honors it) |
+| T3 | `CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` | Pass (provider, model, runtime version, tokens and finish reason reported; the credit limit accepted) |
+| T3b | `MaxToolTurns_FollowsTheVersionGate` | Pass (completes on the bundled runtime; refused before sending on the installed CLI) |
+| T4 | `CompleteAsyncOfT_NoTools_RunsInPromptMode` | Pass (one attempt, prompt mode recorded) |
+| T5 | `Selection_CatalogCapabilities_AreAcceptedByTheRuntime` | Pass (the override carries tool calling, vision, effort and the output limit, no window or prompt limit) |
 | L1 | `Confinement_EmptyModeCustomAllowList_ExposesOnlySuppliedTools` | Pass |
 | L2 | `Confinement_BareAllowList_WouldAdmitBuiltIns` | Pass (admitted `powershell`, `view`) |
 | L3 | `BuiltInToolNames_AreAllReserved` | Pass (15 Windows built-ins) |
@@ -751,7 +776,11 @@ variable was unset is not evidence of anything and is not recorded as a pass. A 
 selected runtime fails every test with the refusal; on the installed variants that is the version check or discovery
 working as designed against a machine without a supported CLI, and the refusal's text, which the fixture writes to the
 run's log as "Runtime start refused: …", is the evidence. A failure of L0 means the runtime that started is not the one
-selected or not a supported version. A failure of L1, L2, L5 or L6 means a confined session is not confined on the real
+selected or not a supported version. A failure of T1 means a no-tools session exposes a tool on the real
+runtime, or the runtime reports no listing; of T2, that the version gate claims a runtime on which a
+zero-turn request still made a model call; of T3, that the call metadata or the credit limit is not what the
+runtime accepts and reports; of T3b, that the gate and the capability disagree; of T4, that a typed call
+does not run in prompt mode on the runtime; of T5, that the runtime refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on the real
 runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b, that a
 tool's result does not reach the model intact; of L9, that the session engine
 does not hold on the runtime's own usage; of L10a to L10c, that the agent does not stream, resume or deliver attachments
@@ -772,6 +801,15 @@ token without its host is not refused; of L-S5, that a refusal omits a source's 
 a secret. Any such failure is investigated before a release.
 
 ### Recorded Run
+
+The tool-free scenarios (T1 to T5) were run on 2026-12-28, on Windows 11 (build 26100), with the model
+`gpt-5.6-luna`, on an account on a GitHub Enterprise Cloud host, against both runtimes — the installed CLI and the runtime bundled with the SDK. All seven passed on each, and the whole suite (42
+tests) passed on each. The measurements that matter: a session opened through the production path with an
+empty allow-list and every built-in excluded lists **zero** tools on both; a request limited to zero model
+turns made one model call on the installed CLI and none on the bundled runtime, which is why the tool-turn gate names the bundled runtime's version;
+a no-tools call through the high-level API reported the provider, the model the runtime resolved, its
+version, the tokens, the finish reason and the duration, and accepted a credit limit; and the runtime
+accepted the catalog capability override.
 
 The suite was run manually on 2026-11-20, on Windows 11 (build 26100), with the model `claude-haiku-5.5`. All 13 tests
 then in the suite passed, in 1 minute 48 seconds. Two behaviors for which the design kept a fallback in reserve held on

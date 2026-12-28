@@ -248,3 +248,21 @@ holds the secret placed so that a cut of its last 500 characters made on the raw
 a token-shaped value: the refusal quotes `redacted> failed with gho_<redacted>`, proving the output is redacted before
 it is cut, and `SecretAssert` finds neither the secret, the host's token, the secret's first or last eight characters,
 nor the token-shaped value anywhere in the chain.
+
+#### AgentKitAgentsCopilot-CopilotCli-MaxToolTurnsGateFailsClosed: Unverified Means Refused
+
+**Tests**:
+
+- `CopilotCli_HonorsMaxToolTurns_FailsClosedBelowUnknownOrUnsetGate`
+- `CopilotCli_MaxToolTurnsMinimumVersion_IsTheVerifiedVersion_AndExcludesTheCliThatIgnoredIt`
+
+The comparison is driven with a chosen gate: the gate's own version and later ones pass; a version just
+below, an older one, an empty or null one, one that cannot be parsed and an unset gate all fail. The shipped gate
+is pinned to the version the live probe verified, and the CLI the probe found ignoring the limit is
+asserted below it, so moving the gate without the evidence fails a test rather than silently promising a
+bound a runtime may ignore.
+
+The evidence itself is the opt-in live suite's zero-turn probe (T2): a request limited to zero model
+turns made one model call on the installed CLI and none, with the request refused, on the runtime bundled
+with the SDK. The probe also fails if the gate ever claims a runtime on which it made a call, and T3b
+exercises the option through the high-level API on both sides of the gate.

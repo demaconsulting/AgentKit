@@ -83,8 +83,9 @@ Asserts the configuration carries no published tools, an empty allow-list, disab
 skipped custom instructions. A consolidation is a pure function from material to a record of it;
 there is nothing for a tool to do, and a tool that could act would be acting outside everything the
 conversation's own confinement was reasoned about. This is also the scenario that proves the
-tool-free configuration path exists and is used — the agent path refuses an empty tool list, and a
-summarizer that had quietly fallen back to it would carry whatever tools it was given.
+tool-free configuration path exists and is used: it is the no-tools posture, with every built-in tool also
+excluded by name (asserted under *CopilotAgentFactory Unit Verification Design*), and a summarizer that had
+quietly fallen back to a session with tools would carry whatever tools it was given.
 
 The second asserts a consolidation session takes the engine path's infinite-session configuration too,
 rather than the runtime's default: a consolidation is one prompt and one answer, and a runtime that

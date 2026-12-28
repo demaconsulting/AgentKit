@@ -177,8 +177,8 @@ public static partial class CopilotCli
     /// </param>
     /// <returns>
     ///     <see langword="true"/> only when <see cref="MaxToolTurnsMinimumVersion"/> is set and the runtime
-    ///     reported a version at or above it; <see langword="false"/> otherwise, including for an unknown
-    ///     or unparseable version.
+    ///     reported a version at or above it; <see langword="false"/> otherwise, including for an unknown version
+    ///     or one that cannot be parsed.
     /// </returns>
     internal static bool HonorsMaxToolTurns(string? runtimeVersion) =>
         HonorsMaxToolTurns(runtimeVersion, MaxToolTurnsMinimumVersion);

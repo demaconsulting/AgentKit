@@ -144,6 +144,12 @@ rather than asserted.
   (`runtime.SignIn` in production), handed to every session so its refusals and relayed turn failures
   redact the runtime's tokens, and used by `CreateAsync` to relay a failure to open a session
   redacted; or null to redact token-shaped text only.
+- **`_runtimeVersion`** (`string?`) — The runtime's version (`runtime.RuntimeVersion`, or null when it
+  reported none), handed to every session for its call metadata.
+- **`_honorsMaxToolTurns`** (`bool`) — Whether that version is verified to honor a per-request
+  tool-turn limit (`CopilotCli.HonorsMaxToolTurns`), handed to every session so it declares the
+  `MaxToolTurns` capability only where it holds. Fails closed.
+- **`_timeProvider`** (`TimeProvider?`) — The clock timing each call; null for the system clock.
 - **`RecordOpening`**, **`RecordClosing`** (`const string`) — The fixed lines opening and closing a
   seeded record. Plain text rather than generated tokens, so the rendering is deterministic and a
   test can assert on it exactly.
@@ -167,8 +173,14 @@ host had disposed back to life. Record the model name without
 checking it: only the runtime knows which models the signed-in user may use, so an unrecognized name
 is refused at session creation rather than here. Record the window ceiling through `Ceiling`, and the
 working directory without checking it: the runtime resolves it when a session is created. Record the
-selection, and the runtime's sign-in (`runtime.SignIn`), which every session redacts its refusals
-with.
+selection, the runtime's sign-in (`runtime.SignIn`), which every session redacts its refusals
+with, and the runtime's version with the verdict of the tool-turn gate on it.
+
+**A session seeded with no tools is the no-tools posture**, and what a tool-free call
+(`CompleteAsync` over this factory) runs on. The seed's empty list reaches `BuildEngineSessionConfig`,
+which derives the empty allow-list, the excluded built-ins and the permission handler that approves
+nothing, and the production opener refuses the session unless the runtime lists no tool on it. See
+*The No-Tools Posture* in *CopilotAgentFactory Unit Design*.
 
 **The selection's window is the ceiling.** `Ceiling(maxWindowTokens, selection)` returns the ceiling
 stated directly or the selection's `ContextWindowTokens`, and refuses both with `ArgumentException`
@@ -193,7 +205,7 @@ model is named at most once and a ceiling stated at most once.
 
 **Algorithm:** Reject a null opener, refuse an ambiguous selection as the public constructor does,
 and record the opener, the model, the ceiling, the working directory, the selection and the optional
-sign-in. The SDK's session type is sealed with a non-public
+sign-in, runtime version, tool-turn verdict and clock (a test states each directly). The SDK's session type is sealed with a non-public
 constructor and no virtual members, and its client type is sealed, so nothing above them can be
 exercised without a live runtime and credentials unless the opening of a session is injectable. See
 *Why a Turn-Channel Seam Exists* in *AgentKitAgentsCopilot System Design*.
@@ -215,7 +227,9 @@ standard error or an RPC error carrying the runtime's data, is relayed as a reda
 same kind, never the SDK's own exception; a clean cancellation passes unchanged. Then, under a
 guard, check cancellation once more and
 construct the provider session, handing it the composed history preamble so the first message it
-sends carries the record, and the sign-in its refusals redact with; on any failure, release the
+sends carries the record, the sign-in its refusals redact with, and the runtime version, tool-turn
+verdict, requested model (the selection's, else the named one) and clock its call metadata and
+capabilities need; on any failure, release the
 session that was opened and rethrow.
 
 **The order is what keeps nothing unowned.** Between the create request returning and the provider

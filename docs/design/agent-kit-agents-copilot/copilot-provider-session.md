@@ -66,6 +66,18 @@ session's event handler would answer turns and report no occupancy at all. See
   are redacted from the runtime text a refusal quotes and from a turn's relayed failure, or null to
   redact token-shaped text only.
   Supplied by `CopilotProviderSessionFactory` (`runtime.SignIn` in production).
+- **`_capabilities`** (`ProviderCapabilities`) — The per-call options this session honors, published as
+  `Capabilities`. Invariant: always the credit limit (`MaxAiCredits`); the tool-turn limit
+  (`MaxToolTurns`) only when the runtime version is verified to honor it (`CopilotCli.HonorsMaxToolTurns`);
+  never output tokens, temperature, seed, JSON response or JSON schema, which the Copilot SDK has no
+  setting for.
+- **`_runtimeVersion`** (`string?`) — The runtime's version as it reported, recorded on every call's
+  metadata; null when it reported none, in which case the version the runtime states at session start
+  is used.
+- **`_requestedModel`** (`string?`) — The model the host asked for, the last fallback for the metadata's
+  model.
+- **`_timeProvider`** (`TimeProvider`) — The clock timing each call; the system clock outside a test.
+- **`MinimumAiCredits`** (`const double`, 30) — The smallest credit limit the SDK documents accepting.
 - **`IsReleased`** (`bool`) — Whether this session has been released. Invariant: once true, never
   false again.
 - **`ProvisionalWindowTokens`** (`const int`, one) — The window reported before the runtime has
@@ -73,14 +85,16 @@ session's event handler would answer turns and report no occupancy at all. See
 
 ### Key Methods
 
-#### The CopilotProviderSession Constructor (ICopilotTurnChannel, CopilotSessionObserver, int?, string?, CopilotSignInPlan?)
+#### The CopilotProviderSession Constructor (ICopilotTurnChannel, CopilotSessionObserver, int?, string?, CopilotSignInPlan?, string?, bool, string?, TimeProvider?)
 
 **Purpose:** Take ownership of one runtime session and the observer watching it, and hold what the
 seed produced until the first turn carries it.
 
 **Algorithm:** Reject a null channel and a null observer, and record both, along with the window
 ceiling where the host stated one, the composed history preamble where the seed carried history, and
-the runtime's sign-in, whose tokens the session's refusals redact.
+the runtime's sign-in, whose tokens the session's refusals redact, the runtime's version, whether that
+version is verified to honor a per-request tool-turn limit, the model the host asked for and the clock;
+the capabilities are derived from the last of the gate.
 There is nothing else to do: the confinement and the instructions were settled when the session was
 created, so a constructed session is ready to take its first turn.
 
@@ -128,15 +142,31 @@ here, because reporting is not allowed to fail and that condition must not pass 
 **Postconditions:** A `ContextUsage` produced through `ContextUsage.FromProvider`, because that is
 exactly what it is. Reading it contacts nothing and cannot fail.
 
+#### Capabilities
+
+Published `ProviderCapabilities` for provider `copilot`, as above. Core's `CompleteAsync` and every
+caller read it to decide, before a session is asked anything, whether an option is honored.
+
 #### SendAsync(string message, CancellationToken cancellationToken)
 
-**Purpose:** Take one turn and record what it produced.
+Delegates to the options overload with `ProviderCallOptions.Default`.
 
-**Algorithm:** Reject a null message, a released session, a session already found unusable, and a
-canceled token. Tell the observer a turn is starting, which discards anything the last one left
-behind. Then, under a guard: take the text to send — the caller's message, preceded by the seeded
+#### SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken)
+
+**Purpose:** Take one turn and record what it produced, honoring the per-call options Copilot can
+carry and refusing the rest.
+
+**Algorithm:** Reject a null message or options and a released session. Validate the options and check
+them against `Capabilities`: an option not declared throws `ProviderOptionNotSupportedException`
+naming it, **before anything is asked of the runtime**, and a credit limit below `MinimumAiCredits`
+throws `ArgumentOutOfRangeException` naming the minimum. Then reject a session already found unusable
+and a canceled token. Tell the observer a turn is starting, which discards anything the last one left
+behind, and take the start time. If a credit limit was asked for, set it on the session through the
+channel **before the prompt is handed over**; a failure there is relayed redacted but does **not**
+retire the session, because nothing has been sent, the seeded record has not been consumed and the
+runtime and the transcript still agree. Then, under a guard: take the text to send — the caller's message, preceded by the seeded
 record where one is still pending — send it through the channel as the prompt of a `MessageOptions`
-carrying no attachments, and wait for the session to become idle. A failure of the send is relayed
+carrying no attachments and, where the call asked for one, the tool-turn limit, and wait for the session to become idle. A failure of the send is relayed
 through `CopilotSignIn.RedactRelayed(failure, signIn)`: a new exception of the same kind with a
 redacted message and the failure's redacted copy as its cause, never the SDK's own exception, whose
 message, chain or RPC data can quote a token; a cancellation carrying nothing to redact passes
@@ -145,6 +175,23 @@ three conditions and, only if none holds, builds the turn from the runtime's ans
 the observer collected; its refusals are composed from text already redacted and are rethrown
 unchanged. A failure out of either guard is recorded through `MarkUnusable` as the reason this
 session may no longer be used, its message redacted with `CopilotSignIn.Redact(signIn, text)`.
+
+**Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for
+this turn (`BuildMetadata`): the provider `copilot`; the model from the turn's last model call, else the
+model the session started with, else the one the host asked for; the provider's returned model
+identifier as the model version when it differs from the model (a dated or versioned name — Copilot
+publishes no digest); the runtime's version; the tokens summed over the turn's model calls (or not
+reported — never zero); the finish reason of the last call, mapped from the runtime's OpenAI-style
+vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with the raw
+string kept, an absent one is `NotReported`); the start time and the duration measured around the
+credit-limit update and the send; the options as requested; and structured output `None`, because Copilot
+enforces no format (a typed call stamps `Prompt` itself). Nothing is estimated.
+
+**The two options Copilot carries.** The tool-turn limit rides on the request. The credit limit is the
+session's in the SDK, so it is set just in time and stays in force for the session's later calls; it must
+exceed what the session has already used, which a runtime enforces. Neither is ever applied silently:
+an unverified runtime refuses the tool-turn option, so a caller cannot believe a single-turn call
+cannot loop when the runtime would ignore the field.
 
 The three refusals are ordered because the first invalidates the others:
 
@@ -284,6 +331,9 @@ sight that it is a clamp.
 | Null `channel` or `observer` | `ArgumentNullException` propagates |
 | Null `message` | `ArgumentNullException` propagates |
 | Turn on a released session | `ObjectDisposedException` propagates |
+| An option the session does not declare | `ProviderOptionNotSupportedException` naming it, before anything is sent |
+| Credit limit below the SDK minimum, or an option out of range | `ArgumentOutOfRangeException`, before anything is sent |
+| Runtime refuses the credit limit | Relayed as a redacted copy of the same kind; nothing was sent, the session stays usable |
 | Cancellation before the turn | `OperationCanceledException` propagates |
 | Runtime rewrote the history | `InvalidOperationException` propagates |
 | Session idle with no assistant message | `InvalidOperationException` propagates |

@@ -45,9 +45,30 @@ remains 0.x and carries no stable 1.0 contract. These changes can affect existin
   them.
 - **Output names are trimmed.** `image_crop` and `image_auto_crop` trim whitespace around `destination`, as
   `diagram_render` does for `save_as` (issue 46).
+- **The GitHub Copilot SDK reference moves to a later 2.x release** (the project file names it), which every
+  consumer of the Copilot package receives transitively. The SDK turned its account-list entry type into
+  `AuthIdentity`, the one source change AgentKit needed; the protocol version and the minimum Copilot CLI version
+  are unchanged. The SDK adds the per-request tool-turn limit that the Copilot per-call option needs.
+- **The Copilot adapter accepts an empty tool list as the no-tools posture** (issue 76). `CopilotAgentFactory.Create`
+  no longer throws `ArgumentException` for one. Every Copilot session created with an empty allow-list, the
+  summarizer's included, also excludes every reserved built-in tool by name.
+- **A Copilot no-tools session is refused if the runtime lists a tool, or no tool listing.** The production seal reads
+  the runtime's own tool listing after the MCP servers are disabled; a session that was previously handed out
+  unchecked is now refused when it exposes a tool. The user guide states what the SDK can and cannot guarantee,
+  including that managed-catalog and account MCP servers are contained rather than prevented and that the runtime's
+  default system prompt remains.
+- **Copilot per-call options and metadata** (issues 73 and 74). `CopilotProviderSession` declares the AI-credit
+  limit, and the tool-turn limit only on a runtime version verified to honor it (it fails closed); output tokens,
+  temperature, seed and JSON response are refused before anything is sent. Each turn carries metadata: the model, the
+  runtime version, tokens summed over the turn (or not reported), the finish reason, timing and options.
+- **A Copilot `ModelSelection` now sends the catalog's capabilities** for the selected model (issue 49): tool calling,
+  vision and reasoning effort where stated, the maximum output tokens and the vision limits, on create and resume. The
+  context window and prompt limit are not sent. Why the runtime's own model-list fetch fails on `*.ghe.com` accounts is
+  outside AgentKit.
 
 New: `ProviderCompletionExtensions.CompleteAsync` and `CompleteAsync<T>`, per-call options with declared capabilities,
-call metadata, structured output over System.Text.Json, and `OllamaCallMetadataChatClient`.
+call metadata, structured output over System.Text.Json, `OllamaCallMetadataChatClient`, and the Copilot
+capabilities and call metadata on `CopilotProviderSession`.
 
 ## Generation Source
 
