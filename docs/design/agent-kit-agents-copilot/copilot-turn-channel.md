@@ -95,7 +95,7 @@ Implementations are not safe for concurrent use: one channel serves one conversa
 
 There is deliberately no operation that sets the session's AI-credit limit after creation. The SDK's limit belongs to
 the session's accounting window, a later update cannot clear or restore it (the typed patch omits a null `Limits`,
-which the SDK reads as "retain the current value"), and a per-call ceiling is therefore refused above this seam. The
+which the SDK reads as "retain the current value"), so a ceiling is not a per-call setting. The
 ceiling is set once, in the creation options `CopilotProviderSessionFactory` builds.
 
 **`CopilotChannelOpener`** (delegate) — Creates one session from `CreateSessionOptions` and presents

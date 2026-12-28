@@ -47,8 +47,9 @@ A unit test run passes when every scenario below passes without error or excepti
 explicitly asserted. Any recorded figure that is a total rather than one request's prompt, any figure
 reported before a request has reported one, any figure cleared by a later request that reported none,
 any streamed usage that fails to be recorded, any update the caller fails to receive, any model, finish
-reason or version surviving a later response that named none, and any recorded fact surviving
-`Forget()` constitutes a failure.
+reason, version or catalog observation surviving a later response that named none, any identity fact
+recorded from a stream, any turn usage counter reported as a sum when a request omitted it, and any
+recorded fact surviving `Forget()` constitutes a failure.
 
 ### Test Scenarios
 
@@ -93,17 +94,32 @@ was recorded, and the answer's content still reached the caller. The second asse
 incidental — a decorator that consumed what it read would leave its caller with an answer missing its
 content, and no assertion about the recorded figure would notice.
 
+**Test**: `PromptSizeRecordingChatClient_GetStreamingResponse_RecordsOccupancyOnly`
+
+Streams an update naming a model and a finish reason and asserts neither was recorded: identity facts
+belong to whole responses, and a stream is not given any it did not state as one.
+
 #### AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts: The Last Response, Not a Mixture
 
 **Tests**:
 
 - `PromptSizeRecordingChatClient_GetResponse_KeepsTheLastRawResponseFactsAndForgetClearsThem`
 - `PromptSizeRecordingChatClient_GetResponse_LaterResponseNamingNothing_ReplacesTheEarlierFacts`
-- `PromptSizeRecordingChatClient_GetStreamingResponse_RecordsModelAndFinishReason`
+- `PromptSizeRecordingChatClient_GetResponse_CapturesTheCatalogObservationOfTheLastResponse`
 
 The first scripts a response naming a model, a finish reason and a stamped version, and asserts all
 three are held, then calls `Forget()` and asserts they and the prompt size are all cleared. The second
 makes two requests, the first naming a model and a finish reason and the second naming nothing, and
 asserts the second left nothing — so the facts describe one request and never a mixture of two, which
-in an audit record would name the wrong model. The third streams an update naming a model and a
-finish reason and asserts both were recorded from the stream.
+in an audit record would name the wrong model. The third scripts a response carrying a catalog
+observation and a later one without, and asserts the observation is captured and then replaced by
+nothing.
+
+#### AgentKitAgentsChatClient-PromptSizeRecordingChatClient-SumsTurnUsageOnlyWhenComplete: A Subtotal Is Not a Total
+
+**Test**: `PromptSizeRecordingChatClient_TurnUsage_IsNullWhenAnyRequestOmittedTheCounter`
+
+Makes two requests that both report input tokens and only the first output tokens, and asserts nothing
+is reported before a request, the first request's figures are reported whole, and after the second the
+input counter is the sum (11) while the output counter is null rather than the first request's 2.
+`Forget()` then returns the usage to not reported.

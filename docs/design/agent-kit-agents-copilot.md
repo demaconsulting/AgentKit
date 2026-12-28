@@ -213,27 +213,30 @@ unverified, including a version the runtime did not report or that does not pars
 gate would be unset and the option declared for no runtime.
 
 **The AI-credit ceiling is not a per-call option; it is a session-creation option.** The SDK's limit belongs to a
-session's accounting window and cannot be cleared or restored per request, so a per-call ceiling would silently carry
-into later calls. Neither declaration includes it and a call that sets one is refused before any session exists.
-`CopilotProviderSessionFactory` takes the ceiling once (at least 30, the SDK's documented minimum, refused below it
-when the factory is constructed) and applies it through each session's creation options
+session's accounting window and cannot be cleared or restored per request, so it cannot be honored per call. Neither
+declaration includes it. `CopilotProviderSessionFactory` takes the ceiling once (at least 30, the SDK's documented
+minimum, refused below it when the factory is constructed) and applies it through each session's creation options
 (`SessionOptionsBase.Execution.Limits`), so it is in force before any turn exists; every call the session makes
-reports it as its effective `MaxAiCredits`.
+reports it as `ConfiguredSessionMaxAiCredits`, separate from the options the call sent.
 
 The factory declares from the version the runtime already reported to the *host's* earlier
 `CopilotRuntime.StartAsync`, which launches the CLI and starts the client before any factory exists, so
 `CompleteAsync` starts nothing, creates no model session and sends nothing before an unsupported option is
-refused. Factory and session build their declaration with one function (`CapabilitiesFor`), so the factory
-is never wider than its sessions; the session still checks its own declaration as the second line. A
-structured reply on Copilot runs in prompt mode: the schema is stated in the instructions and the reply
-validated afterwards; the metadata says so.
+refused. The factory builds one capability profile and hands that same instance to every session it creates, so the
+factory is never wider than its sessions; the session still prepares its options against that profile as the second
+line. A structured reply on Copilot runs in prompt mode: the schema is stated in the instructions and the reply
+validated afterwards, and a native structured-output preference is refused because the profile declares no schema
+mode; the metadata says which mode ran.
 
 **The call is auditable from what the runtime reported.** `CopilotSessionObserver` reads each model
 call's usage event (model, tokens, finish reason, the provider's returned model identifier) and the
 session-start event (model, runtime version); `CopilotProviderSession` assembles them into the
-`ProviderCallMetadata` on the turn. Tokens are summed over a turn's model calls; anything the runtime
-did not state is recorded as not reported, never as zero or an estimate. Copilot publishes no model
-digest, so the version recorded is the runtime's.
+`ProviderCallMetadata` on the turn. The model that answered is the provider's returned identifier, else the model the
+runtime used for the call, and is kept apart from the model the host requested and from the model the session was
+selected with at start. Tokens are summed over a turn's model calls only while every call reports them; anything the
+runtime did not state, or reported for only some calls, is recorded as not reported, never as zero, a partial subtotal
+or an estimate. The finish reason is passed through as a `ChatFinishReason`. Copilot publishes no model revision, so no
+model version is recorded.
 
 ## Confinement Is Applied to Every Session, on One Path
 

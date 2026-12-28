@@ -36,7 +36,8 @@ that the input appears only as the user message, and that the metadata returned 
 reported. A second runs over the real OpenAI chat client, through a test-only reference to
 `Microsoft.Extensions.AI.OpenAI`, and asserts the same absence of tools and the mapped options, including
 that a strict schema really sends `strict: true`. A third shows a seed Ollama cannot represent refused over a
-raw Ollama client, with no request body captured. The unit chapters carry the rest: the options refused
+raw Ollama client given a profile declaring Ollama's seed range, with no request body captured. The unit chapters
+carry the rest: the options refused
 before any session is created or anything is sent, the metadata's fallbacks, the usage that a finite window
 requires by default and the absent window.
 
@@ -187,14 +188,15 @@ output — so retention behaves through this adapter's function-invocation loop 
 Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` and
 `AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage` at the HTTP wire. The real
 OllamaSharp chat client runs over `CapturingHttpHandler`, so the request body asserted on is exactly
-what an Ollama server would receive. A `ChatClientProviderSessionFactory` with no window makes a
+what an Ollama server would receive. A `ChatClientProviderSessionFactory` with no window, given a profile
+declaring the options the adapter maps and Ollama's seed range, makes a
 tool-free completion asking for an output ceiling of 50, a temperature of 0, a seed of 42 and a
 JSON-schema response, over an input carrying a canary string. Asserts the request body has no `tools`
 key; the ceiling, temperature and seed reach `options` as `num_predict`, `temperature` and `seed`; the
 schema travels as the request's `format`; the messages are exactly a system message and a user message,
 with the canary only in the user message; and the returned metadata names the provider `ollama`, the
-model, the 10 input and 3 output tokens the server reported, the finish reason stop and the native
-structured-output mode.
+model that answered, the 10 input and 3 output tokens the server reported, the finish reason stop and the
+native structured-output mode.
 
 ### Single Call: A Seed Outside Thirty-Two Bits Is Refused Over a Raw Ollama Client and Nothing Reaches the Wire
 
@@ -202,8 +204,9 @@ structured-output mode.
 `AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
 
 Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` for a value the provider
-cannot represent, in the documented default composition: a `ChatClientProviderSessionFactory` built directly
-over the raw OllamaSharp client with `CapturingHttpHandler` beneath it and no Ollama decorator. A completion
+cannot represent, over the raw composition: a `ChatClientProviderSessionFactory` built directly
+over the raw OllamaSharp client with `CapturingHttpHandler` beneath it and no Ollama decorator, given a
+profile declaring Ollama's 32-bit seed range. A completion
 asking for a seed of `int.MaxValue + 1` is refused with `ArgumentOutOfRangeException` before any session is
 created, and the handler has recorded no request body, so the seed was neither narrowed nor sent. A seed of
 `int.MaxValue` is accepted and reaches the wire as `2147483647`.
@@ -224,21 +227,20 @@ settling into a session that would silently never rotate.
 
 - `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_SendsNoToolsAndMapsOptions`
 - `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_JsonResponse_SendsJsonObjectFormat`
-- `AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_NonStrictSchema_DoesNotAskForStrict`
 
 Verifies `AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused` at the HTTP wire of the
 other provider family. The real OpenAI chat client, adapted with `AsIChatClient`, runs over
-`CapturingHttpHandler` with a test-only reference to `Microsoft.Extensions.AI.OpenAI`. The first test makes a
-tool-free completion asking for an output ceiling of 50, a temperature of 0, a seed of 42 and a strict
+`CapturingHttpHandler` with a test-only reference to `Microsoft.Extensions.AI.OpenAI`, under a profile
+declaring every option the adapter maps. The first test makes a
+tool-free completion asking for an output ceiling of 50, a temperature of 0, a seed of 42 and a
 JSON-schema response, over an input carrying a canary string, and asserts the request goes to the chat
 completions path; carries no `tools` key; sends `max_completion_tokens` 50, `temperature` 0 and `seed` 42;
 sends a `response_format` of type `json_schema` with the schema's name, an object schema and **`strict`
 true**; has messages that are exactly a system message and a user message, with the canary only in the user
 message; and returns metadata naming the provider `openai`, the 10 and 3 tokens reported, the finish reason
 stop and the native mode. The second asks for a plain JSON response and asserts the format is `json_object`
-with no schema. The third asks for a non-strict schema and asserts the request does not ask for `strict`.
-These pin the key under which strictness is sent: a different key was once silently ignored and the schema ran
-non-strict.
+with no schema. The first pins the key under which strictness is sent, which the OpenAI-compatible
+mapping would otherwise ignore, leaving the schema non-strict.
 
 ### Model Selection: Every Request of a Turn Carries the Selection
 

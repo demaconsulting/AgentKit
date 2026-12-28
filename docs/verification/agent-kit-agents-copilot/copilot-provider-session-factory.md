@@ -79,8 +79,9 @@ the event handler registered, any session opened for a creation that was already
 unreleased when the creation failed, any session created without a selection's model, effort or tier, any window not
 capped at the selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the
 requested model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an
-output limit that is accepted, any declaration wider than what its sessions honor, any unsupported option, a per-call
-credit ceiling among them, that creates a session or sends anything, any session-creation credit ceiling that is not
+output limit that is accepted, any declaration wider than what its sessions honor or not the very instance its
+sessions declare, any unsupported option that creates a session or sends anything, any session-creation credit ceiling
+that is not
 carried once on the creation request or is accepted below 30, or any failure to open a session reaching the caller as
 the SDK's own exception or carrying a token anywhere in its chain constitutes a failure.
 
@@ -224,13 +225,16 @@ figure as a ceiling.
 
 - `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
 - `CopilotProviderSessionFactory_CreateAsync_NamesNoModelTheRuntimeDidNotReportAndCarriesTheClock`
+- `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
 
 The first builds a factory stating a runtime version and a verified tool-turn gate, creates a session
 and asserts the call's metadata reports that version and the session declares the tool-turn option.
-The second scripts turns that name no model and asserts the metadata reports none, whether the host
-named a model or a selection did, because the requested model is not a fact about the call, and that a
+The second scripts turns that name no model and asserts the answering model is reported as none, whether the host
+named a model or a selection did, while the requested model is reported as the named model or the selection's,
+because the requested model is not a fact about the call, and that a
 fixed clock handed to the factory is the one that stamps the
-call's start. The facts reach the session through `CreateAsync` for a session seeded with no tools
+call's start. The third asserts the session the factory creates declares the very same capability profile instance the
+factory declared. The facts reach the session through `CreateAsync` for a session seeded with no tools
 exactly as for any other, which is how a tool-free call reports them; the no-tools posture itself
 is verified in *CopilotAgentFactory Unit Verification Design* and the call options in *CopilotProviderSession
 Unit Verification Design*.
@@ -239,17 +243,17 @@ Unit Verification Design*.
 
 **Test**: `CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate`
 
-Builds factories through the internal constructor with the tool-turn verdict false and true, and through the verdict
-`CopilotCli.HonorsMaxToolTurns` gives for a version below the minimum, a version at the minimum, an empty version and a
-version that does not parse. Asserts the declaration names provider `copilot`, never declares the AI-credit ceiling,
+Builds factories through the internal constructor with the verdict `CopilotCli.HonorsMaxToolTurns` gives for a version
+below the minimum, a version at the minimum, an empty version and a
+version that does not parse. Asserts the declaration names provider `copilot`, never declares the seed option,
 declares the tool-turn limit only where the verdict is true — so an empty or unreadable version
-declares none — and equals what a session built with the same verdict declares. Reading it creates no channel and
-opens no session.
+declares none — and is the same instance a session created with the same factory declares. Reading it creates no
+channel and opens no session.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
 
 A theory over every option Copilot cannot carry per call — maximum output tokens, temperature, seed, JSON response and
-JSON schema response, the AI-credit ceiling, and the tool-turn limit on a runtime whose version is not verified. Calls
+JSON schema response, and the tool-turn limit on a runtime whose version is not verified. Calls
 `CompleteAsync` over the factory and asserts `ProviderOptionNotSupportedException` naming the option, and over the
 scripted runtime that no session configuration was recorded (no create request), no channel was opened and nothing was
 prompted. This is the "no session created, nothing sent" evidence; the session-level refusals stay as defense in depth,
@@ -259,13 +263,6 @@ as described in *CopilotProviderSession Unit Verification Design*.
 
 A call asking for a temperature and a seed together is refused with `ProviderOptionNotSupportedException` naming both,
 and the scripted runtime records no session configuration and no channel.
-
-**Test**: `ProviderCompletion_CompleteAsync_OnCopilot_PerCallMaxAiCredits_IsRefusedBeforeAnySessionExists`
-
-A theory over a per-call ceiling below the minimum (29.9) and one above it (90), each on a factory that carries a
-session ceiling of 45. Calls `CompleteAsync` and asserts `ProviderOptionNotSupportedException` naming only the
-AI-credit ceiling and provider `copilot`, with no session configuration recorded, no channel opened and nothing
-prompted: the ceiling is the session's, so a call is refused for asking for one whatever its value.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_SupportedOptions_CreateExactlyOneSession`
 
@@ -289,7 +286,7 @@ channel then recorded only the two sends: nothing touches the session's limits a
 **Test**: `CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone`
 
 A factory given no ceiling creates a configuration that carries no limit, so the runtime's own defaults are
-unchanged, and the call's metadata reports no ceiling.
+unchanged, and the call's metadata reports no configured session ceiling.
 
 **Test**: `CopilotProviderSessionFactory_Constructor_MaxAiCreditsTheRuntimeCannotAccept_IsRefused`
 

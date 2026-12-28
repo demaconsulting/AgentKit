@@ -282,9 +282,10 @@ sections:
           applied what it was handed, which is why the host that knows its client declares the set,
           and why an unsupported option is an error rather than silence: a call recorded as seeded
           or schema-constrained when the provider ignored the setting would be a false audit record.
-          The same holds for a value the provider cannot represent: an Ollama seed beyond 32 bits is
-          refused, never narrowed, over a raw Ollama client with no decorator as well. A strict JSON
-          schema is asked for under the key the OpenAI-compatible mapping reads, so the request that
+          The same holds for a value the provider cannot represent: a seed outside the range the
+          host's profile declares, an Ollama seed beyond 32 bits for instance, is refused, never
+          narrowed, over a raw Ollama client with no decorator as well. A JSON schema is always asked
+          for strictly, under the key the OpenAI-compatible mapping reads, so the request that
           client sends carries the strict flag, which a wire test over the real OpenAI chat client
           pins together with the absence of any tool and the mapped options.
         children:
@@ -298,21 +299,23 @@ sections:
           - AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire
           - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_SendsNoToolsAndMapsOptions
           - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_JsonResponse_SendsJsonObjectFormat
-          - AgentKitAgentsChatClient_CompleteAsync_OverOpenAiCompatible_NonStrictSchema_DoesNotAskForStrict
 
       - id: AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
         title: >-
-          The library shall return with every call metadata naming the provider, model, model
-          version, token usage, finish reason, timing and effective options, reporting any fact the
+          The library shall return with every call metadata naming the provider, the requested
+          model, the model that answered, any genuine model version, any catalog observation, token
+          usage, finish reason, timing and the requested and sent options, reporting any fact the
           provider did not reveal as not reported, and shall let a call stand without a window or a
           usage figure, performing no compaction, when it has no window or its host opted out of
           requiring usage.
         justification: |
           A call that is to be audited must say which model answered it, how it ended, when and for
           how long, and under what options, and must never present a guess as a fact: the model
-          identifier comes from what the provider's own response named, the version only from what a
-          decorator read from the server, and an absent fact is recorded as absent so silence is
-          never mistaken for an answer. A single call has no conversation to keep inside a window, so
+          that answered comes only from what the provider's own response named, kept apart from the
+          model that was requested, a version is only a genuine revision, what a server's catalog
+          said is reported as an observation and not as a version, and an absent fact, a usage
+          counter a request omitted included, is recorded as absent so silence is never mistaken for
+          an answer. A single call has no conversation to keep inside a window, so
           the window is optional and a session without one reports a window nothing can fill and
           never rotates; a provider that reports no usage leaves the call standing with usage
           recorded as not reported. A windowed conversation, by contrast, requires usage by default
@@ -323,5 +326,6 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
           - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
+          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-SumsTurnUsageOnlyWhenComplete
         tests:
           - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions

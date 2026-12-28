@@ -46,10 +46,12 @@ for it.
   true, never false again; a rewrite cannot be undone.
 - **`_lastErrorMessage`** (`string?`) — The message of the last session error seen. Invariant:
   cleared when a turn begins, so a refusal names this turn's cause and not an earlier one's.
-- **The call facts** (`_callInputTokens`, `_callOutputTokens`, `_callModel`, `_callResponseModel`,
-  `_callFinishReason`, `_callContentFiltered`, `_modelCalls`) — What the runtime reported about the
-  model calls of the turn now in flight, for the call's audit record. Tokens are **summed** over the
-  turn's calls and stay null until a call reports one, so absent is never recorded as zero; the model,
+- **The call facts** (`_callInputTokens`, `_callOutputTokens`, `_callInputIncomplete`, `_callOutputIncomplete`,
+  `_callModel`, `_callResponseModel`, `_callFinishReason`, `_callContentFiltered`, `_modelCalls`) — What the runtime
+  reported about the model calls of the turn now in flight, for the call's audit record. Tokens are **summed** over the
+  turn's calls and stay null until a call reports one, so absent is never recorded as zero; a call that omits a counter
+  sets that counter's incomplete flag, and the counter is then reported as null for the turn rather than as a partial
+  subtotal. The model,
   the model identifier the provider returned and the finish reason are those of the **last** call,
   the one that produced the answer (the model and returned model are assigned as that call stated them, so a
   last call that names none leaves them absent rather than keeping an earlier call's).
@@ -61,7 +63,7 @@ Each field is published by a property of the same name that reads it under the l
 `UsageReportedThisTurn`, `ProviderRewroteHistory`, `LastErrorMessage`, `StartedModel`,
 `StartedRuntimeVersion`, and `CurrentCall`, which returns the call facts as one immutable
 `CopilotCallFacts` snapshot (input tokens, output tokens, model, returned model, finish reason,
-content-filter flag, number of model calls).
+content-filter flag, number of model calls); a token figure is null when no call reported it or any call omitted it.
 
 **Why a per-turn flag sits beside the cumulative reading.** The reading is deliberately kept across
 a turn boundary, so a check written against it asks whether the *session* has ever reported. A
@@ -91,7 +93,8 @@ reported neither. An assistant message becomes an assistant entry. Any of the si
 reshaping the conversation itself marks the history rewritten: a compaction starting, a compaction summarized, a
 compaction completed, a truncation, the context window cleared, and a rewind to a snapshot. Each discards or replaces
 history the engine believes it owns, so each is treated alike. A session error is remembered. A model-call usage event
-(`AssistantUsageEvent`) adds its token counts to the turn's totals and replaces the last-call facts, including a model
+(`AssistantUsageEvent`) adds its token counts to the turn's totals (a counter it omits marks that total incomplete) and
+replaces the last-call facts, including a model
 or returned model it leaves out, which becomes absent rather than keeping an earlier call's; a session-start
 event states the model and runtime version the session started with. Everything else is ignored.
 

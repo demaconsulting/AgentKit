@@ -806,8 +806,8 @@ sections:
       - id: AgentKitCore-CallOptions-HonoredOrRefusedBeforeSending
         title: >-
           The library shall let a call carry per-call options - an output-token ceiling, temperature,
-          seed, a JSON or JSON-schema response format, and the Copilot runtime's tool-turn and credit
-          ceilings - and shall honor each one the provider adapter declares or refuse it, together
+          seed, a JSON or JSON-schema response format, and the Copilot runtime's tool-turn ceiling - and
+          shall honor each one the provider adapter declares or refuse it, together
           with any value outside the limits the adapter declares, before any session is created and so
           before anything is sent, never silently ignoring one.
         tags: [system]
@@ -818,30 +818,32 @@ sections:
           the library refuses the rest with a typed exception that names the provider and the options,
           before a request exists. The declaration is made by the factory, readable without creating a
           session, so a refused call creates no session and sends nothing; the session's own
-          declaration is checked as well, in case it is narrower. A factory or session written before
-          options existed inherits defaults that declare nothing and refuse every option, so the safe
-          behavior needs no change to existing code.
+          declaration is checked as well, in case it is narrower. A factory or session declares what it
+          honors explicitly, and a composition nothing is known about declares nothing and refuses
+          every option, so the safe behavior needs no knowledge of a provider's name or type.
         children:
-          - AgentKitCore-ProviderCallOptions-ListsWhatIsRequested
-          - AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
-          - AgentKitCore-ProviderCallOptions-ClosedResponseFormats
+          - AgentKitCore-ProviderCallOptions-DefaultAsksForNothing
+          - AgentKitCore-ProviderCallOptions-RejectsInvalidValues
+          - AgentKitCore-ProviderCallOptions-ValidatesResponseFormat
+          - AgentKitCore-ProviderCallOptions-PreparesAnIndependentSnapshot
           - AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored
           - AgentKitCore-ProviderCallOptions-DeclaresOptionLimits
           - AgentKitCore-ProviderCallOptions-RefusesBeforeSending
           - AgentKitCore-ProviderCompletion-HonorsOrRefusesOptionsBeforeSending
-          - AgentKitCore-ProviderSession-DefaultMembersFailSafe
+          - AgentKitCore-ProviderSession-OptionAwareSend
           - AgentKitCore-ProviderSession-FactoryDeclaresCapabilities
           - AgentKitCore-InMemoryProviderSession-DeclaresNoOption
         tests:
           - ProviderCompletion_CompleteAsync_UnsupportedOption_ThrowsBeforeCreatingASession
-          - IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls
+          - IProviderSession_SendWithoutOptions_ForwardsToTheOptionAwareMember
 
       - id: AgentKitCore-CallMetadata-AuditableCalls
         title: >-
-          The library shall report with every turn what the call did - provider, model, model
-          version where revealed, tokens, finish reason, start time, duration, the options it ran with
-          and how structured output was enforced - stating explicitly when a provider did not report a
-          fact, and carrying no message text.
+          The library shall report with every turn what the call did - provider, requested and
+          answering model, model revision where genuinely reported, tokens, finish reason, start time,
+          duration, the options requested and sent and how structured output was enforced - stating
+          explicitly when a provider did not report a fact, keeping each fact in a field of its own
+          provenance, and carrying no message text.
         tags: [system]
         justification: |
           An auditor must be able to tell what the provider said from what it did not. Absent facts
@@ -850,9 +852,13 @@ sections:
           text, so it can be logged without carrying untrusted text with it.
         children:
           - AgentKitCore-ProviderCallMetadata-TokenUsageSaysWhenNotReported
+          - AgentKitCore-ProviderCallMetadata-PartialUsageIsNotASubtotal
           - AgentKitCore-ProviderCallMetadata-UnreportedMakesEveryFactExplicit
+          - AgentKitCore-ProviderCallMetadata-KeepsProvenanceSeparate
+          - AgentKitCore-ProviderCallMetadata-RecordsRequestedAndSentOptions
+          - AgentKitCore-ProviderCallMetadata-PreservesTheFinishReason
           - AgentKitCore-ProviderCallMetadata-RecordsHowStructuredOutputWasEnforced
-          - AgentKitCore-ProviderCallMetadata-ModelVersionKeyIsStable
+          - AgentKitCore-ProviderCallMetadata-StampKeysAreStable
           - AgentKitCore-ProviderSession-TurnCarriesMetadata
           - AgentKitCore-InMemoryProviderSession-DescribesItsOwnCalls
           - AgentKitCore-InMemoryProviderSession-KeepsScriptedMetadata
@@ -862,19 +868,21 @@ sections:
 
       - id: AgentKitCore-StructuredOutput-ValidatedAndCorrectedWithoutUntrustedText
         title: >-
-          The library shall read a model's reply as a typed value validated against a strict schema
-          derived with System.Text.Json, shall ask the model to correct an invalid reply in the same
+          The library shall read a model's reply as a typed value validated against a strict contract
+          built with System.Text.Json, shall ask the model to correct an invalid reply in the same
           session a bounded number of times with messages that contain no text from the reply or the
           input, and shall fail with a typed exception that records every attempt when the attempts
           are exhausted.
         tags: [system]
         justification: |
           An application that needs a typed answer from untrusted text must neither trust the model's
-          formatting nor open a channel for the text to travel round a correction loop. The schema is
-          derived from the type and tightened so a reply cannot omit a property or add one; errors name
-          a JSON path, a line, a position and what was expected, built only from fixed templates and
-          schema names; the loop is bounded and recorded attempt by attempt so a cost and an audit
-          trail exist; and a type the strict subset cannot express is refused before anything is sent.
+          formatting nor open a channel for the text to travel round a correction loop. The contract
+          is built from the type once, so the schema sent to the provider and the strict whole-reply
+          reading cannot disagree, and a reply cannot omit a member or add one; an invalid reply is
+          reported as one error naming a JSON path of declared names, a line and a byte column, built
+          only from fixed templates; the loop is bounded and recorded attempt by attempt so a cost and
+          an audit trail exist; and a type the contract cannot express is refused before anything is
+          sent.
         children:
           - AgentKitCore-StructuredOutput-CorrectionBudget
           - AgentKitCore-StructuredOutput-PreferenceSelectsEnforcement
@@ -883,20 +891,22 @@ sections:
           - AgentKitCore-StructuredOutput-BusinessRuleCheck
           - AgentKitCore-StructuredOutput-SerializerOptionsCopied
           - AgentKitCore-StructuredOutput-ExhaustionThrowsTypedException
-          - AgentKitCore-StructuredOutputSchema-StrictShape
-          - AgentKitCore-StructuredOutputSchema-EveryPropertyRequired
-          - AgentKitCore-StructuredOutputSchema-RefusesUnsupportedConstructs
-          - AgentKitCore-StructuredOutputSchema-RequiresObjectRoot
-          - AgentKitCore-StructuredOutputSchema-NameIsSanitized
-          - AgentKitCore-StructuredOutputSchema-StrictSerializerOptions
+          - AgentKitCore-StructuredOutputContract-StrictSchema
+          - AgentKitCore-StructuredOutputContract-SchemaAndReplyAgree
+          - AgentKitCore-StructuredOutputContract-StrictSerializerOptions
+          - AgentKitCore-StructuredOutputContract-DetachedSchema
+          - AgentKitCore-StructuredOutputContract-SchemaName
+          - AgentKitCore-StructuredOutputContract-RefusesUnreadableShapes
+          - AgentKitCore-StructuredOutputContract-RequiresObjectRoot
+          - AgentKitCore-StructuredOutputContract-FrameworkTypes
           - AgentKitCore-StructuredOutputValidation-AcceptsValidReply
-          - AgentKitCore-StructuredOutputValidation-StrictJsonSyntax
-          - AgentKitCore-StructuredOutputValidation-ReportsEveryStructuralProblem
-          - AgentKitCore-StructuredOutputValidation-SerializerIsAuthoritative
+          - AgentKitCore-StructuredOutputValidation-StrictWholeReply
+          - AgentKitCore-StructuredOutputValidation-OneLocatedError
           - AgentKitCore-StructuredOutputValidation-NeverEchoesTheReply
-          - AgentKitCore-StructuredOutputValidation-CapsErrorCount
-          - AgentKitCore-StructuredOutputValidation-BoundsReplyAndWork
+          - AgentKitCore-StructuredOutputValidation-BoundsReply
           - AgentKitCore-StructuredOutputValidation-BoundedBusinessRules
+          - AgentKitCore-StructuredOutputValidation-NullElementsAreACallerRule
+          - AgentKitCore-StructuredOutputValidation-ErrorsAreASnapshot
           - AgentKitCore-StructuredOutputValidation-CorrectionMessageIsFixed
           - AgentKitCore-ProviderCompletion-ChoosesEnforcementMode
           - AgentKitCore-ProviderCompletion-CorrectsInTheSameSession

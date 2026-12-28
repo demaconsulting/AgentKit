@@ -15,9 +15,9 @@ states, what an auditor reads and what is thrown are defined in one place.
 
 **Nothing from the reply or the input is quoted.** A correction message goes back to the model, so any
 text an attacker wrote into the input and induced the model to repeat would travel round the loop as
-an instruction if it were quoted. A `StructuredOutputError` therefore carries a fixed template filled
-with names taken from the schema — property names, allowed enumerated values, type names — and a
-location, never the reply's own text. The one exception is the `BusinessRule` kind, whose message
+an instruction if it were quoted. A `StructuredOutputError` therefore carries fixed library text, a path made
+only of names the contract declares and array indexes, and a location, never the reply's own text. The one
+exception is the `BusinessRule` kind, whose message
 comes from the caller's own check and is the caller's responsibility, which the option documents.
 `StructuredOutputException` follows the same rule: its message is fixed text with counts only, safe
 to log and to show, and the raw replies are on `Attempts` for audit, to be treated as untrusted.
@@ -34,12 +34,12 @@ each call cost.
   provider supports it, otherwise stated in the instructions), `Native` (required; fail before
   sending when the provider cannot), `Prompt` (always stated in the instructions). The reply is
   validated here in every case.
-- **`StructuredOutputErrorKind`** (enum) — `InvalidJson`, `MissingProperty`, `UnexpectedProperty`,
-  `WrongType`, `NotAllowedValue`, `NullNotAllowed` and `BusinessRule`.
+- **`StructuredOutputErrorKind`** (enum) — `InvalidReply` (the reply could not be deserialized as the
+  required type) and `BusinessRule` (the caller's own check rejected the value).
 - **`StructuredOutputError`** (sealed record) — `Kind`, `Path` (a JSON path such as
-  `$.items[2].name`, with `$` the root), `Line` and `Position` (one-based, or null when the problem
-  has no location) and `Message` (what is wrong and what was expected). Invariant: for every kind
-  but `BusinessRule` the message and path contain only fixed text and names from the schema.
+  `$.items[2].name`, with `$` the root), `Line` and `ByteColumn` (one-based; the column counts UTF-8 bytes;
+  null when the problem has no location) and `Message` (what is wrong). Invariant: for an `InvalidReply`
+  the message and path contain only fixed text and names the contract declares.
 - **`StructuredAttempt`** (sealed record) — `Index` (zero-based), `Text` (the raw reply, untrusted),
   `Metadata` (a `ProviderCallMetadata`) and `Errors`. `IsValid` is true when `Errors` is empty.
 - **`CompletionResult<T>`** (sealed record) — `Value`, `Text`, `Metadata` of the call that produced
@@ -47,7 +47,8 @@ each call cost.
 - **`StructuredOutputOptions<T>`** (sealed class) — `MaxCorrections` (default 2, range 0 to
   `MaxCorrectionsLimit` = 10, validated by the setter), `Preference` (default `Auto`), `Validate`
   (an optional business-rule delegate returning one string per problem), `SerializerOptions`
-  (optional, copied before use) and `SchemaName` (optional; the type's name when null).
+  (optional, copied before use) and `SchemaName` (optional; derived from the type's name when null, and
+  an explicit invalid name is rejected before any session is created).
 - **`StructuredOutputException`** (sealed class, derives from `InvalidOperationException`) —
   `Attempts` (a read-only copy of every attempt) and `FinalErrors` (the errors of the last attempt).
   The constructor is internal; only the completion loop raises it.
@@ -58,8 +59,8 @@ each call cost.
 
 **Purpose:** Format the error as the short single-line text used in a correction message.
 
-**Algorithm:** When both `Line` and `Position` are present, return
-`{Path} (line {Line}, position {Position}): {Message}`; otherwise return `{Path}: {Message}`.
+**Algorithm:** When both `Line` and `ByteColumn` are present, return
+`{Path} (line {Line}, byte column {ByteColumn}): {Message}`; otherwise return `{Path}: {Message}`.
 
 **Postconditions:** A single line containing nothing beyond the error's own fields.
 

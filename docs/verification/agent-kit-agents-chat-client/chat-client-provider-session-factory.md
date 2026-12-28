@@ -57,8 +57,9 @@ occupancy that is a total across a turn's requests rather than its last prompt, 
 reporting a figure its predecessor left behind, any turn reaching the provider without the selected
 model or effort, or any invalid argument, any selection the client cannot apply, or any selection
 whose window differs from a stated window, accepted rather than refused, any factory without a window
-refused, or any declared capability set other than the one the host gave or the default, with the Ollama seed
-range where the provider name is `ollama`, any usage requirement that does not default from the window or
+refused, or any declared capability profile other than the one the host gave (or none), any option or limit
+inferred from the name the client reports, any session whose profile is not the factory's own instance, any
+profile declaring a tool-turn ceiling accepted, any usage requirement that does not default from the window or
 cannot be overridden either way, or any seed outside a declared range that reaches a session or the wire
 constitutes a failure.
 
@@ -141,22 +142,25 @@ so making the window optional did not make the validation optional.
 
 **Tests**:
 
-- `ChatClientProviderSessionFactory_Capabilities_DefaultSetAndProviderName`
-- `ChatClientProviderSessionFactory_Capabilities_OllamaClient_DeclaresTheThirtyTwoBitSeedRange`
+- `ChatClientProviderSessionFactory_Capabilities_ExplicitProfileIsPassedThrough_AndUnknownDeclaresNone`
+- `ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama`
+- `ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession`
+- `ChatClientProviderSession_Send_MaxToolTurns_IsRefusedAndCannotBeDeclared`
 - `ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd`
 
-The first builds a factory over a client publishing the provider name "acme" and asserts the declared
-capabilities carry that name and exactly the default set — the output-token ceiling, temperature, seed,
-JSON response and JSON-schema response — with no seed limit, and that a client publishing nothing yields
-the name "unknown". The second builds the factory over clients publishing the provider name `ollama` (in
-several letter cases) and asserts the declaration carries the seed range `int.MinValue` to `int.MaxValue`,
-that the bounds are accepted and a seed outside them is refused with `ArgumentOutOfRangeException` by the
-factory's `Capabilities` alone, before any session exists; a provider that is not Ollama
-keeps the full range, and a `supportedOptions` set without the seed still refuses the seed. The third runs
-the tool-free completion API over a factory with no window and asserts no
-tool reached the client, the instructions traveled as the system message while the input traveled
-only as the user message, and the metadata carried the usage and effective options. The first and third
-are in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
+The first builds factories over clients publishing the provider names "acme" and `ollama` and asserts the
+profile the host supplied is returned as the very same instance, that a factory given no profile declares no
+option whatever the client's name, and that a client publishing nothing is named "unknown". The second is a
+theory over provider names, `ollama` in several letter cases among them: with no profile the declaration is
+empty, carries the unlimited seed range, refuses a seed through `Prepare` with
+`ProviderOptionNotSupportedException` and leaves plain text alone, by the factory's `Capabilities` alone,
+before any session exists. The third creates two sessions and asserts the factory and both sessions hold
+the same profile instance. The fourth builds a factory with a profile declaring the tool-turn ceiling and
+asserts the constructor refuses it. The fifth runs the tool-free completion API over a factory with a
+profile declaring every option and no window and asserts no tool reached the client, the instructions
+traveled as the system message while the input traveled only as the user message, and the metadata
+carried the usage and the sent options. The first, fifth and, for the session-side refusal, the fourth are
+in `ChatClientProviderSessionCallTests.cs`, beside the session behavior they declare.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession: Usage Defaults From the Window
 

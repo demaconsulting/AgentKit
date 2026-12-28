@@ -16,20 +16,23 @@ The window question every provider session answers is verified through implement
 the interface member itself has no behavior of its own: the in-memory session answers for the window
 it was given, and the compacting session is shown consuming that answer.
 
-The default interface members are the one place the interface has behavior of its own, so they are
-verified through a hand-written `LegacyProviderSession` in `CompletionTestDoubles.cs`, which implements
-only the members that existed before per-call options and therefore inherits the defaults. It counts the
-sends that reach it, so a refused option is shown to have been refused before the original send ran.
-The factory's default `Capabilities` is verified the same way through a legacy factory that implements only
-`CreateAsync` and counts the sessions it creates, so reading the declaration is shown to create none.
+The option-aware members are the one place the interface has behavior of its own, since the send without
+options is a default member that forwards to the option-aware send. It is verified through the hand-written
+`RecordingProviderSession` in `CompletionTestDoubles.cs`, which records the options each send receives, so the
+forwarded default options are shown to arrive as the shared default instance. The requirement that a factory
+declares before it creates is verified through the in-memory factory, which declares nothing and creates no
+session when read, and through `ProviderCompletion` against a recording factory that declares nothing, so an
+option is shown to be refused before any session is created while a plain call is still served. A session
+whose profile disagrees with its factory's is shown to refuse the option before sending and to be disposed.
 The turn's metadata is verified by constructing turns with and without metadata.
 
 Ownership and disposal behavior is verified at the compacting-session level because that unit adopts
 and releases provider sessions.
 
 Unit tests reside in `ProviderSessionTests.cs`, with usage and ownership evidence in
-`InMemoryProviderSessionTests.cs` and `CompactingAgentSessionTests.cs`, the default-member evidence in
-`ProviderCallOptionsTests.cs` and the metadata evidence in `ProviderCallMetadataTests.cs`.
+`InMemoryProviderSessionTests.cs` and `CompactingAgentSessionTests.cs`, the forwarding evidence in
+`ProviderCallOptionsTests.cs`, the factory and session declaration evidence in `ProviderCompletionTests.cs`
+and the metadata evidence in `ProviderCallMetadataTests.cs`.
 
 ### Test Environment
 
@@ -43,9 +46,10 @@ Unit tests reside in `ProviderSessionTests.cs`, with usage and ownership evidenc
 
 A unit test run passes when every scenario below passes without error or exception beyond those
 explicitly asserted. Any seed that aliases caller-owned collections, any turn that omits or
-duplicates its answer, any malformed seed or turn accepted, any session inheriting the defaults that
-honors an option or forwards a call that sets one, any factory inheriting the default that declares an option
-or creates a session when its declaration is read, or any turn whose metadata is null or replaces
+duplicates its answer, any malformed seed or turn accepted, any send without options that does not reach the
+option-aware send with the default options, any factory that creates a session when its declaration is read
+or whose call asking for an undeclared option is not refused before a session is created, any session that
+sends an option it does not honor, or any turn whose metadata is null or replaces
 what an adapter supplied constitutes a failure.
 
 ### Test Scenarios
@@ -92,22 +96,28 @@ provider adapters from handing malformed transcript data to rotation. The validi
 `TranscriptEntry` — its pairing identifier and its kind — is verified by the `SessionTranscript`
 unit, which owns the type.
 
-#### AgentKitCore-ProviderSession-DefaultMembersFailSafe: An Adapter Written Before Options Fails Safe
+#### AgentKitCore-ProviderSession-OptionAwareSend: A Session Declares and Honors Options, or Refuses Them
 
-**Test**: `IProviderSession_DefaultMembers_LegacyImplementerRefusesOptionsAndForwardsPlainCalls`
+**Tests**:
 
-A session implementing only the original members declares no option, under the provider name `unknown`.
-A send asking for a seed is refused with `ProviderOptionNotSupportedException` and the session's own send
-is not called. A send with the default options reaches the original send once and returns its answer.
+- `IProviderSession_SendWithoutOptions_ForwardsToTheOptionAwareMember`
+- `ProviderCompletion_CompleteAsync_SessionDisagreesWithFactory_SessionRefusesBeforeSendingAndDisposes`
+
+A send without options reaches the option-aware send once, carrying the shared default options instance. A
+session whose profile is narrower than its factory's refuses a temperature with
+`ProviderOptionNotSupportedException` naming that option, holds no message, and is disposed.
 
 #### AgentKitCore-ProviderSession-FactoryDeclaresCapabilities: A Factory Declares Before It Creates
 
-**Test**: `IProviderSessionFactory_Capabilities_DefaultDeclaresNothingWithoutCreatingASession`
+**Tests**:
 
-A factory implementing only the original `CreateAsync` declares no option under the provider name `unknown`,
-and no limit beyond each option's own range. Reading the declaration, repeatedly, leaves the factory's creation
-count at zero: no session is created and nothing is sent. The same factory still creates a session when asked
-to, so a plain call is unaffected.
+- `InMemoryProviderSessionFactory_Capabilities_DeclaresNothing`
+- `ProviderCompletion_CompleteAsync_FactoryDeclaresNothing_RefusesAnyOptionBeforeCreatingASessionButAllowsAPlainCall`
+
+A factory that declares nothing, under a provider name, has no supported option, and reading its declaration
+leaves its session record empty: no session is created and nothing is sent. A call through it asking for a
+seed is refused with `ProviderOptionNotSupportedException` and creates no session, while a plain call creates
+one session and sends one message.
 
 #### AgentKitCore-ProviderSession-TurnCarriesMetadata: A Turn Always Describes Its Call
 

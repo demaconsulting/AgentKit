@@ -3,28 +3,25 @@ package AgentKitCore_ProviderCallMetadata {
     private import AgentKitCore_ProviderCallOptions::*;
     private import ScalarValues::*;
 
-    enum def ProviderFinishReason {
-        doc /* Why a call's reply ended, or that the provider did not say. */
-
-        enum NotReported;
-        enum Stop;
-        enum Length;
-        enum ContentFilter;
-        enum ToolCalls;
-        enum Error;
-        enum Other;
-    }
-
     enum def StructuredOutputMode {
-        doc /* How a call's structured output was enforced: not asked for, stated in the instructions only, or enforced by the provider as well. */
+        doc /* How a call's structured output was enforced: not asked for, stated in the instructions only, or requested of the provider as well. */
 
         enum None;
         enum Prompt;
         enum Native;
     }
 
+    part def ProviderCatalogObservation {
+        doc /* What a model catalog said about a model at one moment: the catalog's name for it, the digest it listed, when it was read and whether the observation came from a cache. It is a separate fact from the model that answered a call and from its version. */
+
+        attribute modelId : String;
+        attribute digest : String;
+        attribute observedAt : String;
+        attribute fromCache : Boolean;
+    }
+
     part def ProviderCallMetadata {
-        doc /* The record of what one call to a provider did, kept so the call can be audited: the provider, the model and version where revealed, the tokens, the finish reason, the timing, the options the call actually ran with and how structured output was enforced. Every fact the provider did not reveal is explicitly not reported rather than guessed, token counts are absent rather than zero, and the record carries no message text so it can be logged without carrying untrusted text. */
+        doc /* The record of what one call to a provider did, kept so the call can be audited: the provider; the requested model, the model that answered, a genuinely reported revision, the model the runtime selected for the session and a separate catalog observation, none substituted for another; the tokens, the finish reason exactly as reported, the timing, the options requested and the options sent, the session's configured AI-credit ceiling and how structured output was enforced. Every fact the provider did not reveal is explicitly not reported rather than guessed, a token figure is a complete total or absent rather than a partial sum or zero, and the record carries no message text so it can be logged without carrying untrusted text. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Core/ProviderCallMetadata.cs");
@@ -35,18 +32,21 @@ package AgentKitCore_ProviderCallMetadata {
         }
 
         attribute provider : String;
+        attribute requestedModelId : String [0..1];
         attribute modelId : String [0..1];
         attribute modelVersion : String [0..1];
+        attribute sessionSelectedModelId : String [0..1];
         attribute runtimeVersion : String [0..1];
         attribute inputTokens : Integer [0..1];
         attribute outputTokens : Integer [0..1];
-        attribute finishReason : ProviderFinishReason;
-        attribute rawFinishReason : String [0..1];
-        attribute startedAt : String;
-        attribute durationSeconds : Real;
+        attribute finishReason : String [0..1];
+        attribute startedAt : String [0..1];
+        attribute durationSeconds : Real [0..1];
+        attribute configuredSessionMaxAiCredits : Real [0..1];
         attribute structuredOutput : StructuredOutputMode;
+        part catalogObservation : ProviderCatalogObservation [0..1];
     }
 
-    // EffectiveOptions is the options record the call actually ran with.
+    // RequestedOptions and SentOptions are options records.
     dependency ProviderCallMetadata to ProviderCallOptions;
 }

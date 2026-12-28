@@ -541,19 +541,19 @@ reviews:
       - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputValidationTests.cs"    # error-display tests
       - "test/DemaConsulting.AgentKit.Core.Tests/CompletionTestDoubles.cs"  # recording provider-session doubles
 
-  # AgentKitCore-StructuredOutputSchema Review (one per unit)
-  - id: AgentKitCore-StructuredOutputSchema
-    title: Review that AgentKitCore StructuredOutputSchema Implementation is Correct
+  # AgentKitCore-StructuredOutputContract Review (one per unit)
+  - id: AgentKitCore-StructuredOutputContract
+    title: Review that AgentKitCore StructuredOutputContract Implementation is Correct
     context:
       - "docs/design/agent-kit-core.md"
       - "docs/reqstream/agent-kit-core.yaml"
       - "docs/design/agent-kit-core/structured-output.md"
     paths:
-      - "docs/reqstream/agent-kit-core/structured-output-schema.yaml"  # unit requirements
-      - "docs/design/agent-kit-core/structured-output-schema.md"       # unit design
-      - "docs/verification/agent-kit-core/structured-output-schema.md"  # unit verification
-      - "src/DemaConsulting.AgentKit.Core/StructuredOutputSchema.cs"    # unit source
-      - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputSchemaTests.cs"  # unit tests
+      - "docs/reqstream/agent-kit-core/structured-output-contract.yaml"  # unit requirements
+      - "docs/design/agent-kit-core/structured-output-contract.md"       # unit design
+      - "docs/verification/agent-kit-core/structured-output-contract.md"  # unit verification
+      - "src/DemaConsulting.AgentKit.Core/StructuredOutputContract.cs"    # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/StructuredOutputContractTests.cs"  # unit tests
 
   # AgentKitCore-StructuredOutputValidation Review (one per unit)
   - id: AgentKitCore-StructuredOutputValidation
@@ -561,7 +561,7 @@ reviews:
     context:
       - "docs/design/agent-kit-core.md"
       - "docs/reqstream/agent-kit-core.yaml"
-      - "docs/design/agent-kit-core/structured-output-schema.md"
+      - "docs/design/agent-kit-core/structured-output-contract.md"
     paths:
       - "docs/reqstream/agent-kit-core/structured-output-validation.yaml"  # unit requirements
       - "docs/design/agent-kit-core/structured-output-validation.md"       # unit design

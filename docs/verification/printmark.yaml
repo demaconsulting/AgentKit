@@ -43,7 +43,7 @@ parts:
       - agent-kit-core/provider-call-metadata.md
       - agent-kit-core/provider-completion.md
       - agent-kit-core/structured-output.md
-      - agent-kit-core/structured-output-schema.md
+      - agent-kit-core/structured-output-contract.md
       - agent-kit-core/structured-output-validation.md
       - agent-kit-core/provider-session.md
       - agent-kit-core/in-memory-provider-session.md

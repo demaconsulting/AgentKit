@@ -71,9 +71,11 @@ or leaves the session usable, any send on a retired session that reaches the pro
 any tool call recorded without its identifier, any answer recorded twice, any released session that
 accepts a turn, any disposal that reaches the caller's client, any tool definition reaching the
 provider from a session built with none, any option silently dropped or sent after being refused, any seed
-outside a declared range that is sent or narrowed, any
+outside a declared range that is sent or narrowed, any option or limit inferred from the name the client
+reports, any
 window reported for a session with none that a conversation could fill, or any call metadata that
-invents a fact the provider did not reveal constitutes a failure.
+invents a fact the provider did not reveal, fills the answering model from a request or an earlier call,
+or reports a partial usage sum as a total constitutes a failure.
 
 ### Test Scenarios
 
@@ -119,8 +121,8 @@ The third is the scenario that distinguishes the figure this class reports from 
 A turn that calls a tool is two requests reporting two different prompt sizes, and the response the
 tool-calling layer returns reports their sum; the scenario asserts the occupancy is the last
 request's prompt and, explicitly, that it is not the sum. It is placed with the factory's tests
-because the factory owns the placement that makes it true, and it is the scenario that fails against
-the defect this reading was changed to fix.
+because the factory owns the placement that makes it true, and it is the scenario that fails when the
+occupancy is read from the summed response.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-ZeroBeforeTheFirstTurn: Nothing Sent Means Nothing Occupied
 
@@ -176,6 +178,7 @@ Verification Design*.
 - `ChatClientProviderSession_Send_NoWindow_NoUsageReported_IsRecordedAsNotReportedByDefault`
 - `ChatClientProviderSession_Send_WindowWithExplicitOptOut_NoUsageReported_IsRecordedAndNeverRotates`
 - `ChatClientProviderSession_Send_ReportedUsage_IsRecordedOnTheMetadata`
+- `ChatClientProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal`
 
 The first scripts a provider answering with no usage figure to a factory with no window, and asserts the
 turn stands with its answer, the metadata's usage is explicitly not reported with both counts null, and the
@@ -183,7 +186,10 @@ occupancy stays at zero. The second builds a factory with a window and `requireU
 same for the turn, and that a `CompactingAgentSession` over it takes several turns and never rotates: the
 documented consequence of the opt-out, that compaction cannot happen without usage. The third scripts a
 provider reporting both counts, then only the output count, and asserts the first lands on the metadata
-whole while the second leaves the input count explicitly absent yet the usage as a whole reported.
+whole while the second leaves the input count explicitly absent yet the usage as a whole reported. The
+fourth scripts a tool-using turn of two requests that both report input tokens and only the first output
+tokens, and asserts the input counter is the sum while the output counter is null rather than the first
+request's subtotal.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction: No Window, No Rotation
 
@@ -213,52 +219,63 @@ per-call options, so the guarantee cannot pass by dropping tools from every sess
 
 - `ChatClientProviderSession_Send_Options_AreForwardedToTheProvider`
 - `ChatClientProviderSession_Send_ResponseFormats_MapToChatResponseFormats`
-- `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
+- `ChatClientProviderSession_Send_SentOptions_ReportSelectionDefaultAndPerCallOverride`
 
 The first asks for an output ceiling, a temperature and a seed larger than 32 bits and asserts each reached the
 provider's chat options unchanged and that no response format was set. The second asks for a plain JSON response and a
 JSON-schema response and asserts the first carried no schema, the second carried the schema, its name and description
 and the strict flag under the `strict` key, and the turn's metadata reported the native structured-output mode. The
-third uses a selection carrying an output ceiling of 256: a call with none inherits 256 on the wire and on the metadata,
-and a call asking for 40 sends 40, so the per-call value wins over the selection's.
+third uses a selection carrying an output ceiling of 256: a call with none inherits 256 on the wire and in the sent
+options, and a call asking for 40 sends 40, so the per-call value wins over the selection's, while the requested options
+report what the caller asked.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending: Refused Before Anything Is Sent
 
 **Tests**:
 
 - `ChatClientProviderSession_Send_UnsupportedOption_ThrowsBeforeAnyRequestAndChangesNothing`
-- `ChatClientProviderSession_Send_RuntimeOnlyOptions_AreRefusedByDefault`
+- `ChatClientProviderSession_Send_MaxToolTurns_IsRefusedAndCannotBeDeclared`
 - `ChatClientProviderSession_Send_InvalidOption_ThrowsBeforeAnyRequest`
+- `ChatClientProviderSession_Send_ProfileSeedRange_ThrowsBeforeAnyRequestAndChangesNothing`
 
 Error paths. The first declares a client that honors only a seed, asks for a temperature too, and
 asserts a `ProviderOptionNotSupportedException` naming the temperature, that the client received no
 request, that the declared capabilities say why, and — by taking a further turn — that the refused
-message never joined the conversation. The second asks for a tool-turn ceiling and a spend ceiling,
-which a stateless chat client cannot honor, and asserts each is refused by default with nothing
-sent. The third asks for an output ceiling of zero and asserts an `ArgumentOutOfRangeException` with
-nothing sent.
+message never joined the conversation. The second asks for a tool-turn ceiling, which this adapter has
+no way to apply, and asserts it is refused with nothing sent, and that a profile declaring it is refused
+where the factory is built. The third asks for an output ceiling of zero and asserts an
+`ArgumentOutOfRangeException` with nothing sent. The fourth is a theory over seeds beyond a profile's 32-bit
+range, over a client that reports itself as `ollama` and a profile declaring the range explicitly: each is
+refused with an `ArgumentOutOfRangeException` naming the seed and nothing sent, the refused message never joins
+the conversation, and the range's two bounds are accepted and reach the client unchanged.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-ReportsCallMetadata: The Call Describes Itself
 
 **Tests**:
 
-- `ChatClientProviderSession_Send_ModelId_IsTheProvidersNeverTheRequestedOrDefault`
+- `ChatClientProviderSession_Send_RequestedOrDefaultModelWithoutReportedId_LeavesModelIdNull`
+- `ChatClientProviderSession_Send_FinalCallOmitsIdentity_DoesNotInheritAnEarlierOne`
 - `ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported`
-- `ChatClientProviderSession_Send_StampedModelVersion_IsReported`
-- `ChatClientProviderSession_Send_FinishReason_IsMapped`
+- `ChatClientProviderSession_Send_GenuineRevisionKey_IsReportedAsModelVersion`
+- `ChatClientProviderSession_Send_CatalogObservationKey_PopulatesTheCatalogObservationOnly`
+- `ChatClientProviderSession_Send_FinishReason_IsPassedThrough`
 - `ChatClientProviderSession_Send_StartAndDuration_ComeFromTheClock`
-- `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
+- `ChatClientProviderSession_Send_SentOptions_ReportSelectionDefaultAndPerCallOverride`
 
 The first scripts a client publishing a provider and a default model, with and without a selection, and asserts the
-model identifier is the response's when it names one and not reported when it does not — neither the selection's model
-nor the client's default is substituted. The second is the boundary: a client that names nothing yields the provider
-"unknown" and an unreported model identifier and version rather than an invented one. The third scripts a response
-carrying the documented version key and asserts it is reported. The fourth is a theory over the finish reasons — absent,
-stop, length, content filter, tool calls, error and one the library has no name for — asserting each maps to the
-library's reason, the unnamed one keeping the provider's own string. The fifth replaces the clock with one advancing 250
-milliseconds per read and asserts the start and the duration are exactly the clock's. The sixth, shared with the options
-scenario above, asserts the metadata reports the options the call ran with, including the selection's ceiling when the
-call set none.
+model that answered is the response's when it names one and not reported when it does not — neither the selection's
+model nor the client's default is substituted — while the selection's model is reported separately as requested. The
+second scripts a tool-using turn whose first request names a model and a finish reason and whose final one names
+neither, and asserts the metadata's identity and finish reason are the final request's (absent), not inherited. The
+third is the boundary: a client that names nothing yields the provider "unknown" and unreported model, version,
+catalog observation and session-selected model rather than an invented one. The fourth scripts a response carrying the
+documented version key and asserts it is reported as the model version and no catalog observation appears. The fifth
+scripts a response carrying a catalog observation and asserts only the catalog observation is populated, never the
+version. The sixth is a theory over finish reasons — absent, stop, length, content filter, tool calls and one the
+chat abstraction has no name for — asserting each is reported as the provider gave it. The seventh replaces the
+clock with one advancing 250 milliseconds per read and asserts the start and the duration are exactly the clock's.
+The eighth, shared with the options scenario above, asserts the metadata reports the options requested and the options
+sent, including the selection's ceiling when the call set none.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsToolTraffic: Paired Entries, Answer Recorded Once
 
@@ -309,11 +326,13 @@ both reach the same session.
 
 - `ChatClientProviderSession_Send_NullMessage_Throws`
 - `ChatClientProviderSession_Send_Canceled_ThrowsAndSendsNothing`
+- `ChatClientProviderSession_Send_ProviderFails_LeavesNoGhostMessage`
 
 Error paths. A missing message is refused where the application wrote it. The cancellation scenario
 asserts not only the `OperationCanceledException` but that the client received no request at all, so
 a canceled turn costs no call and leaves no message the provider saw but the transcript does not
-record.
+record. A provider that fails the request leaves the session usable and the failed message out of the
+conversation: the next turn succeeds and the provider never sees the lost message.
 
 The arguments a session is *constructed* from are refused by the factory rather than here, and are
 covered in *ChatClientProviderSessionFactory Unit Verification Design*. An application supplies a

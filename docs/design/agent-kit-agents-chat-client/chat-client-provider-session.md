@@ -41,13 +41,16 @@ usage. The window is optional too: with none, the session reports a window no co
 is what a single, tool-free call wants.
 
 **Per-call options are honored or refused, never ignored.** `SendAsync` takes `ProviderCallOptions`
-and forwards them through `ChatOptions`, but only those the factory declared in `Capabilities`, and only
-within the limits it declared, such as the Ollama 32-bit seed range; any other is refused before a request
-is made. A one-shot call through `ProviderCompletionExtensions` is refused earlier still, from the same
-declaration on the factory, before this session is created. The adapter cannot verify that an arbitrary
-client applied what it was handed — the host that knows its client declares the set. Every turn returns
-metadata that names the provider, the model, its version, the usage, the finish reason, the timing and the
-options the call ran with, reporting anything the provider did not reveal as not reported.
+and prepares them against `Capabilities`, the profile the host declared on the factory: an option the
+profile does not declare, an invalid value, or a value outside its limits (a seed beyond the backend's
+range, say) is refused before a request is made. The accepted options are forwarded through
+`ChatOptions`. A one-shot call through `ProviderCompletionExtensions` is refused earlier still, from the
+same declaration on the factory, before this session is created. The adapter cannot verify that an
+arbitrary client applied what it was handed — the host that knows its client declares the profile — and
+infers nothing from the client's name. Every turn returns metadata that names the provider, the model
+requested, the model that answered, any genuine model version, any catalog observation, the usage, the
+finish reason, the timing and the options requested and sent, reporting anything the provider did not
+reveal as not reported.
 
 **A session built with no tools sends no tool definition.** Its request options never carry
 `ChatOptions.Tools`, even when other options are set, so a call over untrusted text offers the model
@@ -74,16 +77,16 @@ tool-calling loop above it emits tool calls nothing answers — so it is not off
 - **`_tools`** (`AITool[]?`) — The seeded tools every turn offers. Null when the seed carried none,
   so a session offering nothing places no tool definition, not even an empty list, on any request.
 - **`_settings`** (`ChatClientSessionSettings`) — What the factory resolved for this session: the
-  declared `ProviderCapabilities`, whether usage is required, the provider name, the selection's output
-  ceiling and the
-  clock that times each call. An internal record, shared by every session one factory creates.
+  declared `ProviderCapabilities`, whether usage is required, the provider name, the model the
+  selection requested, the selection's output ceiling and the clock that times each call. An internal
+  record, shared by every session one factory creates.
 - **`_messages`** (`List<ChatMessage>`) — The whole conversation, resent on every turn because the
   provider holds none of it. Invariant: it holds the seeded system message and history from
   construction, and thereafter grows by the message sent and everything the provider produced.
 - **`WindowTokens`** (`int?`) — The provider's context window in tokens, as supplied at construction,
   or null when the session performs no compaction. Invariant: positive when present.
-- **`Capabilities`** (`ProviderCapabilities`) — The per-call options this session's client is declared
-  to honor, from the factory.
+- **`Capabilities`** (`ProviderCapabilities`) — The per-call options and limits this session's client
+  is declared to honor; the one profile instance the factory holds, shared with every session it creates.
 - **`IsReleased`** (`bool`) — Whether this session has been released. Invariant: once true, never
   false again.
 
@@ -152,7 +155,8 @@ exactly what it is: a figure the provider reported. Reading it contacts nothing 
 
 **Purpose:** Take one turn with no per-call options.
 
-**Algorithm:** Delegate to the options overload with `ProviderCallOptions.Default`.
+**Algorithm:** Delegate to the options overload with `ProviderCallOptions.Default`. The overload is kept
+on the class because a default interface member is not reachable through it.
 
 #### SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken)
 
@@ -161,13 +165,15 @@ the call.
 
 **Algorithm:**
 
-1. Reject a null message and null options, a released session, a retired session (throwing
+1. Reject a null message, a released session, a retired session (throwing
    `InvalidOperationException` that names why it was retired, before anything is sent) and a canceled token.
-2. Validate the options, then check them against `Capabilities`. An invalid option, one the client
-   was not declared to honor, or a value outside a declared limit (an Ollama seed beyond 32 bits) throws
-   before anything is built or sent, so the session is unchanged.
+2. Prepare the options against `Capabilities`, which rejects null options and returns the normalized
+   snapshot the call is made with. An invalid option, one the client was not declared to honor, or a
+   value outside a declared limit (a seed beyond the backend's range) throws before anything is built or
+   sent, so the session is unchanged.
 3. Send the whole conversation plus the message through the pipeline with the options built by
-   `BuildChatOptions`, timing the call with the settings' clock; neither joins the conversation yet.
+   `BuildChatOptions`, timing the call with the settings' clock; neither joins the conversation yet. The
+   recorder is cleared first, so everything it holds afterwards comes from this turn's requests.
 4. Where usage is required (the factory's default for a finite window) and the recorder still holds no
    prompt size — no request this session made reported usage at all — refuse the turn with
    `InvalidOperationException` without recording it, and **retire the session** (see below). The message
@@ -210,14 +216,14 @@ the entries that led to it and the call metadata.
 
 **Purpose:** Map the call's options to the chat options one request carries.
 
-**Algorithm:** Return null when the session has no tools and the call set no option, so nothing is sent
-that was not asked for. Otherwise create chat options, set the tools only when the session has some —
-so a session with no tools never sets `ChatOptions.Tools`, with or without other options — and set the
-output-token ceiling, temperature and seed from the call. Map a JSON response to the JSON response
-format, and a JSON-schema response to a schema format carrying the schema, its name and description,
-with the strict flag under the `strict` key, which `Microsoft.Extensions.AI.OpenAI` reads to send
-`"strict": true` in the request's `json_schema`; other providers ignore the key. A wire test over the real
-OpenAI chat client pins it, because a different key was once silently ignored and the schema ran non-strict.
+**Algorithm:** Return null when the session has no tools and the call set no option and asks for plain
+text, so nothing is sent that was not asked for. Otherwise create chat options, set the tools only when
+the session has some — so a session with no tools never sets `ChatOptions.Tools`, with or without other
+options — and set the output-token ceiling, temperature and seed from the call. Plain text sends no
+response format; a JSON response maps to the JSON response format and a JSON-schema response to the
+schema format the call carries, with the strict flag always set under the `strict` key, which
+`Microsoft.Extensions.AI.OpenAI` reads to send `"strict": true` in the request's `json_schema`; other
+providers ignore the key. A wire test over the real OpenAI chat client pins it.
 
 The values are set only when the call supplied them, so a call that asks for nothing leaves the
 client's and the selection's own values in force. The selection decorator fills the output ceiling
@@ -226,23 +232,22 @@ only when it is unset, which is what makes the per-call ceiling win over the sel
 **Postconditions:** No tool definition of any kind reaches a request from a session built with no
 tools.
 
-#### BuildMetadata(ProviderCallOptions options, ChatResponse response, DateTimeOffset startedAt, TimeSpan duration)
+#### BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration)
 
 **Purpose:** Describe the finished call for audit, reporting only what the provider revealed.
 
 **Algorithm:** Set the provider from the settings, which took it from the client's metadata or
-"unknown". Take the model identifier from the recorder's last raw response, then the final response,
-leaving it unreported when neither names one: the model the selection asks for and the client's default
-are requests, not facts (a routing or fallback provider may serve another), so neither is recorded as
-the model that answered. Take the model version from the recorder's stamp, then the response's own
-`agentkit.model_version` property. Record the input and output token counts the response carried, each
-explicitly absent when not given. Map the finish reason — stop, length, content filter, tool calls and
-error to the library's reasons, any other to "other" with the provider's own string kept, and none to
-not reported. Record the start and duration the clock measured, the options the call ran with — the
-call's own, with the selection's output ceiling filled in when the call set none — and a native
-structured-output mode when a JSON schema was sent.
+"unknown", and the requested model from the selection. Take everything else from the recorder's
+per-request facts: the model that answered is what the last request's response named, the model version
+is the revision a decorator stamped, the catalog observation is the one a decorator stamped, the finish
+reason is the one the last response reported as the chat abstraction gave it, and the usage is the
+turn's sum, a counter reported only when every request reported it. None of them is filled from the
+selection, the client's default or an earlier request: those are requests, not facts (a routing or
+fallback provider may serve another model). Record the start and duration the clock measured, the
+options as requested (the prepared snapshot) and as sent (the same, with the selection's output ceiling
+filled in when the call set none), and a native structured-output mode when a JSON schema was sent.
 
-The last raw response is the truthful source for the model and the finish reason because the tool-
+The last raw request is the truthful source for the model and the finish reason because the tool-
 calling layer above the recorder merges the responses of a turn.
 
 **Postconditions:** Every fact the provider did not reveal is explicitly not reported; none is invented.
@@ -317,12 +322,12 @@ arguments are recorded for what they say about the call rather than to be parsed
 | --- | --- |
 | Null `client`, `seed` or `settings` | `ArgumentNullException` propagates |
 | `windowTokens` given but not positive | `ArgumentOutOfRangeException` propagates |
-| Null `message` or `options` | `ArgumentNullException` propagates |
+| Null `message` | `ArgumentNullException` propagates |
 | Turn on a released session | `ObjectDisposedException` propagates |
 | Cancellation before the turn | `OperationCanceledException` propagates |
-| An out-of-range option | `ArgumentOutOfRangeException` propagates, before anything is sent |
+| Null `options` | `ArgumentNullException` from preparation, before anything is sent |
+| An out-of-range option, or a value outside a declared limit | `ArgumentOutOfRangeException`, before anything is sent |
 | An option the client is not declared to honor | `ProviderOptionNotSupportedException`, before anything is sent |
-| A value outside a declared limit (Ollama seed) | `ArgumentOutOfRangeException`, before anything is sent |
 | No usage reported, usage required (the default for a window) | `InvalidOperationException`; the session is retired |
 | Any other failure building a turn the provider answered | The failure propagates; the session is retired |
 | Any send on a retired session | `InvalidOperationException` naming the cause; nothing sent |
@@ -345,8 +350,9 @@ is built, so a refused call costs nothing and leaves the session as it was.
 ### Dependencies
 
 - **AgentKitCore** — supplies `IProviderSession`, `ProviderSessionSeed`, `ProviderTurn`,
-  `TranscriptEntry`, `ContextUsage`, `ProviderCallOptions`, `ProviderCapabilities`, `ProviderOptionLimits` and
-  `ProviderCallMetadata`; see *ProviderSession Unit Design* and *ContextUsage Unit Design*.
+  `TranscriptEntry`, `ContextUsage`, `ProviderCallOptions`, `ProviderCapabilities` (and its `Prepare`),
+  `ProviderOptionLimits`, `ProviderCallMetadata` and `ProviderCatalogObservation`; see
+  *ProviderSession Unit Design* and *ContextUsage Unit Design*.
 - **PromptSizeRecordingChatClient** — holds the prompt size, and the facts of the last raw response,
   this session answers with; see *PromptSizeRecordingChatClient Unit Design*.
 - **Microsoft.Extensions.AI.Abstractions** — supplies `IChatClient`, `ChatMessage`, `ChatOptions`,

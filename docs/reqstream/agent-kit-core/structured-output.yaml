@@ -42,14 +42,15 @@ sections:
 
           - id: AgentKitCore-StructuredOutput-ErrorsLocateWithoutQuoting
             title: >-
-              The unit shall describe each problem found in a reply by its kind, its JSON path and,
-              when known, its line and position, and shall format it for a correction message as a
-              single line that carries the location only when there is one.
+              The unit shall describe each problem found in a reply by its kind (an invalid reply or a
+              business rule), its JSON path and, when known, its line and one-based UTF-8 byte column,
+              and shall format it for a correction message as a single line that carries the location
+              only when there is one.
             justification: |
-              A model correcting its reply needs to know where each problem is and what was
-              expected. Describing the problem by location and by names taken from the schema, never
-              by the reply's own text, is what lets the description travel back to the model without
-              relaying anything an attacker wrote into the input.
+              A model correcting its reply needs to know where each problem is. Describing the problem
+              by location and by names taken from the contract, never by the reply's own text, is what
+              lets the description travel back to the model without relaying anything an attacker wrote
+              into the input.
             tests:
               - StructuredOutputError_ToDisplayString_IncludesTheLocationOnlyWhenKnown
               - ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText
@@ -68,6 +69,7 @@ sections:
               - ProviderCompletion_CompleteAsyncOfT_ValidFirstReply_ReturnsTheValueFromOneAttempt
               - ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText
               - ProviderCompletion_CompleteAsyncOfT_EveryAttemptKeepsItsOwnMetadata
+              - ProviderCompletion_CompleteAsyncOfT_AttemptsAndErrors_AreReadOnlySnapshots
 
           - id: AgentKitCore-StructuredOutput-BusinessRuleCheck
             title: >-
@@ -85,16 +87,18 @@ sections:
             title: >-
               The unit shall derive the schema and read the reply with a strict copy of the caller's
               serializer options, leaving the caller's options unchanged, and shall send the schema
-              under the name the caller chose with unsupported characters replaced.
+              under the name the caller chose, deriving one from the type when none is given and
+              rejecting an explicit name outside the characters providers accept.
             justification: |
               Naming policies and converters are part of what a type means in JSON, so the caller's
               options must shape both the schema and the reading. The strict settings the checks
               depend on must not be imposed on the caller's own options object, which the application
-              commonly shares with other code, and a provider that rejects an odd schema name would
-              otherwise fail a call that is correct.
+              commonly shares with other code. A name the caller chose is used exactly or rejected
+              before anything is sent, never silently replaced.
             tests:
               - ProviderCompletion_CompleteAsyncOfT_SerializerOptions_ShapeTheSchemaAndReading
               - ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema
+              - ProviderCompletion_CompleteAsyncOfT_ExplicitInvalidSchemaName_ThrowsBeforeCreatingASession
 
           - id: AgentKitCore-StructuredOutput-ExhaustionThrowsTypedException
             title: >-
@@ -108,3 +112,4 @@ sections:
               caller can choose to treat them as untrusted.
             tests:
               - ProviderCompletion_CompleteAsyncOfT_NeverValid_ThrowsTheTypedExceptionWithEveryAttempt
+              - ProviderCompletion_CompleteAsyncOfT_AttemptsAndErrors_AreReadOnlySnapshots

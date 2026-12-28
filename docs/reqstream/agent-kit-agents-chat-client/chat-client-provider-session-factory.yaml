@@ -94,28 +94,29 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
             title: >-
-              The factory shall declare which per-call options the sessions it creates honor, using a
-              default set of the output-token ceiling, temperature, seed, JSON response and
-              JSON-schema response unless the host names another, shall name the provider from
-              the client's metadata, or as unknown when the client gives none, shall declare the
-              32-bit seed range for a client whose provider name is ollama, and shall make that
-              declaration readable without creating a session.
+              The factory shall declare the per-call options and limits the sessions it creates honor
+              exactly as the host's capability profile states them, declaring no option when the host
+              supplies none, shall name the provider from the client's metadata, or as unknown when
+              the client gives none, shall infer no option or limit from that name, shall pass the
+              one profile instance to every session it creates, shall refuse a profile declaring a
+              tool-turn ceiling, and shall make the declaration readable without creating a session.
             justification: |
               An IChatClient cannot say which options it honors, and the adapter cannot verify that an
               arbitrary client applied what it was handed, so the host that knows its client declares
-              it. The default names the options the common chat clients map; a host whose client
-              ignores one removes it and the session then refuses it instead of sending it into
-              silence. The provider name travels with the declaration so a refusal and the audit
-              record say whose capabilities they describe. An Ollama request carries its seed as a
-              32-bit integer and the one client that reports itself as Ollama is recognized by that
-              name, so a seed outside the range is refused, never narrowed, on every path that reaches
-              the factory: a one-shot call, a session used directly, with or without the optional
-              Ollama decorator. A host whose other provider narrows seeds removes the seed from the
-              supported options. The declaration is the factory's own property, so a one-shot call is
-              refused from it before any session is created.
+              it, limits included: a backend that carries its seed in 32 bits says so in its profile
+              and a seed outside the range is refused, never narrowed. A client declaring nothing is
+              served plain text calls only, so an unknown client never has an option forwarded into
+              silence, and the provider name is a label for audit records that never selects a
+              capability or a limit, whatever the client reports itself as. One profile instance is
+              shared with every session, so a factory and the sessions it created cannot disagree
+              about what is honored. This adapter has no per-call tool-turn ceiling, so a profile
+              declaring one is refused where the host composes it. The declaration is the factory's own
+              property, so a one-shot call is refused from it before any session is created.
             tests:
-              - ChatClientProviderSessionFactory_Capabilities_DefaultSetAndProviderName
-              - ChatClientProviderSessionFactory_Capabilities_OllamaClient_DeclaresTheThirtyTwoBitSeedRange
+              - ChatClientProviderSessionFactory_Capabilities_ExplicitProfileIsPassedThrough_AndUnknownDeclaresNone
+              - ChatClientProviderSessionFactory_Capabilities_NoProfile_DeclaresNothingEvenForAClientReportingOllama
+              - ChatClientProviderSessionFactory_CreateAsync_PassesTheSameProfileInstanceToEverySession
+              - ChatClientProviderSession_Send_MaxToolTurns_IsRefusedAndCannotBeDeclared
               - ChatClientProviderSessionFactory_CompleteAsync_IsToolFreeEndToEnd
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession

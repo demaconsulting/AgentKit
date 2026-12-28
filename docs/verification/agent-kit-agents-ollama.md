@@ -19,16 +19,16 @@ payloads captured from a live Ollama server, and the window and the thinking opt
 back off the chat request the real client sent.
 
 The call-metadata behavior is verified at the unit level only. The system requirement
-`AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully` is evidenced by
+`AgentKitAgentsOllama-CallMetadata-ObservesTheCatalogAndCarriesTheSeedFaithfully` is evidenced by
 two scenarios from *OllamaCallMetadataChatClient Unit Verification Design*, described below, because
-the decorator's whole behavior — the digest read from a stubbed installed-model listing and the seed it
-refuses — is observable at its own boundary and a system-level run would add a server without adding
+the decorator's whole behavior — the catalog observation read from a stubbed installed-model listing and the
+seed it refuses — is observable at its own boundary and a system-level run would add a server without adding
 an assertion. The seed refusal is also verified one level up, where it is first enforced: the chat-client
 package's system test
 `AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire`
-drives a raw Ollama client through `CompleteAsync` and asserts the out-of-range seed is refused before any session
-exists and nothing reaches the wire, so this package's guard is defense in depth (see *AgentKitAgentsChatClient System
-Verification Design*).
+drives a raw Ollama client, given a profile declaring Ollama's seed range, through `CompleteAsync` and asserts the
+out-of-range seed is refused before any session exists and nothing reaches the wire, so this package's guard is
+defense in depth (see *AgentKitAgentsChatClient System Verification Design*).
 
 The precedence is verified rather than trusted because its failure mode is silent. A session told a
 window larger than the instance is running keeps going until the provider has already truncated the
@@ -79,8 +79,8 @@ than the conservative default when no instance was described, any assumed figure
 measured, any request reaching the server without the size the package reported as stated, any
 window above the trained length accepted, and any chosen window or effort missing from the wire as
 `num_ctx` or `think` constitutes a failure. For the call-metadata requirement, any response from an
-installed model that carries no digest or another model's, and any seed outside the 32-bit range
-forwarded rather than refused, constitutes a failure.
+installed model that carries no catalog observation or another model's, any observation reported as a
+model version, and any seed outside the 32-bit range forwarded rather than refused, constitutes a failure.
 
 ## Test Scenarios
 
@@ -121,19 +121,21 @@ sourced as `Stated`, and one turn through a `ModelSettingsChatClient` over an
 `think: false`. An implementation that reported the trained length instead, or dropped either
 setting on the wire, fails here.
 
-### Call Metadata: The Answering Model's Digest Is Reported and an Unrepresentable Seed Is Refused
+### Call Metadata: The Answering Model's Catalog Observation Is Reported and an Unrepresentable Seed Is Refused
 
 **Tests**:
 
-- `OllamaCallMetadataChatClient_GetResponse_StampsTheDigestOfTheAnsweringModel`
+- `OllamaCallMetadataChatClient_GetResponse_StampsACatalogObservation_NeverAModelVersion`
 - `OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32`
 
-Verifies `AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully`. The
+Verifies `AgentKitAgentsOllama-CallMetadata-ObservesTheCatalogAndCarriesTheSeedFaithfully`. The
 first serves a listing of two installed models over the real Ollama client and asserts a response from
-one of them carries that model's digest under the model-version key the chat-client adapter reads. The
+one of them carries an observation of that model, with its digest, under the catalog-observation key the
+chat-client adapter reads, and no model version. The
 second asserts a seed that does not fit in 32 bits is refused before anything is forwarded, and one
-that fits reaches the wrapped client unchanged. The refusal is this unit's own, the second line of defense: the
-chat-client package's session factory declares the same range for an Ollama client and refuses first, before any
-session exists, as the system verification of that package shows. The remaining scenarios — the cache, a failed lookup,
-a model the server does not list, and the composition guards — are in *OllamaCallMetadataChatClient
+that fits reaches the wrapped client unchanged. The refusal is this unit's own, the second line of defense: a
+host that gives the chat-client package's session factory a profile declaring Ollama's range has the seed
+refused first, before any session exists, as the system verification of that package shows. The remaining
+scenarios — the cache, a failed lookup, a model the server does not list, the raw-versus-decorated comparison,
+the profile helper and the composition guards — are in *OllamaCallMetadataChatClient
 Unit Verification Design*.

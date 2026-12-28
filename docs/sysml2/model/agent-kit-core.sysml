@@ -30,7 +30,7 @@ package AgentKitCore {
     public import AgentKitCore_ProviderCallMetadata::*;
     public import AgentKitCore_ProviderCompletion::*;
     public import AgentKitCore_StructuredOutput::*;
-    public import AgentKitCore_StructuredOutputSchema::*;
+    public import AgentKitCore_StructuredOutputContract::*;
     public import AgentKitCore_StructuredOutputValidation::*;
     public import AgentKitCore_CompactingAgentSession::*;
     public import AgentKitCore_AgentKitChatReducer::*;
@@ -66,7 +66,8 @@ package AgentKitCore {
      * on a session with no tools, per-call options are honored or refused before any session is created
      * and so before anything is sent,
      * every turn carries call metadata that says when a fact is not reported, and a structured reply is
-     * validated against a strict schema derived with System.Text.Json, corrected in the same session a
+     * validated against a strict contract built with System.Text.Json (its schema exported from the same
+     * metadata), corrected in the same session a
      * bounded number of times with messages that never quote the reply or the input.
      */
 
@@ -109,7 +110,7 @@ package AgentKitCore {
         part providerCallMetadata : ProviderCallMetadata;
         part providerCompletion : ProviderCompletion;
         part structuredOutput : StructuredOutput;
-        part structuredOutputSchema : StructuredOutputSchema;
+        part structuredOutputContract : StructuredOutputContract;
         part structuredOutputValidation : StructuredOutputValidation;
         part compactingAgentSession : CompactingAgentSession;
         part agentKitChatReducer : AgentKitChatReducer;

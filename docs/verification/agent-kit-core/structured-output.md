@@ -57,9 +57,8 @@ eleven each throw `ArgumentOutOfRangeException`.
 **Test**: `ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema`
 
 Normal operation. With the default preference and a provider that supports a schema response, every
-send carries a strict JSON schema format named `verdict_shape` (the chosen name, sanitized) whose
-schema is an object, together with the caller's other option, and every attempt is recorded in native
-mode.
+send carries a JSON schema format named `verdict-shape` (the name the caller chose) whose schema is an
+object, together with the caller's other option, and every attempt is recorded in native mode.
 
 #### AgentKitCore-StructuredOutput-PreferenceSelectsEnforcement: A Prompt-Only Provider Gets the Schema in the Instructions
 
@@ -85,15 +84,16 @@ declaration alone, native when it declares the schema response and prompt otherw
 
 **Test**: `StructuredOutputError_ToDisplayString_IncludesTheLocationOnlyWhenKnown`
 
-An error with a line and position formats as `$.a (line 2, position 5): bad`; one with neither formats
-as `$: rule`.
+An error with a line and byte column formats as `$.a (line 2, byte column 5): bad`; one with neither
+formats as `$: rule`.
 
 #### AgentKitCore-StructuredOutput-ErrorsLocateWithoutQuoting: A Correction Names Paths and Holds No Reply Text
 
 **Test**: `ProviderCompletion_CompleteAsyncOfT_InvalidThenValid_CorrectsInTheSameSessionWithoutUntrustedText`
 
 Error path. A hostile first reply repeats a canary as a value and as a property name. The correction the
-model receives names the path `$.Score` and contains no trace of the canary.
+model receives starts with the template, locates the problem by a path of declared names, and contains no
+trace of the canary.
 
 #### AgentKitCore-StructuredOutput-AttemptsAreRecorded: A Valid First Reply Gives One Attempt
 
@@ -130,11 +130,13 @@ business-rule kind; the rule's message appears in the correction; the second rep
 Camel-case serializer options produce a schema stating `label` and read a camel-case reply as the type,
 and the caller's options object is left without the resolver the strict copy adds.
 
-#### AgentKitCore-StructuredOutput-SerializerOptionsCopied: The Schema Name Is Sanitized
+#### AgentKitCore-StructuredOutput-SerializerOptionsCopied: The Schema Name Is Used or Rejected
 
-**Test**: `ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema`
+**Tests**: `ProviderCompletion_CompleteAsyncOfT_NativeCapableProvider_IsAskedToEnforceTheSchema`,
+`ProviderCompletion_CompleteAsyncOfT_ExplicitInvalidSchemaName_ThrowsBeforeCreatingASession`
 
-The chosen name `verdict shape` reaches the provider as `verdict_shape`.
+Boundary and error path. The chosen name `verdict-shape` reaches the provider unchanged. The explicit name
+`verdict shape` throws `ArgumentException` and no session is created.
 
 #### AgentKitCore-StructuredOutput-ExhaustionThrowsTypedException: The Exception Carries Every Attempt and a Fixed Message
 

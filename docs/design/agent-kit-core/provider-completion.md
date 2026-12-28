@@ -17,24 +17,27 @@ list is what this unit guarantees. Whether an adapter then exposes no tools to i
 own documented guarantee, and this unit makes no claim for it.
 
 **Honest about what an adapter can do.** An option is honored or refused before anything is sent, never
-silently ignored, and the refusal comes **before any session is created**. The unit checks the options against
-the capabilities the factory declares (`IProviderSessionFactory.Capabilities`, readable without creating a
-session or doing I/O), including the value limits it declares. It then checks them again against the
-capabilities the created session declares, as defense in depth: a session narrower than its factory, or a
-third-party session that did not check its own, would otherwise drop the option, and the result would be
-recorded as a call that ran with it. So a call the factory declares unsupported creates no session and sends
-nothing, and a call only the session refuses creates a session, disposes it and sends nothing. The result
-carries the metadata of the call for audit; see *ProviderCallMetadata Unit Design*.
+silently ignored, and the refusal comes **before any session is created**. The unit prepares the options once
+against the capabilities the factory declares (`IProviderSessionFactory.Capabilities`, readable without
+creating a session or doing I/O): `ProviderCapabilities.Prepare` validates the values, refuses an undeclared
+option and a value beyond a declared limit, and returns a normalized snapshot, which is what the session is
+sent. The session prepares the call again against its own capabilities, as defense in depth: a session that
+disagrees with its factory would otherwise drop the option, and the result would be recorded as a call that
+ran with it. So a call the factory declares unsupported creates no session and sends nothing, and a call only
+the session refuses creates a session, disposes it and sends nothing. A factory that declares nothing refuses
+every option and still serves a plain call. The result carries the metadata of the call for audit; see
+*ProviderCallMetadata Unit Design*.
 
 **A bounded correction, with no untrusted text in it.** When the typed form finds the reply invalid it asks
 for a correction in the same session, a limited number of times. The correction message is built from fixed
-templates and schema names, never from the input or the reply, so nothing an attacker planted in the input
+templates and declared names, never from the input or the reply, so nothing an attacker planted in the input
 can travel round the loop. The one exception is a message from the caller's own business rule, which is the
 caller's responsibility.
 
-**Schema and validation live elsewhere.** How the schema is derived from a type, and how a reply is checked
-against it, belong to the structured-output units; see *StructuredOutput Unit Design*, *StructuredOutputSchema
-Unit Design* and *StructuredOutputValidation Unit Design*. This unit orchestrates them.
+**Contract and validation live elsewhere.** How the strict contract and schema are built from a type, and how
+a reply is read against it, belong to the structured-output units; see *StructuredOutput Unit Design*,
+*StructuredOutputContract Unit Design* and *StructuredOutputValidation Unit Design*. This unit orchestrates
+them.
 
 **The API is 0.x.** It may change in a later 0.x release; nothing here is a stable 1.0 contract.
 
@@ -59,16 +62,17 @@ creating the session.
 
 **Algorithm:**
 
-1. Reject a null factory, instructions or input. Take the options, or the default instance when none, and
-   validate them; an out-of-range option is refused here, before a session exists.
-2. Check the options against the factory's declared capabilities, `factory.Capabilities`: an option it does not
-   honor is refused with `ProviderOptionNotSupportedException`, and a value outside a declared limit with
-   `ArgumentOutOfRangeException`. No session exists yet, so none is created and nothing is sent.
+1. Reject a null factory, instructions or input. Take the options, or the default instance when none.
+2. Prepare the options against the factory's declared capabilities, `factory.Capabilities.Prepare`: an invalid
+   value is refused with `ArgumentOutOfRangeException`, an option it does not honor with
+   `ProviderOptionNotSupportedException`, and a value outside a declared limit with
+   `ArgumentOutOfRangeException`. No session exists yet, so none is created and nothing is sent. The result is
+   the snapshot to send.
 3. Create a session from a seed carrying the instructions, an empty tool list and no history. Blank
    instructions are seeded as null, so an adapter adds no empty system message.
-4. In a scope that always disposes the session: check the options against the session's own capabilities and
-   refuse any option it does not honor (defense in depth; it fires only for a session narrower than its
-   factory); send the input with the options, passing the cancellation token; return the turn's text and
+4. In a scope that always disposes the session: send the input with the prepared options, passing the
+   cancellation token (the session prepares them again against its own capabilities and refuses any option it
+   does not honor, which fires only for a session that disagrees with its factory); return the turn's text and
    metadata.
 
 **Preconditions:** `factory`, `instructions` and `input` are not null. The instructions are the application's,
@@ -84,42 +88,38 @@ an option the factory declares unsupported no session was created either.
 **Algorithm:**
 
 1. Reject a null factory, instructions or input. Use default structured-output options when none are given.
-   Validate the call options, and refuse with `ArgumentException` naming `options` when they already set a
-   response format: the typed call owns it.
-2. Derive the schema from `T` with the caller's serializer options. A type outside the supported subset is
-   refused here, before a session exists.
-3. Compose the instructions: the application's text, trimmed, then a block that asks for one JSON value
+   Refuse with `ArgumentException` naming `options` when they already set a response format other than free
+   text: the typed call owns it.
+2. Build the strict contract for `T` with the caller's serializer options and schema name. A type that is not
+   a JSON object, an unusable member or an invalid explicit schema name is refused here, before a session
+   exists.
+3. Choose the mode from the factory's capabilities, before any session exists. A preference of `Native` is
+   `Native` and of `Prompt` is `Prompt`; with `Auto`, `Native` is chosen when the factory declares
+   `JsonSchemaResponse`, otherwise `Prompt`.
+4. Prepare the options against the factory's capabilities, again before any session exists. For `Native`, the
+   response format is first set to the contract's schema format, so a preference of `Native` against a factory
+   that does not declare `JsonSchemaResponse` is refused with `ProviderOptionNotSupportedException` naming
+   it. For `Prompt`, the options carry no JSON response format. Any other option the factory does not honor,
+   or any value outside a declared limit, is refused here too. Nothing has been created or sent.
+5. Compose the instructions: the application's text, trimmed, then a block that asks for one JSON value
    conforming to the schema, with the schema text. When the application's text is blank the block stands
    alone. The input is not part of this text.
-4. Choose the mode from the factory's capabilities, before any session exists. `Native` is chosen when the
-   factory declares `JsonSchemaResponse` and the preference is not `Prompt`; otherwise `Prompt`. A preference of
-   `Native` against a factory that does not declare it is refused with `ProviderOptionNotSupportedException`
-   naming `JsonSchemaResponse`; no session has been created and nothing has been sent.
-5. For `Native`, set the response format to a schema format with the derived schema, name and description. Check
-   the resulting options against the factory's capabilities and refuse any not honored, or any value outside a
-   declared limit, again before any session exists.
-6. Create the tool-free session from the composed instructions, as above. In a scope that always disposes it,
-   check the resulting options against the session's own capabilities as defense in depth: a session narrower
-   than its factory still refuses, and is disposed, with nothing sent.
-7. Loop over attempts. Before each, observe cancellation. Send the current message with the options; stamp the
-   turn's metadata with the mode; validate the reply against the schema, the serializer options and the caller's
-   business rule; record an attempt holding the index, the reply text, the metadata and the errors. When there
-   are no errors, return the value with the reply text, the metadata and every attempt. When the number of
-   corrections made has reached the configured maximum, throw `StructuredOutputException` carrying every
-   attempt. Otherwise the next message is the fixed correction text built from the errors, which
-   *StructuredOutputValidation Unit Design* bounds in size, and the loop repeats.
+6. Create the tool-free session from the composed instructions, as above, and enter a scope that always
+   disposes it.
+7. Loop over attempts. Before each, observe cancellation. Send the current message with the prepared options;
+   stamp the turn's metadata with the mode; validate the reply with `StructuredOutputValidation` against the
+   contract and the caller's business rule; record an attempt holding the index, the reply text, the metadata
+   and the errors. When there are no errors, return the value with the reply text, the metadata and every
+   attempt. When the number of corrections made has reached the configured maximum, throw
+   `StructuredOutputException` carrying every attempt. Otherwise the next message is the fixed correction text
+   built from the errors, which *StructuredOutputValidation Unit Design* bounds in size, and the loop repeats.
 
-**Preconditions:** As above; the type is within the supported subset.
+**Preconditions:** As above; the type is a JSON object the contract accepts.
 
 **Postconditions:** A session, when one was created, has been disposed. Every attempt is recorded with the
 metadata of its own call, including the mode. The maximum number of corrections is 2 by default and is
 range-checked from 0 to 10 by the structured-output options, so a value of 0 means the first reply must be
 valid.
-
-#### ChooseMode(capabilities, preference)
-
-Private helper that returns `Native` or `Prompt` as in step 4 and throws when `Native` is required and not
-honored. It reads the factory's capabilities, so it needs no session.
 
 ### Error Handling
 
@@ -128,10 +128,11 @@ honored. It reads the factory's capabilities, so it needs no session.
 | Null factory, instructions or input | `ArgumentNullException`, before a session is created |
 | An option out of range | `ArgumentOutOfRangeException`, before a session is created |
 | A typed call whose options set a response format | `ArgumentException` naming `options`, before a session |
-| A type outside the supported schema subset | `NotSupportedException`, before a session is created |
+| A type that is not a JSON object, or has an unusable member | `NotSupportedException`, before a session |
+| An explicit schema name providers would refuse | `ArgumentException`, before a session |
 | An option or native mode the factory lacks | `ProviderOptionNotSupportedException`; no session, nothing sent |
 | A value outside a limit the factory declares | `ArgumentOutOfRangeException`; no session, nothing sent |
-| An option only a narrower session refuses | The same exceptions; session disposed, nothing sent |
+| An option only a session that disagrees with its factory refuses | The same; session disposed, nothing sent |
 | No attempt produced a valid reply | `StructuredOutputException` carrying every attempt; counts only |
 | Cancellation | `OperationCanceledException`, also between attempts |
 | Failure inside the session or the provider | Propagates unchanged |
@@ -142,13 +143,13 @@ The session is disposed in every case where one was created.
 
 - **ProviderSession** — supplies `IProviderSessionFactory` and its `Capabilities`, `IProviderSession`,
   `ProviderSessionSeed` and `ProviderTurn`; see *ProviderSession Unit Design*.
-- **ProviderCallOptions** — supplies the options, the capabilities and limits check and the schema response
-  format; see *ProviderCallOptions Unit Design*.
+- **ProviderCallOptions** — supplies the options, `ProviderCapabilities.Prepare` and the limits; see
+  *ProviderCallOptions Unit Design*.
 - **ProviderCallMetadata** — supplies the metadata each result carries and the `StructuredOutputMode` stamped
   on each attempt; see *ProviderCallMetadata Unit Design*.
-- **StructuredOutput**, **StructuredOutputSchema** and **StructuredOutputValidation** — supply the options,
-  attempt and result types, the schema derivation, and the reply validation and correction text; see their
-  unit designs.
+- **StructuredOutput**, **StructuredOutputContract** and **StructuredOutputValidation** — supply the options,
+  attempt and result types, the strict contract and schema, and the reply validation and correction text; see
+  their unit designs.
 
 ### Callers
 

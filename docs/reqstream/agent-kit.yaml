@@ -171,8 +171,8 @@ sections:
           most hostile input can change only the words that come back. It is made auditable rather
           than merely safe: options are never silently ignored, every call records provider, model,
           tokens (or that none were reported), finish reason, timing and the options it ran with, and a
-          structured reply is checked against a strict schema, with a bounded correction loop whose
-          messages are built only from fixed text and schema names.
+          structured reply is read against a strict contract, with a bounded correction loop whose
+          messages are built only from fixed text and declared names.
 
           What each adapter can guarantee at its provider is stated by that adapter; the user guide's
           section on tool-free calls and untrusted input says, per adapter, what is and is not
@@ -184,7 +184,7 @@ sections:
           - AgentKitCore-StructuredOutput-ValidatedAndCorrectedWithoutUntrustedText
           - AgentKitAgentsChatClient-SingleCall-ToolFreeAndOptionsHonoredOrRefused
           - AgentKitAgentsChatClient-SingleCall-AuditableMetadataAndOptionalUsage
-          - AgentKitAgentsOllama-CallMetadata-NamesTheAnsweringModelAndCarriesTheSeedFaithfully
+          - AgentKitAgentsOllama-CallMetadata-ObservesTheCatalogAndCarriesTheSeedFaithfully
           - AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified
           - AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAuditable
         tests:

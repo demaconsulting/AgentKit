@@ -30,23 +30,25 @@ asks a factory for replacements.
 
 `IProviderSession` is one live provider conversation and inherits `IAsyncDisposable`. It answers
 `CurrentUsage` — how much of its provider's window it occupies and out of how much —
-without contacting the provider. It also declares two members with default implementations, so an
-adapter written before per-call options existed keeps compiling:
+without contacting the provider. It also requires per-call options to be honored or refused:
 
-- **`Capabilities`** (`ProviderCapabilities`) — The per-call options the session honors. The default
-  declares none, under the provider name `unknown`.
-- **`SendAsync(string, ProviderCallOptions, CancellationToken)`** — Sends a message with per-call
-  options. The default refuses any option that is set and otherwise forwards to the original
-  `SendAsync`.
+- **`Capabilities`** (`ProviderCapabilities`) — Abstract. The per-call options the session honors: the same
+  profile its factory declares.
+- **`SendAsync(string, ProviderCallOptions, CancellationToken)`** — Abstract. Sends a message with per-call
+  options, preparing them through `Capabilities` before anything is sent.
+- **`SendAsync(string, CancellationToken)`** — A default member that forwards to the option-aware send with
+  `ProviderCallOptions.Default`; an implementation does not override it. An implementing class that has a
+  public constructor and is held by its concrete type repeats it, because a default interface member is not
+  reachable through the class.
 
-`IProviderSessionFactory` creates a live provider session from a seed. It also declares one member with a
-default implementation:
+`IProviderSessionFactory` creates a live provider session from a seed. It also requires one declaration:
 
-- **`Capabilities`** (`ProviderCapabilities`) — The per-call options, and the value limits, the sessions this
-  factory creates honor, readable **without creating a session or doing any I/O**. The default declares none,
-  under the provider name `unknown`. A declaration is never wider than the sessions' own, and a fact only
-  learned at run time (such as a runtime version) must be known to the factory when it is constructed or be
-  left undeclared. It lets `ProviderCompletion` refuse an unsupported option before any session is created.
+- **`Capabilities`** (`ProviderCapabilities`) — Abstract. The per-call options, and the value limits, the
+  sessions this factory creates honor, readable **without creating a session or doing any I/O**. A composition
+  that honors nothing declares `ProviderCapabilities.None` explicitly. A declaration is never wider than the
+  sessions' own, and a fact only learned at run time (such as a runtime version) must be known to the factory
+  when it is constructed or be left undeclared. It lets `ProviderCompletion` refuse an unsupported option
+  before any session is created.
 
 ### Key Methods
 
@@ -79,41 +81,39 @@ never null.
 
 #### IProviderSession.SendAsync(string message, CancellationToken cancellationToken)
 
-**Purpose:** Send one message to the provider and return the provider turn.
+**Purpose:** Send one message with no per-call options.
 
-**Algorithm:** Adapter-specific. The implementation should include any tool calls and results in the
-returned entries so the engine's transcript matches the provider conversation.
+**Algorithm:** Forward to the option-aware send with `ProviderCallOptions.Default`.
 
 **Preconditions:** `message` is not null and the provider session has not been disposed.
 
-**Postconditions:** On success, the provider session has accepted the turn and the returned
-`ProviderTurn` describes it.
+**Postconditions:** As for the option-aware send, with no option set.
 
 #### IProviderSession.SendAsync(string message, ProviderCallOptions options, CancellationToken cancellationToken)
 
-**Purpose:** Send one message with per-call options. An option is honored or refused, never ignored.
+**Purpose:** Send one message with per-call options and return the provider turn. An option is honored or
+refused, never ignored.
 
-**Algorithm:** An adapter that honors options declares them through `Capabilities` and implements this
-member, refusing any option outside the declaration with `ProviderOptionNotSupportedException` before
-it sends. The default implementation, which every adapter written before options existed inherits,
-honors none: it rejects a null message or options, checks the options against `Capabilities` — which is
-empty under the provider name `unknown` — and throws `ProviderOptionNotSupportedException` when any
-option is set; with none set it forwards to `SendAsync(message, cancellationToken)`.
+**Algorithm:** Adapter-specific. An adapter declares the options it honors through `Capabilities` and
+prepares every call with `ProviderCapabilities.Prepare` before it sends, which refuses an undeclared option
+with `ProviderOptionNotSupportedException` and an invalid or out-of-range value with
+`ArgumentOutOfRangeException`. The implementation should include any tool calls and results in the returned
+entries so the engine's transcript matches the provider conversation.
 
 **Preconditions:** `message` and `options` are not null; the session has not been disposed.
 
-**Postconditions:** On success, the returned turn describes the exchange and carries its metadata. On
-a refusal nothing was sent, so the call can be repeated without the option.
+**Postconditions:** On success, the provider session has accepted the turn and the returned turn describes
+the exchange and carries its metadata. On a refusal nothing was sent, so the call can be repeated without the
+option.
 
 #### IProviderSession.Capabilities
 
 **Purpose:** Declare which per-call options the session honors.
 
-**Algorithm:** Adapter-specific. The default returns `ProviderCapabilities.None("unknown")`, so an
-adapter that does not know about options refuses every one instead of ignoring it.
+**Algorithm:** Adapter-specific. The session holds the same immutable profile as its factory.
 
-**Postconditions:** The declaration is what callers, including the completion API, check options
-against before sending.
+**Postconditions:** The declaration is what the session prepares each call against, and what callers,
+including the completion API, check options against.
 
 #### IProviderSession.CurrentUsage
 
@@ -138,13 +138,13 @@ overhead and the conversation all come from it, the rotation trigger is computed
 factory creates honor.
 
 **Algorithm:** Adapter-specific, and answered from what the factory already knows: reading it must not create a
-session, send anything, block or do I/O. The default returns `ProviderCapabilities.None("unknown")`, so a
-factory written before this member existed refuses every option instead of ignoring it, and still serves a
-plain call.
+session, send anything, block or do I/O. A factory about which nothing is known declares
+`ProviderCapabilities.None`, so it refuses every option instead of ignoring it, and still serves a plain call.
 
 **Postconditions:** The declaration is what the completion API checks options against before it creates a
-session. It must not name an option, or a range, its sessions would refuse; a session may be narrower and then
-still refuses what it does not honor.
+session. It must not name an option, or a range, its sessions would refuse; the factory passes its one
+immutable profile to every session it creates. A session whose own profile is narrower still refuses what it
+does not honor.
 
 #### IProviderSessionFactory.CreateAsync(ProviderSessionSeed seed, CancellationToken cancellationToken)
 
@@ -162,8 +162,8 @@ disposed by the caller.
 - **Null tools, history, response text, message or seed** — `ArgumentNullException` propagates.
 - **Null entry inside tools, history or turn entries** — `ArgumentException` propagates.
 - **Option the session does not honor** — `ProviderOptionNotSupportedException` propagates, before
-  anything is sent; the default `SendAsync` with options throws it for every set option. A value outside a
-  range the declaration allows throws `ArgumentOutOfRangeException` the same way.
+  anything is sent. A value outside a range the declaration allows throws `ArgumentOutOfRangeException` the
+  same way.
 - **Option the factory does not honor** — refused by the caller from `IProviderSessionFactory.Capabilities`
   before any session is created, with the same exceptions.
 - **Disposed provider session** — The adapter throws `ObjectDisposedException`.
@@ -177,10 +177,11 @@ disposed by the caller.
   figures from a native API, counting against a window it was told once, or estimating and owning
   that choice.
 - The seed history is most-stable-first: coarse records first, then verbatim turns.
-- Options are honored or refused, never ignored. The interface members added for per-call options have
-  default implementations that honor nothing, so an existing adapter keeps compiling and fails safe. That
-  holds for the factory's `Capabilities` as for the session's.
-- A factory's `Capabilities` is never wider than its sessions' and needs no session and no I/O to read.
+- Options are honored or refused, never ignored. `Capabilities` and the option-aware `SendAsync` are required
+  members, so an implementer cannot leave options out and silently drop one. The send without options only
+  forwards the default options.
+- A factory's `Capabilities` is never wider than its sessions' and needs no session and no I/O to read; the
+  factory and its sessions share one profile instance.
 - The interface API is 0.x. Its members may change in a later 0.x release; no stable 1.0 contract is
   claimed.
 

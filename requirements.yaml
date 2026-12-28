@@ -40,7 +40,7 @@ includes:
   - docs/reqstream/agent-kit-core/provider-call-metadata.yaml
   - docs/reqstream/agent-kit-core/provider-completion.yaml
   - docs/reqstream/agent-kit-core/structured-output.yaml
-  - docs/reqstream/agent-kit-core/structured-output-schema.yaml
+  - docs/reqstream/agent-kit-core/structured-output-contract.yaml
   - docs/reqstream/agent-kit-core/structured-output-validation.yaml
   - docs/reqstream/agent-kit-core/provider-session.yaml
   - docs/reqstream/agent-kit-core/in-memory-provider-session.yaml

@@ -3,10 +3,9 @@
 ![AgentKit Core Structure](AgentKitCoreView.svg)
 
 The `ProviderCallOptions` unit holds the per-call options a caller may ask of a provider adapter and the
-mechanism that honors or refuses each one, and each value, before anything is sent. It comprises the
-`ProviderCallOption` enumeration, `ProviderResponseFormat` with its `ProviderResponseFormatKind`, the
-`ProviderCallOptions` record, `ProviderCapabilities`, `ProviderOptionLimits` and
-`ProviderOptionNotSupportedException`.
+single preparation that honors or refuses each option, and each value, before anything is sent. It comprises
+the `ProviderCallOption` enumeration, the `ProviderCallOptions` record, `ProviderCapabilities`,
+`ProviderOptionLimits` and `ProviderOptionNotSupportedException`.
 
 ### Purpose
 
@@ -17,18 +16,22 @@ with `ProviderOptionNotSupportedException` before anything is sent, so the call 
 option, or against an adapter that honors it, with no effect to undo.
 
 **A value is honored or refused, never narrowed.** Some providers honor an option only within a range that is a
-fact about the provider: an Ollama request carries its seed as a 32-bit integer, and the Copilot runtime
-accepts no AI-credit ceiling below a minimum. An adapter declares those ranges as `ProviderOptionLimits` beside
-the options, so they are checked by the same preflight, even before a session exists, and a value outside one
-is refused with `ArgumentOutOfRangeException` rather than clamped to fit, which would run a different call
-from the one recorded.
+fact about the provider: an Ollama request carries its seed as a 32-bit integer. An adapter declares those
+ranges as `ProviderOptionLimits` beside the options, so they are checked by the same preparation, even before a
+session exists, and a value outside one is refused with `ArgumentOutOfRangeException` rather than clamped to
+fit, which would run a different call from the one recorded.
+
+**One boundary prepares every call.** `ProviderCapabilities.Prepare` validates values, validates the response
+format, refuses undeclared options and applies the limits, and returns a normalized snapshot. Because a
+record's `with` expression bypasses a property's own checks, the options are checked on every call here rather
+than at construction.
+
+**A declaration, never an inference.** A profile is declared by the host or a provider-specific helper for the
+configured backend and model. Nothing is inferred from a provider's name or a client's type, and a
+composition nothing is declared for honors no option.
 
 **Free text is not an option.** Free text is what every provider produces by default. Asking for it needs no
-capability, so `ProviderCallOptions.Requested` never lists it, and the default instance needs nothing from
-any adapter.
-
-**The set of reply shapes is closed.** `ProviderResponseFormat` has a private constructor and exactly three
-forms, so an adapter can handle every one of them: free text, plain JSON, and JSON constrained to a schema.
+capability, and the default instance needs nothing from any adapter.
 
 **The API is 0.x.** The members of `ProviderCallOption` and `ProviderCallOptions` may grow or change in a
 later 0.x release. Nothing here is a stable 1.0 contract.
@@ -36,114 +39,79 @@ later 0.x release. Nothing here is a stable 1.0 contract.
 ### Data Model
 
 `ProviderCallOption` — an enumeration naming one thing a caller can ask of a single call: `MaxOutputTokens`,
-`Temperature`, `Seed`, `JsonResponse`, `JsonSchemaResponse`, `MaxToolTurns` and `MaxAiCredits`.
-
-`ProviderResponseFormatKind` — `Text`, `Json` or `JsonSchema`.
-
-`ProviderResponseFormat` — an abstract record with a private-protected constructor:
-
-- **`Kind`** (`ProviderResponseFormatKind`) — Which reply shape is asked for.
-- **`Text`** and **`Json`** — The shared free-text and plain-JSON instances, which carry no data.
-- **`JsonSchema(name, schema, description, strict)`** — Creates a `JsonSchemaFormat`.
-- **`JsonSchemaFormat`** — A sealed nested record carrying `Name`, `Schema` (a cloned `JsonElement`),
-  `Description` (`string?`) and `Strict` (`bool`, true by default).
+`Temperature`, `Seed`, `JsonResponse`, `JsonSchemaResponse` and `MaxToolTurns`.
 
 `ProviderCallOptions` — an immutable sealed record; every member is optional:
 
 - **`MaxOutputTokens`** (`int?`) — Ceiling on generated tokens.
 - **`Temperature`** (`float?`) — Sampling temperature.
 - **`Seed`** (`long?`) — Sampling seed.
-- **`ResponseFormat`** (`ProviderResponseFormat`) — Reply shape; free text by default.
+- **`ResponseFormat`** (`ChatResponseFormat`) — The reply shape, the Microsoft.Extensions.AI response format:
+  `ChatResponseFormat.Text` by default, `ChatResponseFormat.Json`, or a JSON schema from
+  `ChatResponseFormat.ForJsonSchema`.
 - **`MaxToolTurns`** (`int?`) — Ceiling on tool-calling rounds.
-- **`MaxAiCredits`** (`double?`) — Ceiling on AI credits. Honored only by a provider whose request carries a ceiling.
-  A provider whose ceiling belongs to the session rather than the request (Copilot) does not declare it, so it is
-  refused before any session is created; that provider takes the ceiling once at session creation and reports it in
-  the effective options of every call.
 - **`Default`** — The shared instance that asks for nothing.
-- **`Requested`** (`IReadOnlyList<ProviderCallOption>`) — The options this instance sets.
 
 `ProviderCapabilities` — an immutable sealed class holding **`Provider`** (`string`, for messages and audit
 records), **`Supported`** (`IReadOnlySet<ProviderCallOption>`, a frozen copy of what was declared) and
-**`Limits`** (`ProviderOptionLimits`, `ProviderOptionLimits.None` unless declared).
+**`Limits`** (`ProviderOptionLimits`, with no narrowing limit unless declared).
 
-`ProviderOptionLimits` — an immutable sealed record of the value limits of the options an adapter honors:
+`ProviderOptionLimits` — an immutable sealed record of the value limits of the options an adapter honors, all
+inclusive:
 
 - **`MinSeed`** (`long`) — Lowest seed accepted; `long.MinValue` by default.
 - **`MaxSeed`** (`long`) — Highest seed accepted; `long.MaxValue` by default.
-- **`MinAiCredits`** (`double`) — Lowest AI-credit ceiling accepted; 0 by default.
-- **`None`** — The shared instance that limits nothing beyond each option's own range.
+- **`MaxOutputTokens`** (`int?`) — Highest output-token ceiling accepted; null for none known.
+- **`MaxTemperature`** (`float?`) — Highest temperature accepted; null for none known.
 
 `ProviderOptionNotSupportedException` — a sealed `NotSupportedException` carrying **`Provider`** and
 **`Options`** (a read-only copy of the options refused).
 
 ### Key Methods
 
-#### ProviderCallOptions.Requested
-
-**Purpose:** List what the instance asks for, so it can be compared with what an adapter honors.
-
-**Algorithm:** Build a new list in declaration order: the maximum output tokens, the temperature and the seed
-when set; then `JsonResponse` for a plain-JSON format or `JsonSchemaResponse` for a schema format; then the
-maximum tool turns and the maximum AI credits when set. A free-text format adds nothing. A zero temperature
-or seed counts as set.
-
-**Postconditions:** A fresh list, in order; empty for the default instance.
-
-#### ProviderCallOptions.Validate()
-
-**Purpose:** Refuse a value no provider could honor.
-
-**Algorithm:** Throw `ArgumentOutOfRangeException` naming the option when the response format is null, the
-output token ceiling is not positive, the temperature is negative or not finite, the tool-turn ceiling is
-below one, the AI-credit ceiling is not positive or not finite, or when a JSON-schema response
-format has a blank name, a name outside `[A-Za-z0-9_-]` or longer than 64 characters, or a schema that is not a
-JSON object. The format is public, so it can be built
-without `JsonSchema` (its constructor, or a `with` expression), and the factory method's checks are
-repeated here so such a format is refused before any session is created. A zero temperature and a zero seed
-are valid.
-
-**Preconditions:** None. Because a record's `with` expression bypasses a property's own checks, an adapter
-and the completion API call this on every call rather than relying on construction.
-
-**Postconditions:** Every option that is set is within the range it is defined for.
-
-#### ProviderResponseFormat.JsonSchema(string name, JsonElement schema, string? description, bool strict)
-
-**Purpose:** Build the schema reply shape.
-
-**Algorithm:** Reject a blank name and a name that is longer than 64 characters or has a character outside
-`[A-Za-z0-9_-]` (the alphabet and length `StructuredOutputSchema` sanitizes to), reject a schema that is not a JSON
-object, and return a
-`JsonSchemaFormat` holding a clone of the schema so it does not depend on the caller's document.
-
-**Postconditions:** A format whose `Kind` is `JsonSchema`.
-
 #### ProviderCapabilities(string provider, IEnumerable&lt;ProviderCallOption&gt; supported, ProviderOptionLimits? limits)
 
 **Purpose:** Declare the options one adapter honors, and the value limits it honors them within.
 
-**Algorithm:** Reject a blank provider name and a null option set. Take the limits, or `ProviderOptionLimits.None`
-when none; reject, with `ArgumentOutOfRangeException` naming `limits`, a minimum seed above the maximum seed
-and a minimum AI-credit ceiling that is negative or not finite. Store the name, a frozen set of the options and
-the limits. `ProviderCapabilities.None(provider)` declares an empty set.
+**Algorithm:** Reject a blank provider name and a null option set. Take the limits, or a default
+`ProviderOptionLimits` when none; reject, with `ArgumentOutOfRangeException` naming `limits`, a minimum seed
+above the maximum seed, a non-positive output-token limit, and a temperature limit that is negative or not
+finite. Store the name, a frozen set of the options and the limits. `ProviderCapabilities.None(provider)`
+declares an empty set.
 
-#### ProviderCapabilities.Supports, Unsupported and ThrowIfUnsupported
+#### ProviderCapabilities.Supports
 
-**Purpose:** Check a call's options against the declaration.
+**Purpose:** Report whether one option is declared.
 
-**Algorithm:** `Supports` reports whether one option is in the set. `Unsupported(options)` returns the
-options from `options.Requested` that are not in the set, in declaration order; it rejects null options.
-`ThrowIfUnsupported(options)` works in two stages, in this order:
+**Algorithm:** Whether the option is in the frozen set.
 
-1. Undeclared options are refused first, with `ProviderOptionNotSupportedException` for the provider and
-   those options.
-2. The declared ones are then checked against `Limits`: a seed outside `MinSeed` to `MaxSeed`, or an AI-credit
-   ceiling below `MinAiCredits`, throws `ArgumentOutOfRangeException` naming `options`, carrying the offending
-   value as the actual value, and stating the provider, the bounds and that nothing was sent; for a seed it
+#### ProviderCapabilities.Prepare(ProviderCallOptions options)
+
+**Purpose:** Validate a call's options against the declaration and return the normalized snapshot to send.
+
+**Algorithm:** The steps run in this order, with no I/O and no session:
+
+1. Reject null options with `ArgumentNullException`.
+2. Validate each value, throwing `ArgumentOutOfRangeException` whose parameter name is the option: a
+   non-positive token ceiling, a negative or non-finite temperature, fewer than one tool turn. A temperature of
+   zero and a seed of zero are valid.
+3. Validate the response format and clone it. A null format is refused. A free-text or other non-JSON format is
+   returned as it is and needs no capability. A plain-JSON format needs `JsonResponse`. A JSON-schema format
+   needs `JsonSchemaResponse`; its name defaults to `response` when it carries none, and must be 1 to 64
+   characters from `[A-Za-z0-9_-]` (an explicit invalid or blank name is refused, not replaced), and its schema
+   must be a JSON object; the schema is cloned, so the document it was built from may be disposed afterwards.
+   Violations throw `ArgumentOutOfRangeException` naming `ResponseFormat`.
+4. Collect the options the call asks for, in declaration order, and throw
+   `ProviderOptionNotSupportedException` for the provider and every one the set lacks.
+5. Check the declared options against `Limits`: a seed outside `MinSeed` to `MaxSeed`, an output-token ceiling
+   above `MaxOutputTokens`, or a temperature above `MaxTemperature` throws `ArgumentOutOfRangeException`
+   naming the option, carrying the offending value, and stating the provider and the bound; for a seed it
    also says the seed is refused, never narrowed.
+6. Return the options with the cloned response format.
 
 **Postconditions:** On a throw, nothing has been sent; the call asked for something this adapter does not do,
-or for a value it cannot honor. The value is never changed.
+or for a value it cannot honor. The value is never changed. On success the returned options are an
+independent snapshot.
 
 #### ProviderOptionNotSupportedException(string provider, IReadOnlyList&lt;ProviderCallOption&gt; options)
 
@@ -158,27 +126,25 @@ appears in the message.
 
 | Condition | Handling |
 | --- | --- |
-| A numeric option out of range, or a null or bad response format | `ArgumentOutOfRangeException` from `Validate` |
-| A blank or invalid schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
+| A value out of range, a null response format, or a bad schema | `ArgumentOutOfRangeException` from `Prepare` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
-| Limits with a minimum seed above the maximum, or a bad credit minimum | `ArgumentOutOfRangeException` |
+| Limits that contradict themselves or are not positive | `ArgumentOutOfRangeException` |
 | An empty option list given to the exception | `ArgumentException` from the constructor |
-| A call asking for an option the adapter does not honor | `ProviderOptionNotSupportedException` |
-| A seed or credit ceiling outside the declared limits | `ArgumentOutOfRangeException`; value never narrowed |
+| An option the adapter does not honor | `ProviderOptionNotSupportedException` |
+| A seed, token ceiling or temperature beyond a limit | `ArgumentOutOfRangeException`; never narrowed |
 
 ### Dependencies
 
-This unit depends on no other software unit. It uses only `System.Text.Json` (`JsonElement`) and the .NET base
-class library.
+This unit depends on no other software unit. It uses `ChatResponseFormat` from
+Microsoft.Extensions.AI.Abstractions, `System.Text.Json` (`JsonElement`) and the .NET base class library.
 
 ### Callers
 
 - **ProviderSession** — `IProviderSession.Capabilities` and `IProviderSessionFactory.Capabilities` return a
-  `ProviderCapabilities`, and the default `SendAsync` with options refuses any option it is given; see
-  *ProviderSession Unit Design*.
-- **ProviderCallMetadata** — records the options a call actually ran with; see *ProviderCallMetadata Unit
-  Design*.
-- **ProviderCompletion** — validates the options, checks them, and their limits, against the factory's
-  capabilities before any session is created and against the session's after, and sets the schema response
-  format for a structured call; see *ProviderCompletion Unit Design*.
-- **Provider adapters** — declare their capabilities and limits and call `ThrowIfUnsupported` before sending.
+  `ProviderCapabilities`, and a session prepares each call through it; see *ProviderSession Unit Design*.
+- **ProviderCallMetadata** — records the options a call requested and the options the adapter sent; see
+  *ProviderCallMetadata Unit Design*.
+- **ProviderCompletion** — prepares the options against the factory's capabilities before any session is
+  created and against the session's after, and sets the schema response format for a structured call; see
+  *ProviderCompletion Unit Design*.
+- **Provider adapters** — declare their capabilities and limits, and prepare each call before sending.

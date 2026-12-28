@@ -50,32 +50,50 @@ sections:
 
           - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsStreamedUsage
             title: >-
-              The unit shall take the prompt size from the usage a streamed answer carries, and
-              shall pass every update through unchanged.
+              The unit shall take the prompt size from the usage a streamed answer carries, shall
+              record nothing else about a streamed answer, and shall pass every update through
+              unchanged.
             justification: |
               A streaming provider reports usage as one more update in the sequence rather than on a
               response, so a decorator that read only responses would record nothing for a streamed
-              answer and leave a session unable to tell when its window was filling. Passing the
+              answer and leave a session unable to tell when its window was filling. The model,
+              finish reason, revision and catalog facts are recorded for whole responses only, so a
+              streamed answer is never given identity facts the stream did not state. Passing the
               updates through untouched is the other half of the same obligation: this unit observes
               a conversation rather than participating in it, and one that consumed what it read
               would leave its caller with an answer missing its content.
             tests:
               - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsTheStreamedUsageAndPassesUpdatesThrough
+              - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsOccupancyOnly
 
           - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
             title: >-
-              The unit shall keep the model identifier, finish reason and stamped model version of
-              the most recent response, whole-response or streamed, replacing them with every
+              The unit shall keep the model identifier, finish reason, stamped model version and
+              catalog observation of the most recent whole response, replacing them with every
               response and clearing them with the prompt size.
             justification: |
               The tool-invoking layer above this unit merges the responses of a turn, so the model
-              that answered, why it stopped and the version a decorator stamped are only truthfully
-              read from the last raw response, which is visible here and nowhere above. The facts are
-              overwritten by every response, including with nothing, so they describe one request and
-              never a mixture of two, and they are cleared with the prompt size so a turn can never
-              report a fact left behind by the one before it - which, in an audit record, would name
-              the wrong model.
+              that answered, why it stopped, the version a decorator stamped and the catalog
+              observation it made are only truthfully read from the last raw response, which is
+              visible here and nowhere above. The facts are overwritten by every response, including
+              with nothing, so they describe one request and never a mixture of two, and they are
+              cleared with the prompt size so a turn can never report a fact left behind by the one
+              before it - which, in an audit record, would name the wrong model.
             tests:
               - PromptSizeRecordingChatClient_GetResponse_KeepsTheLastRawResponseFactsAndForgetClearsThem
               - PromptSizeRecordingChatClient_GetResponse_LaterResponseNamingNothing_ReplacesTheEarlierFacts
-              - PromptSizeRecordingChatClient_GetStreamingResponse_RecordsModelAndFinishReason
+              - PromptSizeRecordingChatClient_GetResponse_CapturesTheCatalogObservationOfTheLastResponse
+
+          - id: AgentKitAgentsChatClient-PromptSizeRecordingChatClient-SumsTurnUsageOnlyWhenComplete
+            title: >-
+              The unit shall report the input and output tokens a turn's requests consumed as the sum
+              of the requests, reporting a counter only when every request of the turn reported it
+              and none when no request was made.
+            justification: |
+              The tool-invoking layer above this unit sums usage across a turn's requests and counts a
+              request that reported nothing as zero, so its total can silently understate what the
+              turn consumed. Summing here, where each request is seen, lets a counter any request
+              omitted be reported as not reported instead of as a partial subtotal that looks like a
+              total, which is what an audit of cost or usage cannot tolerate.
+            tests:
+              - PromptSizeRecordingChatClient_TurnUsage_IsNullWhenAnyRequestOmittedTheCounter

@@ -3,86 +3,98 @@
 #
 # These requirements describe the design-level behavior of the ProviderCallOptions unit: the
 # per-call options a caller may ask of a provider adapter, the declaration of the options an adapter
-# honors, the value limits of those options, and the refusal, before anything is sent, of an option or
-# value it does not honor.
+# honors, the value limits of those options, and the single preparation that validates a call's options
+# and refuses, before anything is sent, an option or value the adapter does not honor.
 
 sections:
   - title: AgentKitCore Requirements
     sections:
       - title: ProviderCallOptions Requirements
         requirements:
-          - id: AgentKitCore-ProviderCallOptions-ListsWhatIsRequested
+          - id: AgentKitCore-ProviderCallOptions-DefaultAsksForNothing
             title: >-
-              The unit shall ask for nothing by default and shall list the options an instance sets, in
-              declaration order, treating free text as the default reply shape rather than an option.
+              The unit shall ask for nothing by default, treating free text as the default reply shape
+              rather than an option, so that the default options are accepted by an adapter that
+              declares no option.
             justification: |
-              An adapter and the completion API decide what to honor or refuse from the list of options a
-              call sets, so the list has to be exact. The default instance must need no capability from
-              any adapter, and free text must not be listed, because a provider that cannot constrain its
-              reply still produces text; requiring a declaration for the default would refuse every call
-              to an adapter that declares nothing.
+              The default instance must need no capability from any adapter, and free text must not be
+              counted as an option, because a provider that cannot constrain its reply still produces
+              text; requiring a declaration for the default would refuse every plain call to an adapter
+              that declares nothing.
             tests:
-              - ProviderCallOptions_Default_RequestsNothing
-              - ProviderCallOptions_Requested_ListsEverySetOptionInOrder
+              - ProviderCapabilities_Prepare_DefaultOptions_NeedNoCapability
 
-          - id: AgentKitCore-ProviderCallOptions-RejectsOutOfRangeValues
+          - id: AgentKitCore-ProviderCallOptions-RejectsInvalidValues
             title: >-
-              The unit shall refuse, when validated, a numeric option outside its defined range, a null
-              response format, or a JSON-schema format with a blank name, a name outside the provider
-              alphabet [A-Za-z0-9_-] or longer than 64 characters, or a schema that is not a JSON
-              object however it was built, naming the offending option, and shall accept zero as a
-              temperature and as
-              a seed.
+              The unit shall refuse, when options are prepared, a numeric option outside its defined
+              range or a null response format, naming the offending option, and shall accept zero as a
+              temperature and as a seed.
             justification: |
-              A record's with expression bypasses any check on the property, so range checking is done on
-              demand and an adapter validates on every call. A value that no provider could honor, such as
-              a zero token ceiling or a negative temperature, would otherwise reach the provider or be
-              dropped by it. Zero is a meaningful temperature and seed, so it must read as set rather than
-              as unset. The schema format is a public record, so it can be built or copied without the
-              factory method that checks it; validation repeats those checks so a malformed format is
-              refused before any session is created rather than failing later in the provider. Providers
-              constrain the schema name to letters, digits, underscores and hyphens, at most 64 characters,
-              so a name outside that is refused here rather than by the provider after the session exists.
+              A record's with expression bypasses any check on the property, so every call is checked at
+              the one preparation boundary rather than at construction. A value that no provider could
+              honor, such as a zero token ceiling or a negative temperature, would otherwise reach the
+              provider or be dropped by it, and a refusal that names the option says what to correct.
+              Zero is a meaningful temperature and seed, so it must read as set rather than as unset.
             tests:
-              - ProviderCallOptions_Validate_OutOfRange_ThrowsNamingTheOption
-              - ProviderCallOptions_Validate_ZeroTemperatureAndSeed_AreValid
-              - ProviderCallOptions_Validate_NullResponseFormat_Throws
-              - ProviderCallOptions_Validate_JsonSchemaFormatBuiltDirectly_BreakingAnInvariant_Throws
-              - ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused
+              - ProviderCapabilities_Prepare_InvalidValues_RejectNamingTheOption
+              - ProviderCapabilities_Prepare_ZeroTemperatureAndSeed_AreValid
 
-          - id: AgentKitCore-ProviderCallOptions-ClosedResponseFormats
+          - id: AgentKitCore-ProviderCallOptions-ValidatesResponseFormat
             title: >-
-              The unit shall offer exactly three reply shapes, free text, plain JSON and JSON matching a
-              schema, and shall build the schema shape only from a valid name (letters, digits,
-              underscores and hyphens, 1 to 64 characters) and a JSON object.
+              The unit shall accept a JSON-schema response format only when it carries a JSON object and
+              an explicit name of letters, digits, underscores and hyphens, 1 to 64 characters, shall
+              name a schema that has none response, and shall require the matching capability for a
+              plain-JSON or JSON-schema format while free text needs none.
             justification: |
-              The set of shapes is closed so an adapter can handle every one of them. A schema that is
-              not a JSON object, or has no name, is not something any provider accepts, and refusing it
-              where the format is built names the mistake instead of leaving it to a provider error that
-              is attributed to the adapter.
+              The format is the library's own reuse of the standard chat response format, which can be
+              built without any check. A schema that is not a JSON object, or a name providers reject, is
+              refused here, naming the response format, rather than by the provider after a session
+              exists, and an explicit invalid name is refused rather than silently replaced because a
+              replaced name would record a call that was not made. An unnamed schema receives one fixed
+              default so every adapter sends the same name. Each non-text shape is an option the adapter
+              must declare, so a provider that cannot constrain its reply is not sent a constraint.
             tests:
-              - ProviderResponseFormat_JsonSchema_ValidatesAndCarriesTheSchema
-              - ProviderCallOptions_Validate_JsonSchemaName_AtTheBoundaries_IsAcceptedOrRefused
+              - ProviderCapabilities_Prepare_ExplicitSchemaName_IsValidatedNotReplaced
+              - ProviderCapabilities_Prepare_SchemaName_LengthBoundary
+              - ProviderCapabilities_Prepare_MissingSchemaName_DefaultsToResponse
+              - ProviderCapabilities_Prepare_NonObjectSchema_IsRejected
+              - ProviderCapabilities_Prepare_ResponseFormat_NeedsTheMatchingCapability
+
+          - id: AgentKitCore-ProviderCallOptions-PreparesAnIndependentSnapshot
+            title: >-
+              The unit shall return from preparation an independent copy of the options whose schema
+              does not depend on the caller's document, so that disposing the document after preparation
+              leaves the copy readable.
+            justification: |
+              A schema is commonly held by a document the caller disposes as soon as the options are
+              built. A prepared copy that still pointed into that document would fail later, in an adapter,
+              with an error that names nothing the caller did. Cloning the schema at the one boundary
+              every call passes through gives each adapter, and each audit record, a snapshot that stays
+              valid and cannot be changed under it.
+            tests:
+              - ProviderCapabilities_Prepare_SchemaFormat_IsClonedAndSurvivesDisposingTheSourceDocument
 
           - id: AgentKitCore-ProviderCallOptions-DeclaresWhatIsHonored
             title: >-
-              The unit shall let an adapter declare the options it honors under its provider name, shall
-              report the options a call asks for that the declaration lacks, in declaration order, and
-              shall reject a blank provider name or a missing option set.
+              The unit shall let an adapter declare the options it honors under its provider name as a
+              frozen set, shall accept exactly the declared options and refuse every other, and shall
+              reject a blank provider name or a missing option set.
             justification: |
               The declaration is what makes failing before sending possible: the caller's options are
-              checked against what the adapter said it honors, and every option outside that set is
-              found. An adapter that declares nothing honors nothing, so an adapter written without
-              knowing about options fails safe.
+              checked against what the adapter said it honors. A composition that declares nothing,
+              including one nothing is known about, honors nothing, so the safe answer needs no knowledge
+              of a provider's name or type. The set is frozen so a declaration cannot change after it was
+              relied on.
             tests:
-              - ProviderCapabilities_Unsupported_ListsOnlyTheOptionsNotHonored
-              - ProviderCapabilities_Constructors_RejectBadArguments
+              - ProviderCapabilities_Prepare_ExplicitProfile_AcceptsExactlyTheDeclaredOptions
+              - ProviderCapabilities_Supported_IsFrozen
+              - ProviderCapabilities_Constructor_RejectsBadArguments
 
           - id: AgentKitCore-ProviderCallOptions-RefusesBeforeSending
             title: >-
               The unit shall refuse a call asking for an option the adapter does not honor with a typed
               exception that names the provider and the options, never an option's value, and states that
-              nothing was sent.
+              nothing was sent, including for every non-default option when nothing is declared.
             justification: |
               An option is honored or refused, never silently ignored: a caller who asked for a seed, a
               token ceiling or a response shape and was not told it was dropped would be auditing a call
@@ -90,26 +102,26 @@ sections:
               the option or against another adapter, knowing there is no effect to undo, and carrying no
               value keeps a logged message free of anything the caller supplied.
             tests:
-              - ProviderCapabilities_ThrowIfUnsupported_NamesProviderAndOptionsOnly
+              - ProviderCapabilities_Prepare_UnknownProfile_RejectsEveryNonDefaultOption
+              - ProviderOptionNotSupportedException_NamesProviderAndOptionsOnly
 
           - id: AgentKitCore-ProviderCallOptions-DeclaresOptionLimits
             title: >-
               The unit shall let an adapter declare the value limits of the options it honors, a lowest
-              and highest seed and a lowest AI-credit ceiling, shall refuse a value outside a limit with
-              an out-of-range exception naming the option and the bounds and stating that nothing was
-              sent, without ever narrowing the value, shall check the limits only after reporting an
-              undeclared option, and shall reject limits that contradict themselves.
+              and highest seed, a highest output-token ceiling and a highest temperature, each inclusive,
+              shall refuse a value beyond a limit with an out-of-range exception naming the option and
+              the provider, without ever narrowing the value, shall check the limits only after reporting
+              an undeclared option, and shall reject limits that contradict themselves.
             justification: |
               Some providers honor an option only within a range that is a fact about the provider: an
-              Ollama request carries its seed as a 32-bit integer, and the Copilot runtime accepts no
-              credit ceiling below a minimum. A value outside the range, clamped or narrowed to fit,
-              would run a different call from the one recorded, so it is refused. Declaring the range
-              beside the supported set makes it checkable by the same preflight, before any session is
-              created. An undeclared option is reported first because it is the larger mistake, and
-              limits that cannot hold, such as a lowest seed above the highest, are refused where they
-              are declared rather than refusing every call later.
+              Ollama request carries its seed as a 32-bit integer. A value outside the range, clamped or
+              narrowed to fit, would run a different call from the one recorded, so it is refused.
+              Declaring the range beside the supported set makes it checkable by the same preparation,
+              before any session is created. An undeclared option is reported first because it is the
+              larger mistake, and limits that cannot hold, such as a lowest seed above the highest, are
+              refused where they are declared rather than refusing every call later.
             tests:
-              - ProviderCapabilities_Limits_SeedRange_AcceptsTheBoundsAndRefusesOutsideWithoutNarrowing
-              - ProviderCapabilities_Limits_MinAiCredits_RefusesBelowTheMinimum
-              - ProviderCapabilities_Limits_UndeclaredOptionIsReportedBeforeLimits
-              - ProviderCapabilities_Constructor_InvalidLimits_Throws
+              - ProviderCapabilities_Prepare_Seed_BoundsAreInclusive
+              - ProviderCapabilities_Prepare_OutputTokenAndTemperatureLimits_AreInclusive
+              - ProviderCapabilities_Prepare_UnsupportedIsReportedBeforeLimits
+              - ProviderCapabilities_Constructor_RejectsBadArguments

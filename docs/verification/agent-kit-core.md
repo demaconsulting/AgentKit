@@ -423,7 +423,7 @@ list includes the model-selection types — `ModelInfo` and its enumerations and
 `ModelSelection`, `ModelSettingsException` and `ModelSettingsChatClient`, and the call-contract and
 structured-output types — `ProviderCallOptions`, `ProviderCapabilities`, `ProviderCallMetadata`,
 `ProviderCompletionExtensions`, `CompletionResult`, `StructuredOutputOptions<T>`,
-`StructuredOutputSchema` and `StructuredOutputException` among them. The
+`StructuredOutputError` and `StructuredOutputException` among them. The
 companion test asserts deleted or internal compaction-core types are not exported, keeping the
 merged API boundary verifiable.
 

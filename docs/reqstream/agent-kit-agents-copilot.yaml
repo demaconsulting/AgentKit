@@ -615,9 +615,9 @@ sections:
         title: >-
           The library shall honor the per-call options Copilot can carry, refuse every other option
           before any model session is created and before anything is sent, and return with each call
-          metadata naming the provider, the model the runtime used, the runtime's version, the tokens
-          it counted or that none were reported, the finish reason, the timing and the options the
-          call ran with.
+          metadata naming the provider, the requested model, the model that answered as the runtime
+          reported it, the runtime's version, the tokens it counted or that none were reported, the
+          finish reason, the timing and the options the call ran with.
         justification: |
           The Copilot SDK has no maximum output tokens, temperature, seed or JSON setting on a
           request, so a call asking for one is refused rather than quietly run without it: a call
@@ -631,14 +631,14 @@ sections:
           on a runtime version verified to honor it, failing closed everywhere else because a runtime
           that ignores the field would leave the caller believing a single-turn call cannot loop. The
           credit ceiling is not a per-call option: the SDK's limit belongs to the session and can be
-          neither cleared nor restored per request, so a per-call ceiling would silently carry into
-          later calls. A per-call ceiling is therefore refused like any other option the SDK cannot
-          carry, and the ceiling is a session-creation option of the factory, applied once through the
-          session's creation options and reported as the effective ceiling of every call. A
+          neither cleared nor restored per request. It is a session-creation option of the factory,
+          applied once through the session's creation options and reported as the configured session
+          ceiling of every call. A
           structured reply on Copilot is requested in the instructions and validated afterwards, and
-          the metadata says so. The record states only what the runtime revealed: the model comes from
-          the usage events, the tokens are summed over the turn's model calls, and anything absent is
-          reported as absent.
+          the metadata says so. The record states only what the runtime revealed: the model that
+          answered comes from the usage events and is kept apart from the model requested and the
+          model the session selected, the tokens are summed over the turn's model calls and are
+          reported only when every call reported them, and anything absent is reported as absent.
         children:
           - AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
           - AgentKitAgentsCopilot-CopilotProviderSessionFactory-DeclaresCapabilitiesBeforeCreatingASession

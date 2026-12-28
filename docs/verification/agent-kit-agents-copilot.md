@@ -444,10 +444,10 @@ Verifies `AgentKitAgentsCopilot-SingleCall-NoToolsPostureIsVerified` and
 a factory given a session credit ceiling. The session the runtime was asked to create publishes no tool and has an empty
 allow-list with the shell built-ins excluded by name; the hostile text is not in the system message and is the only
 prompt sent. The result carries the answer and metadata naming the provider, the model the scripted usage event
-reported, the runtime version, the tokens it counted, the finish reason and the credit ceiling the session ran under,
+reported, the runtime version, the tokens it counted, the finish reason and the configured session credit ceiling,
 which rode the one creation request and was never set again. A second call that sets the output-token limit is refused
-with the typed exception naming it before any session is created, and so is a third that sets a per-call credit ceiling:
-the scripted runtime records no session configuration and no opened channel for either, so nothing was created and
+with the typed exception naming it before any session is created: the scripted runtime records no session
+configuration and no opened channel for it, so nothing was created and
 nothing was sent; only the first call's single session exists.
 
 **Test**: `ProviderCompletion_CompleteAsync_OnCopilot_UnsupportedOption_CreatesNoSessionAndSendsNothing`
@@ -456,8 +456,8 @@ Also verifies `AgentKitAgentsCopilot-SingleCall-OptionsHonoredOrRefusedAndAudita
 option Copilot cannot carry per call, run through `CompleteAsync` over the factory on a scripted runtime: each is
 refused with the typed exception naming it, and the runtime recorded no create request, no channel and no
 prompt. The refusal is read from the factory's declaration, built from the version the host's earlier
-`CopilotRuntime.StartAsync` already reported, so `CompleteAsync` started nothing. The per-call credit-ceiling and
-native-structured-output cases, the session-creation ceiling, and the declaration's version gate, are in
+`CopilotRuntime.StartAsync` already reported, so `CompleteAsync` started nothing. The
+native-structured-output case, the session-creation ceiling, and the declaration's version gate, are in
 *CopilotProviderSessionFactory Unit Verification Design*.
 
 ## Acceptance Criteria
@@ -482,7 +482,8 @@ configured retaining tool that does not deliver its preview and the page it name
 listed without a capability the application required, the automatic choice listed, or a session configured without the
 chosen model, effort or tier, any session created with no tools that exposes a tool or whose built-ins are not excluded
 by name, any option Copilot cannot carry that is accepted, that creates a session or that reaches the runtime, any
-credit ceiling that is not carried once on the creation request or is claimed on a call that was refused, any tool-turn
+credit ceiling that is not carried once on the creation request or is not reported as the configured session ceiling,
+any tool-turn
 limit declared on a runtime the gate does not verify, or any call metadata that records a figure the runtime did not
 report.
 

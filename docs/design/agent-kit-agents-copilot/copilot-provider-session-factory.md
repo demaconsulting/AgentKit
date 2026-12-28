@@ -146,18 +146,19 @@ rather than asserted.
   redacted; or null to redact token-shaped text only.
 - **`_runtimeVersion`** (`string?`) — The runtime's version (`runtime.RuntimeVersion`, or null when it
   reported none), handed to every session for its call metadata.
-- **`_honorsMaxToolTurns`** (`bool`) — Whether that version is verified to honor a per-request
-  tool-turn limit (`CopilotCli.HonorsMaxToolTurns`), handed to every session so it declares the
-  `MaxToolTurns` capability only where it holds. Fails closed: an empty or unreadable version is not
-  verified.
+- **`_requestedModelId`** (`string?`) — The model the host explicitly selected, by name or through the model
+  selection, or null when it selected none; handed to every session and reported as the call's requested model. It is
+  a request, never evidence of the model that answered.
 - **`_maxAiCredits`** (`double?`) — The AI-credit ceiling every session this factory creates is given at creation, or
-  null for none. Invariant: finite and at least `CopilotProviderSession.MinimumAiCredits` (30) when stated, refused
+  null for none (which does not mean unlimited). Invariant: finite and at least
+  `CopilotProviderSession.MinimumAiCredits` (30) when stated, refused
   at construction otherwise. A session-creation option, never a per-call one: the SDK's limit belongs to the session's
   accounting window and cannot be cleared or restored per request.
-- **`Capabilities`** (`ProviderCapabilities`) — The per-call options every session this factory creates
-  honors, declared before any session exists. Invariant: built in the constructor by
-  `CopilotProviderSession.CapabilitiesFor(_honorsMaxToolTurns)` — the same function each session uses — so it is
-  never wider than a session's: `MaxToolTurns` only on a verified runtime, and never `MaxAiCredits`.
+- **`Capabilities`** (`ProviderCapabilities`) — The one capability profile this factory shares with every session it
+  creates, declared before any session exists. Invariant: built once in the constructor by the private `ProfileFor`
+  from the verdict of the tool-turn gate (`CopilotCli.HonorsMaxToolTurns`; an empty or unreadable version is not
+  verified, so it fails closed): `MaxToolTurns` only on a verified runtime, and never the AI-credit ceiling. The same
+  immutable instance is passed to every session, so factory and sessions cannot disagree.
 - **`_timeProvider`** (`TimeProvider?`) — The clock timing each call; null for the system clock.
 - **`RecordOpening`**, **`RecordClosing`** (`const string`) — The fixed lines opening and closing a
   seeded record. Plain text rather than generated tokens, so the rendering is deterministic and a
@@ -184,8 +185,8 @@ checking it: only the runtime knows which models the signed-in user may use, so 
 is refused at session creation rather than here. Record the window ceiling through `Ceiling`, and the
 working directory without checking it: the runtime resolves it when a session is created. Record the
 selection, the runtime's sign-in (`runtime.SignIn`), which every session redacts its refusals
-with, the runtime's version with the verdict of the tool-turn gate on it, and the AI-credit ceiling, and build
-`Capabilities` from that verdict.
+with, the runtime's version, the requested model (the named model, else the selection's), and the AI-credit ceiling,
+and build `Capabilities` from the verdict of the tool-turn gate on the version.
 
 **Where the version comes from, and what starting the CLI means.** The runtime's version is the one the
 runtime's own status reported when the *host* called `CopilotRuntime.StartAsync`, which launches the CLI and starts
@@ -216,10 +217,10 @@ every existing positional call keeps binding to the parameter it always bound to
 `Execution.Limits.MaxAiCredits` on the creation options when a ceiling was given, and sets no limit otherwise, so
 the runtime applies it to a session that has used nothing and no turn can run before it is in force. Each session a
 rotation creates starts a fresh accounting window under the same ceiling. The factory hands the same value to the
-session, which reports it as the effective `MaxAiCredits` of every call. A runtime that refuses the creation
+session, which reports it as the `ConfiguredSessionMaxAiCredits` of every call. A runtime that refuses the creation
 (below its minimum, or for any other reason) fails the creation, relayed redacted like every open failure.
 The SDK also offers a later session-options update, which is deliberately not used: it cannot clear or restore a
-limit per request, so it could only make a per-call ceiling leak into later calls.
+limit per request, so it could not honor a ceiling set per call.
 
 **Preconditions:** `runtime` is not null and not disposed; any stated window ceiling is one or greater; any stated
 AI-credit ceiling is finite and at least 30; a model is named at most once and a window ceiling stated at most once.
@@ -233,7 +234,8 @@ AI-credit ceiling is finite and at least 30; a model is named at most once and a
 **Algorithm:** Reject a null opener, refuse an ambiguous selection and an unacceptable AI-credit ceiling as the public
 constructor does, and record the opener, the model, the ceiling, the working directory, the selection and the optional
 sign-in, runtime version, tool-turn verdict, clock and AI-credit ceiling (a test states each directly), and build
-`Capabilities` from the verdict exactly as the public constructor does. The SDK's session type is sealed with a
+`Capabilities` from the verdict exactly as the public constructor does. The model it records as requested is the
+named model, else the selection's. The SDK's session type is sealed with a
 non-public constructor and no virtual members, and its client type is sealed, so nothing above them can be exercised
 without a live runtime and credentials unless the opening of a session is injectable. See *Why a Turn-Channel Seam
 Exists* in *AgentKitAgentsCopilot System Design*.
@@ -250,13 +252,14 @@ Exists* in *AgentKitAgentsCopilot System Design*.
 **Algorithm:** Return the value built at construction. The property reads a field: it creates no session, does no I/O
 and contacts neither the runtime nor a model. Core reads it, in `CompleteAsync` and `CompleteAsync<T>`, to refuse an
 option that is not declared (`ProviderOptionNotSupportedException`) or a value outside its limits and to choose the
-structured-output mode, all before the factory is asked for a session. A per-call AI-credit ceiling is not declared, so
-it is refused here. A session's own check of the same declaration stays as the second line.
+structured-output mode, all before the factory is asked for a session. Core prepares the options once against this
+profile, so an AI-credit ceiling cannot be asked for per call, and a native structured-output preference is refused
+here because no schema mode is declared. A session's own preparation against the same profile stays as the second
+line.
 
 **Preconditions:** None.
 
-**Postconditions:** A declaration never wider than the sessions this factory creates, because both are built by
-`CopilotProviderSession.CapabilitiesFor`.
+**Postconditions:** The one profile instance every session this factory creates also publishes.
 
 #### CreateAsync(ProviderSessionSeed seed, CancellationToken cancellationToken)
 
@@ -271,9 +274,8 @@ standard error or an RPC error carrying the runtime's data, is relayed as a reda
 same kind, never the SDK's own exception; a clean cancellation passes unchanged. Then, under a
 guard, check cancellation once more and
 construct the provider session, handing it the composed history preamble so the first message it
-sends carries the record, the sign-in its refusals redact with, the runtime version, tool-turn
-verdict, clock and AI-credit ceiling its call metadata and
-capabilities need; on any failure, release the
+sends carries the record, the sign-in its refusals redact with, the capabilities profile, the runtime version,
+the requested model, clock and AI-credit ceiling its call metadata needs; on any failure, release the
 session that was opened and rethrow.
 
 **The order is what keeps nothing unowned.** Between the create request returning and the provider

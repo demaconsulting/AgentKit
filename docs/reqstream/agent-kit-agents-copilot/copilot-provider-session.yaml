@@ -242,29 +242,31 @@ sections:
           - id: AgentKitAgentsCopilot-CopilotProviderSession-DeclaresCapabilities
             title: >-
               The session shall declare the per-call options it honors — only the tool-turn limit, and
-              only on a runtime verified to honor it — and shall declare no other, the AI-credit
-              ceiling included.
+              only on a runtime verified to honor it — shall declare no other, and shall declare the
+              profile its factory declared, the same instance.
             justification: |
               A caller learns what an option will do from what the session declares, so a declaration
               must never promise more than the runtime delivers. The tool-turn limit is carried on
               the request and works only on a runtime that reads the field, so it is declared only on
               a version the library has verified, and fails closed otherwise. The Copilot SDK has no
-              setting for output tokens, temperature, seed or a JSON response, so none is declared.
+              setting for output tokens, temperature, seed or a JSON response, so none is declared,
+              and with no schema mode declared a native structured-output preference is refused.
               The AI-credit ceiling is the SDK session's: it can be neither cleared nor restored per
-              request, so a per-call ceiling cannot be honored truthfully and is never declared; it is
-              a session-creation option of the factory instead.
-              The session builds its declaration with the same function as the factory that creates
-              it, so the two cannot disagree.
+              request, so it is never a per-call option; it is a session-creation option of the
+              factory instead.
+              The factory builds one profile and hands that instance to every session it creates, so
+              the two cannot disagree.
             tests:
               - CopilotProviderSession_Capabilities_UnverifiedRuntime_DeclaresNoPerCallOption
-              - CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresMaxToolTurnsButNotMaxAiCredits
+              - CopilotProviderSession_Capabilities_VerifiedRuntime_DeclaresOnlyMaxToolTurns
               - CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession
+              - CopilotProviderSessionFactory_Capabilities_FollowTheRuntimeVersionGate
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-RefusesUnsupportedOptionsBeforeSending
             title: >-
-              The session shall refuse an option it does not declare, a per-call AI-credit ceiling
-              included, with a typed exception naming it, before anything is asked of the runtime,
-              shall leave itself usable, and shall run a structured-output call in prompt mode.
+              The session shall refuse an option it does not declare with a typed exception naming it,
+              before anything is asked of the runtime, shall leave itself usable, and shall run a
+              structured-output call in prompt mode.
             justification: |
               An option dropped silently makes the audit record of the call false, so an option the
               session cannot carry is an error, raised before the runtime has been asked anything so
@@ -276,7 +278,7 @@ sections:
 
               The factory refuses a one-call completion's unsupported option before it creates a
               session at all, which is the first line; the session's own refusal stays as the second,
-              for a caller that drives a session directly and for a session narrower than its factory.
+              for a caller that drives a session directly.
             tests:
               - CopilotProviderSession_Send_OptionTheSdkCannotSet_IsRefusedBeforeAnythingIsSent
               - CopilotProviderSession_Send_MaxToolTurns_OnAnUnverifiedRuntime_IsRefusedBeforeAnythingIsSent
@@ -294,43 +296,50 @@ sections:
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-ReportsTheSessionCreditCeiling
             title: >-
-              The session shall report the AI-credit ceiling it was created with as the effective
-              ceiling of every call it makes, and none when it was created with none, and a
-              per-call ceiling, refused, shall never change what a call reports.
+              The session shall report the AI-credit ceiling it was created with, as the configured
+              session ceiling of every call it makes and separately from the options the call sent,
+              and none when it was created with none.
             justification: |
               The SDK's ceiling belongs to the session's accounting window, so every call on the
-              session ran under it. The metadata states the effective options of the call, so it
-              states that ceiling on every call and never says a call ran without a ceiling it
-              actually ran under. A ceiling a call asked for itself is refused before anything is
-              sent, so it is never claimed either.
+              session ran under it, cumulatively over the session. The metadata states it on every
+              call, and never says a call ran without a ceiling it actually ran under. It is not an
+              option the call sent, so it is reported in its own field and the call's sent options
+              carry only what the call set.
             tests:
-              - CopilotProviderSession_Send_SessionCeiling_IsReportedOnEveryCallsMetadata
+              - CopilotProviderSession_Send_ConfiguredSessionMaxAiCredits_IsReportedSeparatelyFromSentOptions
               - CopilotProviderSessionFactory_CreateAsync_NoMaxAiCredits_SetsNoLimitAndReportsNone
 
           - id: AgentKitAgentsCopilot-CopilotProviderSession-ReportsCallMetadata
             title: >-
               The session shall return with each turn metadata naming the provider, the model the
-              runtime used, the provider's returned model identifier where it names more, the runtime
-              version, the tokens its model calls reported or that none were, the finish reason, the
-              start time, the duration and the options the call ran with, and shall report anything the
-              runtime did not state as not reported.
+              host requested, the model that answered as the provider reported it, the model the
+              session selected at start, the runtime version, the tokens its model calls reported or
+              that none were, the finish reason, the start time, the duration and the options the call
+              was requested with and sent with, shall report no model version, and shall report
+              anything the runtime did not state as not reported.
             justification: |
               A call that is to be audited must say which model answered, which runtime ran it, how it
-              ended, when and for how long, and under what options. The model comes from the runtime's
-              usage events, falling back to the model the session started with and no further: the
-              model the host asked for is a request, not a fact, so a runtime that names none leaves
-              the model not reported rather than assert a model that may not have served the call.
-              Tokens are the sum
-              over the turn's model calls, and the finish reason is the last call's in the library's
-              vocabulary, with a content-filter flag winning. The runtime publishes no digest, so the
-              version recorded is the runtime's own and a model identifier the provider returned that
-              differs from the one asked for. Nothing is estimated and nothing absent is recorded as
-              zero. The figures are the turn's alone, so a second turn never inherits the first's.
-              Copilot enforces no output format, so a plain call records none.
+              ended, when and for how long, and under what options. The model that answered is the
+              provider's returned identifier for the turn's last model call, else the model the
+              runtime used for that call, and nothing further: the model the host asked for is a
+              request and the model the session selected at start is a session fact, so each has its
+              own field and neither is asserted as the model that served the call. A runtime that
+              names no model for the call leaves the answering model not reported. Copilot publishes
+              no model revision, and a dated or different identifier is still an identifier, so no
+              model version is recorded. Tokens are the sum
+              over the turn's model calls, and are not reported when any call omitted a counter,
+              because a partial sum would read as a complete figure. The finish reason is the last
+              call's as the runtime reported it, with a content-filter flag winning. Nothing is
+              estimated and nothing absent is recorded as zero. The figures are the turn's alone, so
+              a second turn never inherits the first's. Copilot enforces no output format, so a plain
+              call records none.
             tests:
               - CopilotProviderSession_Send_ReportsTheCallMetadata
-              - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndFallsBackForTheModel
+              - CopilotProviderSession_Send_ModelId_IsTheResponseModelThenTheCallModelAndNeverAVersion
+              - CopilotProviderSession_Send_NoUsageEvent_ReportsNotReported_AndSessionSelectionIsNeverTheAnsweringModel
               - CopilotProviderSession_Send_NothingNamed_ModelIsNotReportedAndTheVersionFallsBackToStart
+              - CopilotProviderSession_Send_PartialUsageAcrossCalls_ReportsNullNotASubtotal
               - CopilotProviderSession_Send_SecondTurn_DoesNotInheritTheFirstTurnsFacts
+              - CopilotProviderSession_Send_FinalCallOmittingIdentity_DoesNotInheritAnEarlierOne
               - CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted
-              - CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary
+              - CopilotProviderSession_Send_FinishReason_IsPassedThrough

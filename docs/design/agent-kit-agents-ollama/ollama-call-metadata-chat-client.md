@@ -2,24 +2,32 @@
 
 ![AgentKit Ollama Agents Structure](AgentKitAgentsOllamaView.svg)
 
-The `OllamaCallMetadataChatClient` decorator reports the digest of the Ollama model that answered each
-request and refuses a seed Ollama cannot carry, so a call recorded for audit names the exact model and
-runs with the seed it was asked for.
+The `OllamaCallMetadataChatClient` decorator reports what the Ollama model catalog said about the model
+that answered each request and refuses a seed Ollama cannot carry, so a call recorded for audit carries
+an observation of the model and runs with the seed it was asked for. The unit also holds
+`OllamaCallCapabilities`, the helper that builds the capability profile of an Ollama composition.
 
 ### Purpose
 
 A tag such as `qwen3:8b` is a moving name: the same tag can point at different weights after a pull,
 so a call recorded only by tag cannot later be checked against the model that really answered it.
-Ollama's local-model listing carries a content digest for each installed model, so this decorator
-looks the answering model up there and stamps the digest on the response under
-`ProviderCallMetadata.ModelVersionKey` (`agentkit.model_version`), where the chat-client adapter reads
-it into the call metadata's model version. The model's own description endpoint (`/api/show`) carries
-no digest, which is why the listing is used.
+Ollama's local-model listing carries a content digest for each installed model, so when a response
+reports its model this decorator looks that model up there and stamps a `ProviderCatalogObservation`
+(the catalog's model name, its digest, the observation time and whether it came from the cache) on the
+response under `ProviderCallMetadata.CatalogObservationKey` (`agentkit.catalog_observation`), where the
+chat-client adapter reads it into the call metadata's catalog observation. The model's own description
+endpoint (`/api/show`) carries no digest, which is why the listing is used.
 
-**A missing digest is "not reported", never a failed call.** The digest is audit detail, and a failure
-to read it must not fail the call it describes. If the lookup fails, or the listing does not carry the
-model, nothing is stamped and the call goes on; the audit record then says the version was not
-reported, which is true, rather than carrying an invented one.
+**An observation, not a version.** A listing says only that, at observation time, this installed name had
+this digest. It does not prove the call ran those weights, and a cached observation is weaker still, so
+it is marked `FromCache` and keeps the time it was really observed. It is never stamped under the
+model-version key, and a requested or default model name is never used to attribute the answer: a
+response that reports no model gets no lookup and no observation.
+
+**A missing observation is "not reported", never a failed call.** The observation is audit detail, and a
+failure to read it must not fail the call it describes. If the lookup fails, or the listing does not
+carry the model, nothing is stamped and the call goes on; the audit record then says nothing was
+observed, which is true, rather than carrying an invented one.
 
 **A seed outside the 32-bit range is refused.** The Ollama client this library uses (OllamaSharp
 5.5.2) narrows the provider-neutral 64-bit seed to a 32-bit integer without a range check, which would
@@ -27,12 +35,13 @@ silently run the call with a different seed than the one recorded. A seed that d
 with `ArgumentOutOfRangeException` before anything is forwarded, honoring the rule that an option is honored
 or refused, never changed.
 
-**This guard is defense in depth.** `ChatClientProviderSessionFactory` (in AgentKitAgentsChatClient) declares the
-same 32-bit seed range for a client whose metadata names the provider `ollama` and refuses an out-of-range seed
-with `ArgumentOutOfRangeException` before any session is created, on every path (`CompleteAsync`, a session, with or
-without this decorator). This guard remains for a host that wraps a raw client and calls it without that factory.
-The two ranges are intentionally duplicated, because the packages do not reference each other and so cannot share the
-constant; each is tested.
+**This guard is defense in depth.** A host that composes through `ChatClientProviderSessionFactory`
+(in AgentKitAgentsChatClient) with a profile from `OllamaCallCapabilities.Create` has an out-of-range seed
+refused before any session is created, on every path (`CompleteAsync`, a session, with or without this
+decorator). This guard remains for a host that wraps a raw client and calls it without that factory. It
+refuses by preparing a call against its own seed-only Ollama profile, so a raw and a decorated
+composition raise the identical exception; the packages do not reference each other, so the range
+is stated here, once, and used by both.
 
 Only whole-response requests are stamped; a streamed request passes through unchanged apart from the
 seed check. Disposing the decorator disposes the client it wraps, as every delegating client does; the
@@ -41,15 +50,18 @@ concurrent use.
 
 ### Data Model
 
+- **`SeedGuard`** (`static ProviderCapabilities`) — A profile declaring only the seed, with the
+  Ollama seed range, built by `OllamaCallCapabilities.Create`. Used only to refuse an out-of-range seed
+  the way every other layer does.
 - **`_api`** (`IOllamaApiClient`) — The client used to list the installed models. Invariant: not null;
   never disposed by this unit.
-- **`_lifetime`** (`TimeSpan`) — How long a found digest is remembered. Invariant: positive; five
+- **`_lifetime`** (`TimeSpan`) — How long a found observation is remembered. Invariant: positive; five
   minutes when the caller did not choose one.
 - **`_timeProvider`** (`TimeProvider`) — The clock that ages the cache; the system clock unless one
   was supplied, so expiry is exercised without waiting.
-- **`_digests`** (`ConcurrentDictionary<string, (string Digest, DateTimeOffset ReadAt)>`) — Digests
-  found so far, keyed by the tagged model name, compared without regard to case. Invariant: holds only
-  a digest actually found; a failed or empty lookup adds nothing.
+- **`_observations`** (`ConcurrentDictionary<string, ProviderCatalogObservation>`) — Observations made
+  so far, keyed by the tagged model name, compared without regard to case. Invariant: holds only an
+  observation with a digest actually found; a failed or empty lookup adds nothing.
 
 ### Key Methods
 
@@ -68,19 +80,19 @@ base defines, and has performed no I/O.
 
 #### GetResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
-**Purpose:** Forward a request and stamp the answering model's digest on the response.
+**Purpose:** Forward a request and stamp a catalog observation of the reported model on the response.
 
 **Algorithm:**
 
 1. Refuse an unrepresentable seed (see `RefuseUnrepresentableSeed`), so nothing is forwarded.
 2. Forward the request and await the response.
-3. Take the model that answered: the response's model identifier, else the request's, else the
-   client's default model identifier. When none is named, stamp nothing.
-4. Find the digest for that model (see `FindDigestAsync`). When one is found, create the response's
-   additional properties if absent and set the model-version key to the digest.
+3. Take the model the response reports. When it names none, stamp nothing and make no lookup.
+4. Observe that model (see `ObserveAsync`). When an observation is found, create the response's
+   additional properties if absent and set the catalog-observation key to it.
 5. Return the response.
 
-**Postconditions:** The response is the wrapped client's own, with the digest added when it was found.
+**Postconditions:** The response is the wrapped client's own, with the observation added when it was
+found, and the model-version key untouched.
 
 #### GetStreamingResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
@@ -94,24 +106,41 @@ forwarded.
 
 **Purpose:** Refuse a seed that would be silently changed on its way to Ollama.
 
-**Algorithm:** When the options carry a seed below `int.MinValue` or above `int.MaxValue`, throw
-`ArgumentOutOfRangeException` — the exception, parameter (`options`) and wording the chat-client session
-factory's declared range raises, so the option contract is one whichever layer refuses first — stating
-the accepted range and that nothing was sent. The bounds themselves are accepted, so the refusal is no
-wider than the fault.
+**Algorithm:** When the options carry a seed, prepare a call carrying only that seed against `SeedGuard`.
+A seed below `int.MinValue` or above `int.MaxValue` makes preparation throw `ArgumentOutOfRangeException`
+for the option `Seed` — the exception, parameter, value and message a capability profile declaring this
+range raises anywhere else, so the option contract is one whichever layer refuses first. The bounds
+themselves are accepted, so the refusal is no wider than the fault.
 
-#### FindDigestAsync(string model, CancellationToken cancellationToken)
+#### ObserveAsync(string model, CancellationToken cancellationToken)
 
-**Purpose:** Find the digest of an installed model, from the cache or the server's listing.
+**Purpose:** Observe an installed model in the catalog, from the cache or the server's listing.
 
 **Algorithm:** Normalize the model name to its tagged form, so a bare name and its `latest` tag are the
 same model — the helper `OllamaContextWindow` uses, so a name resolves the same way in both. Return a
-cached digest younger than the lifetime. Otherwise list the installed models, find the entry whose
-tagged name matches without regard to case, and, when it carries a non-empty digest, cache it with the
-time it was read and return it. Any failure other than cancellation, a model the listing does not
-carry, and an entry with no digest all yield no digest, and nothing is cached.
+remembered observation younger than the lifetime, marked as from the cache and keeping its original
+observation time. Otherwise list the installed models, find the entry whose tagged name matches without
+regard to case, and, when it carries a non-empty digest, remember an observation of it (the catalog's
+name, the digest, the current time, not from the cache) and return it. Any failure other than
+cancellation, a model the listing does not carry, and an entry with no digest all yield no observation,
+and nothing is remembered.
 
-**Postconditions:** A digest actually found, or null. Never an invented one.
+**Postconditions:** An observation actually made, or null. Never an invented one.
+
+#### OllamaCallCapabilities.Create(IEnumerable&lt;ProviderCallOption&gt; supported, int? maxOutputTokens, float? maxTemperature)
+
+**Purpose:** Build the capability profile of an Ollama composition.
+
+**Algorithm:** Build a `ProviderCapabilities` named `ollama` declaring the options given and limits
+carrying the 32-bit seed range (`int.MinValue` to `int.MaxValue`) and the output-token and temperature
+ceilings when given. The profile's own construction rejects a missing option set and a limit that is out
+of range.
+
+The supported set stays the host's declaration of what its configured backend and model honor; this
+helper only adds what is true of Ollama's wire. Pass the profile to the chat-client session factory,
+over a raw client or one wrapped in this decorator.
+
+**Postconditions:** An immutable profile; no I/O.
 
 ### Error Handling
 
@@ -121,19 +150,22 @@ carry, and an entry with no digest all yield no digest, and nothing is cached.
 | Null `api` | `ArgumentNullException`, at composition |
 | Digest lifetime of zero or less | `ArgumentOutOfRangeException`, at composition |
 | Seed outside the 32-bit range | `ArgumentOutOfRangeException` before anything is forwarded (defense in depth) |
-| Listing fails, or the model is not listed or has no digest | Version not reported; the call succeeds; nothing cached |
+| Listing fails, or the model is not listed or has no digest | No observation; the call succeeds; nothing cached |
 | Cancellation during the lookup | `OperationCanceledException` propagates |
 | The wrapped client fails the request | Propagates unchanged |
+| `Create` given no option set, or a limit out of range | `ArgumentNullException` or `ArgumentOutOfRangeException` |
 
-The lookup failure is the one condition deliberately swallowed, because the digest describes the call
-and must not fail it. Cancellation is not a failure of the lookup and is never swallowed.
+The lookup failure is the one condition deliberately swallowed, because the observation describes the
+call and must not fail it. Cancellation is not a failure of the lookup and is never swallowed.
 
 ### Dependencies
 
 - **Microsoft.Extensions.AI.Abstractions** — supplies `IChatClient`, `ChatOptions`, `ChatResponse` and
   the delegating chat-client base this unit extends.
-- **AgentKitCore** — supplies `ProviderCallMetadata.ModelVersionKey`, the key the digest is stamped
-  under and the chat-client adapter reads; see *AgentKitCore System Design*.
+- **AgentKitCore** — supplies `ProviderCallMetadata.CatalogObservationKey`, the key the observation is
+  stamped under and the chat-client adapter reads, `ProviderCatalogObservation`, the stamped value, and
+  `ProviderCapabilities`, `ProviderCallOption`, `ProviderOptionLimits` and `ProviderCallOptions`, which
+  the profile helper builds and the seed guard prepares against; see *AgentKitCore System Design*.
 - **OllamaContextWindow** — supplies the tag-normalization helper; see *OllamaContextWindow Unit
   Design*.
 - **OllamaSharp** — supplies the Ollama client interface and its installed-model listing
@@ -142,6 +174,7 @@ and must not fail it. Cancellation is not a failure of the lookup and is never s
 ### Callers
 
 An application composes this decorator around the Ollama chat client its calls run through, handing it
-the same Ollama client for the lookup. The chat-client adapter's session reads the stamped version into
-the metadata of the turn; see *ChatClientProviderSession Unit Design*. Within this system nothing
-else calls it.
+the same Ollama client for the lookup, and builds the capability profile it passes to the chat-client
+session factory with `OllamaCallCapabilities.Create`. The chat-client adapter's session reads the stamped
+observation into the metadata of the turn; see *ChatClientProviderSession Unit Design*. Within this
+system nothing else calls it.

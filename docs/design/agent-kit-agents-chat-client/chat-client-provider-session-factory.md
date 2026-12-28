@@ -21,13 +21,15 @@ compaction, which is what a single, tool-free call (`ProviderCompletionExtension
 wants.
 
 **It also holds the host's declaration of what the client honors.** An `IChatClient` cannot say which
-per-call options it applies, so the host does, through `supportedOptions`; the factory exposes the
-result as `Capabilities`, named for the provider, which implements `IProviderSessionFactory.Capabilities`.
-It is readable without creating a session, so `ProviderCompletionExtensions.CompleteAsync` refuses an
-option outside it before any session is created, and every session refuses it again before a request is
-made. When the client reports the provider name `ollama` (OllamaSharp does), the declaration also carries
-the 32-bit seed range of an Ollama request, so a seed outside it is refused, never narrowed, on every path
-to the factory. It also holds whether usage is required, and the clock that times each call.
+per-call options it applies and AgentKit infers nothing from its name or type, so the host does, through
+an explicit `ProviderCapabilities` profile (its limits included: a backend whose seed is 32 bits says so);
+the factory exposes it as `Capabilities`, which implements `IProviderSessionFactory.Capabilities`. With no
+profile the factory declares nothing, so an unknown client serves plain text calls only. The profile is
+readable without creating a session, so `ProviderCompletionExtensions.CompleteAsync` refuses an option
+outside it before any session is created, and every session, which receives this one instance, refuses it
+again before a request is made. The provider name the profile carries is a label for audit records and
+never selects a capability or a limit. It also holds whether usage is required, and the clock that times
+each call.
 
 **Usage is required for a finite window.** A session can compact only by reading how full it is from the
 provider's own usage figures. A factory built with a window therefore requires usage by default, so a
@@ -76,20 +78,16 @@ session's own.
 - **`WindowTokens`** (`int?`) — The provider's context window in tokens, as supplied at construction
   and passed to every created session, or null when the sessions perform no compaction. Invariant:
   positive when present.
-- **`Capabilities`** (`ProviderCapabilities`) — The per-call options the sessions' client is declared
-  to honor, named for the provider, and the value limits within them. Built once at construction from
-  `supportedOptions`, or from the default set — the output-token ceiling, temperature, seed, JSON response
-  and JSON-schema response — when none was given; when the provider name is `ollama` (compared without
-  regard to case) it carries the seed range `int.MinValue` to `int.MaxValue`, otherwise no limit. The
-  adapter forwards these options but cannot verify that an arbitrary client applied them, so the host that
-  knows its client declares the set; a host whose other provider narrows seeds removes the seed from it.
-  Implements `IProviderSessionFactory.Capabilities`, so it is read without a session, and the sessions
-  declare exactly the same.
+- **`Capabilities`** (`ProviderCapabilities`) — The per-call options and value limits the sessions'
+  client is declared to honor. The profile the host supplied, or `ProviderCapabilities.None` named for
+  the provider when it supplied none; the one instance is passed to every session, so factory and
+  sessions cannot disagree. The adapter forwards these options but cannot verify that an arbitrary client
+  applied them, so the host that knows its client declares them. Implements
+  `IProviderSessionFactory.Capabilities`, so it is read without a session.
 - **Session settings** — the provider name (from the client's `ChatClientMetadata`, or "unknown"), the
-  selection's output ceiling,
-  whether usage is required (resolved from `requireUsage`, or from whether a window was given), and the
-  clock (`TimeProvider.System` unless one was given). Resolved once and handed to every session as one
-  internal record.
+  model the selection requested, the selection's output ceiling, whether usage is required (resolved from
+  `requireUsage`, or from whether a window was given), and the clock (`TimeProvider.System` unless one was
+  given). Resolved once and handed to every session as one internal record with the profile.
 
 The factory holds no pipeline of its own, deliberately. A recorder shared between sessions would hand
 a replacement the figure its predecessor left behind — so a session that had sent nothing would
@@ -98,19 +96,20 @@ other's reading, which the concurrency this contract promises does not allow.
 
 ### Key Methods
 
-#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int? windowTokens, ModelSelection? selection, IReadOnlyCollection&lt;ProviderCallOption&gt;? supportedOptions, bool? requireUsage, TimeProvider? timeProvider)
+#### The ChatClientProviderSessionFactory Constructor (IChatClient client, int? windowTokens, ModelSelection? selection, ProviderCapabilities? capabilities, bool? requireUsage, TimeProvider? timeProvider)
 
 **Purpose:** Record the client, the optional window and the declared capabilities every created
 session will carry, and apply the user's model selection to that client when one is supplied.
 
-**Algorithm:** Reject a null client and a window that is given but not positive. When a window is
+**Algorithm:** Reject a null client, a profile that declares `MaxToolTurns` (`ArgumentException`: this
+adapter has no per-call tool-turn ceiling, so the profile would declare an option the sessions ignore)
+and a window that is given but not positive. When a window is
 given and the selection carries `ContextWindowTokens` that differs from it, refuse the selection with
 `ArgumentException` naming `selection` ("The selection's ContextWindowTokens ({window}) differs from
 windowTokens ({windowTokens}); a session must account against the window the provider runs at.").
-Read the client's `ChatClientMetadata` for the provider name. Build the capabilities from
-`supportedOptions` (or the default set), adding the seed range `int.MinValue` to `int.MaxValue` when the
-provider name is `ollama`, and resolve whether usage is required as `requireUsage ?? windowTokens is not
-null`. When `selection` is
+Read the client's `ChatClientMetadata` for the provider name, used only as a label. Take the capabilities
+as the profile supplied, or `ProviderCapabilities.None` for the provider name when none was, and resolve
+whether usage is required as `requireUsage ?? windowTokens is not null`. When `selection` is
 supplied, wrap the client once in `new ModelSettingsChatClient(client, selection)`, directly over the
 supplied client and so beneath the recorder of every pipeline built later. Record the client, the
 window, the capabilities, the usage policy and the clock.
@@ -152,7 +151,8 @@ pipeline of its own.
 **Algorithm:** Reject a null seed and a canceled token. Build a `PromptSizeRecordingChatClient`
 around the held client, an `ImagePromotingChatClient` around that, and a `FunctionInvokingChatClient`
 around that, then construct a `ChatClientProviderSession` over the pipeline, the recorder within it,
-the supplied seed, the held window and the session settings, and return it as an `IProviderSession`.
+the supplied seed, the held window and the session settings (which carry the one profile instance), and
+return it as an `IProviderSession`.
 The work is
 synchronous — a stateless provider is not contacted to start a session — so the result is returned as
 an already-completed task rather than by awaiting anything.
@@ -175,6 +175,7 @@ disposes it at the next rotation.
 | Condition | Handling |
 | --- | --- |
 | Null `client` | `ArgumentNullException` propagates |
+| Profile declaring `MaxToolTurns` | `ArgumentException` naming `capabilities` |
 | `windowTokens` given but not positive | `ArgumentOutOfRangeException` propagates |
 | No `windowTokens` | Accepted: sessions perform no compaction and need no usage |
 | `requireUsage` unset and a window given | Sessions refuse a turn that reports no usage (`InvalidOperationException`) |

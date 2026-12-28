@@ -71,17 +71,18 @@ The system consists of:
 - **ProviderCallOptions Unit**: The per-call options a call may carry, the capabilities and value limits an
   adapter declares for them, and the typed refusal, before anything is sent, of an option or value an
   adapter does not honor
-- **ProviderCallMetadata Unit**: What one call did, recorded for audit — provider, model, version,
-  tokens with an explicit not-reported, finish reason, timing, effective options and structured-output
-  mode
+- **ProviderCallMetadata Unit**: What one call did, recorded for audit — provider, requested and answering
+  model, genuinely reported version, tokens with an explicit not-reported, finish reason, timing,
+  requested and sent options and structured-output mode
 - **ProviderCompletion Unit**: Single, tool-free model calls over any provider session factory,
   untyped and typed, including the bounded same-session correction loop
 - **StructuredOutput Unit**: The options, errors, attempts, result and exception of a structured
   completion
-- **StructuredOutputSchema Unit**: The strict JSON schema derived from a type with System.Text.Json,
-  and the constructs refused before anything is sent
-- **StructuredOutputValidation Unit**: The strict validation of a reply, reporting every problem by
-  path, line and position without ever quoting the reply
+- **StructuredOutputContract Unit**: The strict contract built from a type with System.Text.Json: one
+  serializer configuration from which the whole-reply deserialization metadata and the schema sent to the
+  provider are both derived, and the shapes refused before anything is sent
+- **StructuredOutputValidation Unit**: The strict whole-reply reading, reporting one located error by
+  path, line and byte column without ever quoting the reply, and the fixed correction message
 - **CompactingAgentSession Unit**: The implementation that sequences turns, usage reads, rotations
   and provider-session disposal
 - **AgentKitChatReducer Unit**: A chat reducer for a host that owns its chat history, consolidating
@@ -368,42 +369,47 @@ never concatenated into them. What an adapter guarantees about "no tools" at its
 adapter's design to state; Core fixes only what the library asks for.
 
 **Options are honored or refused, never ignored.** A call may carry `ProviderCallOptions` (an
-output-token ceiling, temperature, seed, a JSON or JSON-schema response format, a tool-turn ceiling and an AI-credit
-ceiling). A provider session factory declares the options its sessions
-honor, and the value limits within them (`ProviderOptionLimits`: the seed range, the minimum AI-credit
-ceiling), through `ProviderCapabilities` on `IProviderSessionFactory.Capabilities`, which is readable
-without creating a session or doing I/O. `CompleteAsync` checks the options against that declaration
-**before it creates any session**: an option outside the set is refused with
-`ProviderOptionNotSupportedException`, and a value outside a limit with `ArgumentOutOfRangeException`
-(never narrowed to fit), so a refused call creates no session and sends nothing. The session's own
+output-token ceiling, temperature, seed, a JSON or JSON-schema response format and a tool-turn ceiling). A
+provider session factory declares the options its sessions
+honor, and the value limits within them (`ProviderOptionLimits`: the seed range, a highest output-token
+ceiling and a highest temperature), through `ProviderCapabilities` on `IProviderSessionFactory.Capabilities`,
+which is readable
+without creating a session or doing I/O; nothing is inferred from a provider's name or a client's type.
+`CompleteAsync` prepares the options through `ProviderCapabilities.Prepare` against that declaration
+**before it creates any session**: invalid values, an option outside the set and a value outside a limit
+are refused (`ProviderOptionNotSupportedException` or `ArgumentOutOfRangeException`, never narrowed to
+fit), so a refused call creates no session and sends nothing. The session's own
 declaration is checked as well, as defense in depth: a session narrower than its factory still refuses,
-and is disposed, before anything is sent. `IProviderSession` and `IProviderSessionFactory` gained default
-interface members (`Capabilities`, and on the session an options overload of `SendAsync`), whose
-defaults declare nothing and refuse every option, so an adapter written before options existed keeps
-compiling and fails safe instead of dropping an option.
+and is disposed, before anything is sent. `IProviderSession` and `IProviderSessionFactory` require a
+`Capabilities` declaration and the session an option-aware `SendAsync`; the send without options forwards
+to it with the default options, and a composition nothing is declared for honors no option.
 
-**Every turn is described.** `ProviderTurn.Metadata` is never null. It records the provider, the model
-that answered, its version where the provider reveals one, the tokens consumed, the finish reason, the
-start time and duration, the options the call actually ran with and how structured output was enforced.
+**Every turn is described.** `ProviderTurn.Metadata` is never null. It records the provider, the model the
+host requested, the model that answered (only from call-level evidence), a revision only where the provider
+genuinely reports one, the model a runtime selected for the session and any catalog observation (each in its
+own field), the tokens consumed (a complete total or not reported), the finish reason as reported, the
+start time and duration, the options requested and sent, the session's configured credit ceiling and how
+structured output was enforced.
 A fact the provider did not reveal is stated as not reported, never estimated, and zero tokens is kept
 distinct from unknown tokens. The record carries no message text, so it can be logged freely.
 
 **A typed reply is validated, and corrected without repeating untrusted text.** `CompleteAsync<T>`
-derives a strict schema from `T` with System.Text.Json, states it in the application's instructions, and
-asks the provider to enforce it natively when the factory declares `JsonSchemaResponse` (otherwise the
-mode is prompt; the choice, and a refusal of a required native mode, are made from the factory's
-declaration before any session exists). The reply is validated by a schema-guided walk that reports every
-problem by JSON path, line and position, then by strict System.Text.Json deserialization, which is the
-authoritative gate,
-then by an optional business-rule delegate. An invalid reply is answered, in the same session, with the
+builds a strict contract from `T` with System.Text.Json (the schema and the reading of the reply are
+derived from the same configuration, so they cannot disagree), states the schema in the application's
+instructions, and asks the provider to enforce it natively when the factory declares `JsonSchemaResponse`
+(otherwise the mode is prompt, and no JSON response format is requested; the choice, and a refusal of a
+required native mode, are made from the factory's declaration before any session exists). The whole reply is
+read by strict System.Text.Json deserialization, which is the single gate, and a failure is reported as one
+error with a sanitized JSON path, a line and a byte column; then an optional business-rule delegate runs on a
+value that deserialized. An invalid reply is answered, in the same session, with the
 fixed message `Your reply was not valid: <errors>. Reply with only JSON matching the schema.`, at most
-`MaxCorrections` times (default 2). The errors are fixed templates filled with schema names, so nothing
+`MaxCorrections` times (default 2). The errors are fixed templates and declared names, so nothing
 the input or the reply said travels round the loop; the only exception is a message the caller's own
 rule returns, which is the caller's responsibility. Validation work and the correction are bounded: a
-reply over 1,048,576 characters is refused before it is parsed, the walk stops at 20 errors, and the
-correction describes at most 4,000 characters of them. When the attempts run out a
-`StructuredOutputException` carries every attempt for audit. A type the strict subset cannot express is
-refused before anything is sent.
+reply over 1,048,576 characters is refused before it is deserialized, at most 20 rule messages are
+inspected, and the correction describes at most 4,000 characters of errors. When the attempts run out a
+`StructuredOutputException` carries every attempt for audit. A type that is not a JSON object, an explicit
+invalid schema name, or a member the contract cannot use is refused before anything is sent.
 
 The API is 0.x throughout; none of this is a stable 1.0 contract.
 

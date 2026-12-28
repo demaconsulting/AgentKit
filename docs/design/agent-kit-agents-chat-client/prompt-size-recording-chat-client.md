@@ -41,12 +41,21 @@ use, because the figure they hold belongs to one conversation.
   or null.
 - **`LastModelVersion`** (`string?`) — The model version a decorator stamped on the most recent
   response under `agentkit.model_version`, or null.
+- **`LastCatalogObservation`** (`ProviderCatalogObservation?`) — The catalog observation a decorator
+  stamped on the most recent response under `agentkit.catalog_observation`, or null.
+- **`TurnUsage`** (`ProviderTokenUsage`) — The input and output tokens the turn's requests consumed,
+  summed over the requests since the last `Forget()`. A counter is reported only when every request of
+  the turn reported it, and is null when no request was made, so a partial subtotal never looks like a
+  total. Backed by the request count, the two running sums and an incomplete flag per counter.
 
-The last three describe the **last raw response**, because the tool-invoking layer above this class
+The last four describe the **last raw response**, because the tool-invoking layer above this class
 merges the responses of a turn and the last raw one is the truthful source for the call metadata a
 turn reports. Unlike the prompt size, each is overwritten by every response — including with nothing
 — so the facts describe one request and never a mixture of two, and each is cleared by `Forget()`
-along with the prompt size so a turn can never report a fact left behind by the one before it.
+along with the prompt size so a turn can never report a fact left behind by the one before it. They
+are recorded for whole responses only; a streamed response records the prompt size and nothing else.
+The turn usage is summed here, beneath the loop, because the loop treats a counter a request omitted as
+zero and so cannot tell a total from a subtotal.
 
 The class holds nothing else. It observes a conversation rather than participating in one.
 
@@ -57,31 +66,34 @@ The class holds nothing else. It observes a conversation rather than participati
 **Purpose:** Discard everything recorded, so the next reading can only come from a request made after
 this call.
 
-**Algorithm:** Set `LastPromptTokens`, `LastModelId`, `LastFinishReason` and `LastModelVersion` to
-null. There is nothing else to do; the class holds nothing else.
+**Algorithm:** Set `LastPromptTokens`, `LastModelId`, `LastFinishReason`, `LastModelVersion` and
+`LastCatalogObservation` to null and reset the turn usage sums, request count and incomplete flags.
 
 This is what makes the session's refusal mean *this turn* rather than *ever*. Without it the recorded
 figure outlives the turn that produced it, and a provider that reports usage once and then stops
 would hold occupancy frozen at that first reading — never reaching the rotation threshold again while
-the conversation grew without limit behind it. That was a real defect, and this reset is the fix. It
+the conversation grew without limit behind it. It
 is deliberately distinct from the "keep the previous figure" rule that governs a single request
 reporting nothing: within one turn a provider may report on some requests and not others, and losing
 the figure there would make a session that had already been told the truth refuse the turn.
 
 **Preconditions:** None. The session calls it at the start of every turn, before any request is made.
 
-**Postconditions:** `LastPromptTokens` and the last-response facts are null, so a reading taken before
-the turn's first reporting request cannot be mistaken for this turn's.
+**Postconditions:** `LastPromptTokens`, the last-response facts and the turn usage are cleared, so a
+reading taken before the turn's first reporting request cannot be mistaken for this turn's.
 
 #### GetResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
 **Purpose:** Pass the request down and record what the answer reported about it.
 
-**Algorithm:** Forward the request to the inner client. Where the answer carries an input-token
-count, record it as the most recent prompt size. Replace the last-response facts with the answer's
-model identifier, finish reason and stamped version. Return the answer unchanged.
+**Algorithm:** Forward the request to the inner client and count it. Where the answer carries an
+input-token count, record it as the most recent prompt size and add it to the turn's input sum;
+otherwise mark the input counter incomplete. Do the same for the output-token count against the output
+sum. Replace the last-response facts with the answer's model identifier, finish reason, stamped model
+version (a non-blank string under the model-version key) and catalog observation (a
+`ProviderCatalogObservation` under the catalog-observation key). Return the answer unchanged.
 
-An answer reporting no usage leaves the previous figure standing rather than clearing it. A
+An answer reporting no usage leaves the previous prompt size standing rather than clearing it. A
 tool-calling turn makes several requests and a provider need not report usage on every one of them,
 so clearing the figure there would make a session that had already been told the truth refuse the
 turn that followed. A provider that reports usage on no request at all still leaves nothing recorded,
@@ -92,17 +104,17 @@ nothing.
 **Preconditions:** None beyond those of the inner client.
 
 **Postconditions:** The answer is returned exactly as the inner client produced it, the recorded
-figure is the most recent one any request has reported, and the last-response facts are those of this
-answer.
+prompt size is the most recent one any request has reported, the last-response facts are those of this
+answer, and the turn usage includes it.
 
 #### GetStreamingResponseAsync(IEnumerable&lt;ChatMessage&gt; messages, ChatOptions? options, CancellationToken cancellationToken)
 
-**Purpose:** Do the same for a streamed answer, which reports usage differently.
+**Purpose:** Do the same for a streamed answer, which reports usage differently, recording occupancy only.
 
 **Algorithm:** Forward the request and yield every update through unchanged. Where an update carries
-usage content holding an input-token count, record it as the most recent prompt size. Where an update
-carries a model identifier or a finish reason, record it, keeping the earlier value when a later
-update carries none, because a stream names them on the updates that have them.
+usage content holding an input-token count, record it as the most recent prompt size. Nothing else is
+recorded: the model, finish reason, revision, catalog observation and turn usage are facts of a whole
+response, and a stream is not given any it did not state.
 
 A streaming provider reports usage as one more update in the sequence rather than on a response, so
 the figure has to be taken from the stream. The updates are yielded on rather than collected, because
@@ -118,7 +130,7 @@ recorded figure is the most recent reported input-token count.
 | Condition | Handling |
 | --- | --- |
 | Inner client fails a request | The exception propagates unchanged |
-| Answer reports no usage | The previously recorded figure is kept |
+| Answer reports no usage | The previously recorded prompt size is kept; the turn's counters are incomplete |
 | No request has reported usage | The recorded figure remains null |
 | Answer names no model or finish reason | The last-response facts become null |
 

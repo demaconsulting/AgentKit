@@ -23,7 +23,8 @@ package AgentKitAgentsChatClient {
      * model call: no tool definition reaches the provider, per-call options are applied or refused
      * before any session is created and so before anything is sent, and every call returns metadata
      * for audit, with no window needed. A session with a finite window requires the provider to
-     * report usage by default, since it could not otherwise compact.
+     * report usage by default, since it could not otherwise compact. Which options and limits
+     * a client honors is the host's declared capability profile, never inferred from the provider.
      */
 
     part def AgentKitAgentsChatClientSystem {

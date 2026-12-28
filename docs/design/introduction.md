@@ -92,18 +92,19 @@ software items, specifically:
   model, and the validated `ModelSelection` a provider factory accepts
 - **ModelSettingsChatClient (Unit)** — The decorator that applies a selection to each request through an
   `IChatClient` pipeline without overriding what the caller set
-- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capabilities an adapter
-  declares for them, and the typed refusal, before anything is sent, of an option it does not honor
-- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with every fact a provider did
-  not report stated as not reported
+- **ProviderCallOptions (Unit)** — The per-call options a call may carry, the capability profile an adapter
+  declares for them, the single preparation that validates a call's options against it before anything is
+  sent, and the typed refusal of an option it does not honor
+- **ProviderCallMetadata (Unit)** — What one call did, recorded for audit, with each fact in a field named for
+  its provenance and every fact a provider did not report stated as not reported
 - **ProviderCompletion (Unit)** — Single, tool-free model calls over any provider session factory, untyped
   and typed, with a bounded same-session correction loop
 - **StructuredOutput (Unit)** — The options, errors, attempts, result and exception of a structured
   completion
-- **StructuredOutputSchema (Unit)** — The strict JSON schema derived from a type with System.Text.Json, and
-  the constructs refused before anything is sent
-- **StructuredOutputValidation (Unit)** — The strict validation of a reply, reporting every problem by path,
-  line and position without quoting the reply
+- **StructuredOutputContract (Unit)** — The strict contract derived from a type with System.Text.Json: the
+  strict deserialization metadata, the schema sent to the provider and the names an error may quote
+- **StructuredOutputValidation (Unit)** — The strict whole-reply validation, reporting one located error
+  without quoting the reply
 - **AgentKitTools (System)** — A general-purpose capability package of guarded tool families
   built on the AgentKitCore contract, organized as one subsystem per tool family
 - **TextFile (Subsystem)** — The text file tool family: policy-governed searching, reading,
@@ -205,9 +206,9 @@ software items, specifically:
   image-promoting decorator and builds a `ChatClientAgent`
 - **ChatClientProviderSession (Unit)** — One Core session over an `IChatClient`: the seeded message
   list, the conversation resent on every turn, and the occupancy reported against a supplied window
-- **ChatClientProviderSessionFactory (Unit)** — Holds the client and the window, builds the pipeline
-  each session runs on, and creates a session from a seed at the start of a conversation and again
-  at every rotation
+- **ChatClientProviderSessionFactory (Unit)** — Holds the client, the window and the capability profile, builds the
+  pipeline each session runs on, and creates a session from a seed at the start of a conversation and again
+  at every rotation, passing the same profile to each
 - **PromptSizeRecordingChatClient (Unit)** — Records the prompt size of each individual request
   beneath the tool-calling loop, so occupancy is the last request's prompt rather than usage summed
   across a tool-calling turn
@@ -380,7 +381,7 @@ tool-contract units, two pack-contract units, six tool-output units, ten session
 provider-compatibility units — `ImagePromotingChatClient` and `AgentKitChatReducer` — which stand apart
 from the rest, four model-selection units — `ModelInfo`, `ModelCatalog`, `ModelSettings` and
 `ModelSettingsChatClient`, and six call-contract and structured-output units — `ProviderCallOptions`,
-`ProviderCallMetadata`, `ProviderCompletion`, `StructuredOutput`, `StructuredOutputSchema` and
+`ProviderCallMetadata`, `ProviderCompletion`, `StructuredOutput`, `StructuredOutputContract` and
 `StructuredOutputValidation`.
 
 No single boundary divides that into coherent halves. A subsystem layer would therefore not draw one
@@ -501,8 +502,8 @@ src/DemaConsulting.AgentKit.Core/
 ├── RotationEngine.cs           — the deterministic aging function: consolidate, cascade, report
 ├── SessionTranscript.cs        — the append-only history grouped into whole turns
 ├── StructuredOutput.cs         — structured-completion options, errors, attempts, result and exception
-├── StructuredOutputSchema.cs   — the strict schema derived from a type, and what it refuses
-├── StructuredOutputValidation.cs — strict validation of a reply, located and never quoted
+├── StructuredOutputContract.cs — the strict contract derived from a type: deserialization, schema and safe names
+├── StructuredOutputValidation.cs — strict whole-reply validation, located and never quoted
 ├── Summarizer.cs               — the consolidation contract and the documented default prompt
 ├── ToolLimits.cs               — the ceilings every governed tool observes
 ├── ToolName.cs                 — the family-prefix naming convention
@@ -659,7 +660,7 @@ and `CopilotGitHubTokenRequest.cs` the `CopilotRuntime` unit; `CopilotSignIn.cs`
 
 ```text
 src/DemaConsulting.AgentKit.Agents.Ollama/
-├── OllamaCallMetadataChatClient.cs   — stamps the answering model's digest and refuses an unrepresentable seed
+├── OllamaCallMetadataChatClient.cs   — the Ollama capability profile and the decorator that stamps a catalog observation and refuses an unrepresentable seed
 ├── OllamaContextSizingChatClient.cs  — names the chosen context length on every request
 ├── OllamaContextWindow.cs            — the discovered window, its source, the reading and the precedence
 └── OllamaModelCatalog.cs             — describes the models the server holds

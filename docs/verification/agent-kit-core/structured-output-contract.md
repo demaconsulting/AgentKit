@@ -1,25 +1,25 @@
-## StructuredOutputSchema Unit Verification Design
+## StructuredOutputContract Unit Verification Design
 
-This document describes the unit-level verification strategy for the `StructuredOutputSchema` record.
+This document describes the unit-level verification strategy for the `StructuredOutputContract` class.
 
 ### Verification Approach
 
-`StructuredOutputSchema` is verified through unit tests that derive a schema from small test types
-declared in the test class and inspect the resulting JSON directly. A `Review` type exercises each
-supported shape at once — a required string with a description attribute, an integer, a nullable
-string, an enumeration, a list and a nested object — and a type of defaulted properties shows that
-optionality in C# does not make a property optional in the schema. Each unsupported construct has
-its own small type (a self-referencing node, a dictionary, an untyped `object`, a raw
-`JsonElement`, a polymorphic base and a property of a polymorphic type), so a refusal is tied to the
-construct that caused it. The strict serializer options are built from deliberately lenient options and
-the copy and the original are both asserted.
+`StructuredOutputContract` is verified through unit tests that build a contract for small test types
+declared in the test class and inspect the exported schema and the deserialization behavior directly. A
+`Shape` type exercises a required integer with a description attribute, a nullable string the C# type
+leaves optional and an enumeration at once. Each refused shape has its own small type (extension data, a
+serialization-only member, a non-object root), so a refusal is tied to the construct that caused it, and
+further types show the accepted cases (an ignored member, a recursive type, date and identifier members, a
+generic type whose name needs cleaning). The strict options are built from deliberately lenient caller
+options, and both the copy and the original are asserted. A source-generated serializer context shows the
+contract still applies to a caller's resolver.
 
-**What remains outside automated scope.** Whether a given provider accepts the schema is not verified
-here; what is checked is that the schema stays inside the subset, and the refusals happen before
-anything is sent. The use of the schema in a completion is verified under *ProviderCompletion Unit
-Verification Design*.
+**What remains outside automated scope.** Whether a given provider accepts the schema is not verified here;
+what is checked is that the schema is strict and agrees with the deserialization gate, and that refusals
+happen before anything is sent. The use of the contract in a completion is verified under *ProviderCompletion
+Unit Verification Design*, and reading a reply under *StructuredOutputValidation Unit Verification Design*.
 
-Unit tests reside in `StructuredOutputSchemaTests.cs` within the `DemaConsulting.AgentKit.Core.Tests`
+Unit tests reside in `StructuredOutputContractTests.cs` within the `DemaConsulting.AgentKit.Core.Tests`
 project.
 
 ### Test Environment
@@ -28,63 +28,84 @@ project.
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
 - **Dependencies**: No external services, file system access or network access required
 - **Mocking**: None; the unit is pure
-- **Isolation**: Each test derives its own schema; no state is shared
+- **Isolation**: Each test builds its own contract; no state is shared
 
 ### Acceptance Criteria
 
-A unit test run passes when all six scenarios below pass without error or exception beyond those
-explicitly asserted. An object left open, a property missing from `required`, a nullable value not
-expressed as a union with null, an enumeration not listing its names, a description not carried, or any
-of the dialect, identifier, format, pattern or default keywords left in the schema; an unsupported
-construct or a non-object root that is accepted, or refused without naming the type and that nothing was
-sent; a schema name outside letters, digits, underscore and hyphen or longer than 64 characters; or
-strict options that change the original, keep a lenient setting, or drop the caller's naming policy
+A unit test run passes when all eight scenarios below pass without error or exception beyond those
+explicitly asserted. An object left open, a member missing from `required`, an enumeration not listing its
+names, a description not carried; a required member that deserialization accepts when absent, an ignored
+member that is required, or a source-generated resolver the contract does not reach; options that change
+the caller's, keep a lenient setting or are not strict; a schema that does not survive its backing document
+or differs when prepared; an explicit schema name outside the alphabet or length that is replaced instead
+of rejected, or a derived name that is not valid; an extension-data member, a serialization-only member or
+a non-object root that is accepted; or a recursive type or date and identifier members that are refused
 each constitute a failure.
 
 ### Test Scenarios
 
-#### AgentKitCore-StructuredOutputSchema-StrictShape: A Strict Schema Is Derived
+#### AgentKitCore-StructuredOutputContract-StrictSchema: A Strict Schema Is Exported
 
-**Test**: `StructuredOutputSchema_Create_DerivesAStrictSchema`
+**Test**: `StructuredOutputContract_Create_SchemaIsStrict_AndOptionalCSharpMembersAreRequired`
 
-Normal operation. The root is a closed object whose `required` lists all six properties in declaration
-order, with no `$schema`; the root description is carried; the title carries its description; an
-integer is an integer; a nullable string is the union of string and null; an enumeration is a string
-listing its names; a list declares its string items; and a nested object is closed and fully required.
+Normal operation. The root is a closed object; `required` lists all three members, including the nullable
+`Label` the C# type leaves optional; the enumeration lists `Red` and `Blue`; and the description attribute
+is carried as a description.
 
-#### AgentKitCore-StructuredOutputSchema-EveryPropertyRequired: An Optional C# Property Is Still Required
+#### AgentKitCore-StructuredOutputContract-SchemaAndReplyAgree: The Schema and the Reading Agree
 
-**Test**: `StructuredOutputSchema_Create_OptionalCSharpProperty_IsStillRequired`
+**Tests**: `StructuredOutputContract_Create_SchemaAndDeserializerAgree`,
+`StructuredOutputContract_Create_IgnoredMember_IsNotRequired`,
+`StructuredOutputContract_Create_SourceGeneratedResolver_ContractStillApplies`
 
-Boundary condition. A type whose two properties have defaults lists both as required.
+Normal and boundary. A full reply is accepted and removing any member the schema requires rejects it. An
+ignored member is absent from `required` and a reply without it is accepted. With a source-generated
+resolver, a full reply is accepted, a reply missing a member is rejected and a reply with an extra member is
+rejected.
 
-#### AgentKitCore-StructuredOutputSchema-RefusesUnsupportedConstructs: Each Unsupported Construct Is Refused
+#### AgentKitCore-StructuredOutputContract-StrictSerializerOptions: The Options Are a Strict Copy
 
-**Test**: `StructuredOutputSchema_Create_UnsupportedConstruct_IsRefused`
+**Test**: `StructuredOutputContract_Create_CopiesCallerOptionsWithoutMutatingThem`
 
-Error paths, one per construct: a recursive type, a dictionary, an untyped object, a raw JSON element, a
-polymorphic property and a union each throw `NotSupportedException` whose message names the type, names
-the construct and states that nothing was sent.
+Normal operation. From lenient caller options, the contract's options are case-sensitive, refuse trailing
+commas and disallow unmapped members; the caller's options keep case-insensitivity, trailing commas,
+comment skipping and skipped unmapped members, gain no converters and are not read-only.
 
-#### AgentKitCore-StructuredOutputSchema-RequiresObjectRoot: A Non-Object Root Is Refused
+#### AgentKitCore-StructuredOutputContract-DetachedSchema: The Schema Is Detached
 
-**Test**: `StructuredOutputSchema_Create_NonObjectRoot_IsRefused`
+**Test**: `StructuredOutputContract_Create_SchemaIsDetached`
 
-Error path. A list of strings, a string and an integer each throw `NotSupportedException`.
+Normal operation. A copy prepared through `ProviderCapabilities.Prepare` carries the same schema text and
+is a different instance from the contract's format.
 
-#### AgentKitCore-StructuredOutputSchema-NameIsSanitized: The Name Defaults, Is Sanitized and Is Limited
+#### AgentKitCore-StructuredOutputContract-SchemaName: The Name Is Derived or Validated
 
-**Test**: `StructuredOutputSchema_Create_NameDefaultsToTheTypeAndIsSanitized`
+**Tests**: `StructuredOutputContract_Create_GeneratedName_IsSanitizedFromTheClrName`,
+`StructuredOutputContract_Create_ExplicitName_IsValidatedNotReplaced`
 
-Boundary values. With no name the schema is named after the type; `my schema!v2` becomes
-`my_schema_v2`; `!` becomes `_`; a hundred-character name is cut to 64.
+Boundary values. With no name the schema is named after the type, and a generic type's name becomes
+`Box_1`, which is valid. Explicit `a` and `Az_-09` are kept; `bad name`, a name with a non-ASCII letter, the
+empty string and blanks throw `ArgumentException`; a 64-character name is kept and a 65-character name is
+rejected.
 
-#### AgentKitCore-StructuredOutputSchema-StrictSerializerOptions: The Strict Options Are a Tightened Copy
+#### AgentKitCore-StructuredOutputContract-RefusesUnreadableShapes: Unreadable Shapes Are Refused
 
-**Test**: `StructuredOutputSchema_BuildStrictOptions_CopiesAndTightens`
+**Tests**: `StructuredOutputContract_Create_ExtensionData_IsRejected`,
+`StructuredOutputContract_Create_SerializationOnlyMember_IsRejected`
 
-Normal operation. From lenient options, the copy disallows unmapped members, respects nullable
-annotations and required constructor parameters, is case-sensitive, and refuses trailing commas and
-duplicate properties, while keeping the caller's camel-case policy, which shows in the schema's
-property names; the original keeps its case-insensitivity, trailing commas and skipped unmapped
-members.
+Error paths. A type with an extension-data member and a type with a computed, write-only-by-the-serializer
+member each throw `NotSupportedException`.
+
+#### AgentKitCore-StructuredOutputContract-RequiresObjectRoot: A Non-Object Root Is Refused
+
+**Test**: `StructuredOutputContract_Create_NonObjectRoot_IsRejected`
+
+Error path. A string, a list of objects and an integer each throw `NotSupportedException`.
+
+#### AgentKitCore-StructuredOutputContract-FrameworkTypes: Recursive and Date Types Are Accepted
+
+**Tests**: `StructuredOutputContract_Create_RecursiveType_IsNotRefusedBecauseOfRef`,
+`StructuredOutputContract_Create_DateAndGuidMembers_AreAccepted`
+
+Normal operation. A recursive node type produces a schema that uses a reference and reads a nested value; a
+type with a date-time offset and an identifier reads valid values.
