@@ -11,7 +11,7 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient.Tests;
 /// <remarks>
 ///     Every session here is obtained from <see cref="ChatClientProviderSessionFactory"/>, because
 ///     that is the only way an application obtains one: the factory owns the pipeline the session
-///     runs on - the prompt-size recorder directly around the caller's client, the image promoter
+///     runs on - the request-fact recorder directly around the caller's client, the image promoter
 ///     above the recorder, and function invocation above that - and a session constructed around a
 ///     bare client would be a session no application can have. The recording client therefore sits
 ///     at the bottom of that pipeline, so what it observes is what the provider would.
@@ -110,9 +110,13 @@ public class ChatClientProviderSessionTests
         // Act: take a turn
         await session.SendAsync("hello", TestContext.Current.CancellationToken);
 
-        // Assert: the conversation is the message alone, and no tools are offered
+        // Assert: the conversation is the message alone, and no tools or option values are offered
         Assert.Equal(["user:hello"], Rendered(client.LastMessages));
-        Assert.Null(client.Requests[0].Options);
+        Assert.Null(client.Requests[0].Options?.Tools);
+        Assert.Null(client.Requests[0].Options?.MaxOutputTokens);
+        Assert.Null(client.Requests[0].Options?.Temperature);
+        Assert.Null(client.Requests[0].Options?.Seed);
+        Assert.Null(client.Requests[0].Options?.ResponseFormat);
     }
 
     /// <summary>
@@ -315,6 +319,32 @@ public class ChatClientProviderSessionTests
         // Act: the second reports nothing, so it is refused rather than inheriting the first figure
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => session.SendAsync("again", TestContext.Current.CancellationToken));
+
+        // Assert: the refused turn is not part of the transcript, so the occupancy is still the
+        // last completed turn's
+        Assert.Equal(100, session.CurrentUsage.ConversationTokens);
+    }
+
+    /// <summary>
+    ///     Proves a turn the provider fails or the caller cancels leaves the occupancy as the last
+    ///     completed turn reported it, as it leaves the transcript, rather than reporting an empty window.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSession_CurrentUsage_AfterAFailedTurn_RemainsTheLastCompletedTurns()
+    {
+        // Arrange: one turn that completes and reports usage, then a provider failure
+        var client = new RecordingChatClient()
+            .Queue("first", inputTokens: 300)
+            .QueueFailure(new TimeoutException("the provider did not answer"));
+        await using var session = await CreateSessionAsync(client, EmptySeed());
+        await session.SendAsync("hello", TestContext.Current.CancellationToken);
+
+        // Act
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => session.SendAsync("lost", TestContext.Current.CancellationToken));
+
+        // Assert: the conversation is still the one the first turn left
+        Assert.Equal(300, session.CurrentUsage.ConversationTokens);
     }
 
     /// <summary>

@@ -123,6 +123,35 @@ public sealed class OllamaCallMetadataChatClientTests
     }
 
     /// <summary>
+    ///     Proves call N's response carries only an observation made for call N, including when call N
+    ///     names no model: an observation cached from an earlier call is never stamped on a response that
+    ///     reported no model, and is used again only for a response that names the model.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task OllamaCallMetadataChatClient_GetResponse_CallNCarriesOnlyCallNsObservation_IncludingWhenCallNNamesNoModel()
+    {
+        // Arrange: one decorator over an inner client that names the model, then names none, then names it again
+        using var http = Server(out var handler, ("qwen3:8b", "sha256:aaa"));
+        var inner = new StubChatClient("qwen3:8b");
+        using var client = new OllamaCallMetadataChatClient(inner, new OllamaApiClient(http, "qwen3:8b"));
+
+        // Act
+        var named = await client.GetResponseAsync("a", cancellationToken: TestContext.Current.CancellationToken);
+        inner.ModelId = null;
+        var unnamed = await client.GetResponseAsync("b", cancellationToken: TestContext.Current.CancellationToken);
+        inner.ModelId = "qwen3:8b";
+        var namedAgain = await client.GetResponseAsync("c", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the call that named nothing carries nothing, and no lookup was made for it; the cache
+        // serves only the call that named the model
+        Assert.False(Observation(named).FromCache);
+        Assert.True(unnamed.AdditionalProperties is null || !unnamed.AdditionalProperties.ContainsKey(ProviderCallMetadata.CatalogObservationKey));
+        Assert.True(Observation(namedAgain).FromCache);
+        Assert.Equal(1, handler.ListCalls);
+    }
+
+    /// <summary>
     ///     Proves a failed lookup leaves the observation not reported, never fails the call, and is not
     ///     cached, so the next call tries again.
     /// </summary>
@@ -447,6 +476,11 @@ public sealed class OllamaCallMetadataChatClientTests
     private sealed class StubChatClient(string? modelId) : IChatClient
     {
         /// <summary>
+        ///     Gets or sets the model the next answers name, or <see langword="null"/> for none.
+        /// </summary>
+        public string? ModelId { get; set; } = modelId;
+
+        /// <summary>
         ///     Gets the options of every request received.
         /// </summary>
         public List<ChatOptions> Requests { get; } = [];
@@ -465,7 +499,7 @@ public sealed class OllamaCallMetadataChatClientTests
             Requests.Add(options ?? new ChatOptions());
             OnRequest?.Invoke();
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")) { ModelId = modelId });
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")) { ModelId = ModelId });
         }
 
         /// <inheritdoc/>

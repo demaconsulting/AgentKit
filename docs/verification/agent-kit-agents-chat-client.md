@@ -25,9 +25,9 @@ conversation against a provider that reports a filling window on every turn, and
 arrangement: the rotation happens on nothing but what the provider reported, the consolidation goes
 out through a **separate** chat client, the record that client returns is found in the conversation
 the provider is later sent, and the replacement session reports occupying nothing because it has not
-been sent anything yet. That last assertion also pins the pipeline the session factory builds: a
-replacement sharing its predecessor's prompt-size recorder would report the figure that provoked the
-rotation, and the scenario would fail.
+been sent anything yet. That last assertion also pins where the occupancy lives: a replacement that
+inherited anything from its predecessor, through a shared recorder or a shared pipeline, would report
+the figure that provoked the rotation, and the scenario would fail.
 
 The tool-free single call is proven at the wire for both provider families. One scenario runs a completion
 with no window over the real OllamaSharp client and reads back the request body Ollama would receive,
@@ -196,7 +196,9 @@ key; the ceiling, temperature and seed reach `options` as `num_predict`, `temper
 schema travels as the request's `format`; the messages are exactly a system message and a user message,
 with the canary only in the user message; and the returned metadata names the provider `ollama`, the
 model that answered, the 10 input and 3 output tokens the server reported, the finish reason stop and the
-native structured-output mode.
+native structured-output mode. It also asserts the request body contains neither the per-turn capture's key
+nor anything named `agentkit`, which verifies
+`AgentKitAgentsChatClient-RequestFactRecordingChatClient-CaptureNeverReachesTheProvider` at the wire.
 
 ### Single Call: A Seed Outside Thirty-Two Bits Is Refused Over a Raw Ollama Client and Nothing Reaches the Wire
 
@@ -238,7 +240,8 @@ completions path; carries no `tools` key; sends `max_completion_tokens` 50, `tem
 sends a `response_format` of type `json_schema` with the schema's name, an object schema and **`strict`
 true**; has messages that are exactly a system message and a user message, with the canary only in the user
 message; and returns metadata naming the provider `openai`, the 10 and 3 tokens reported, the finish reason
-stop and the native mode. The second asks for a plain JSON response and asserts the format is `json_object`
+stop and the native mode, and asserts the request body contains neither the per-turn capture's key nor anything
+named `agentkit`. The second asks for a plain JSON response and asserts the format is `json_object`
 with no schema. The first pins the key under which strictness is sent, which the OpenAI-compatible
 mapping would otherwise ignore, leaving the schema non-strict.
 

@@ -2490,7 +2490,7 @@ provider, so it belongs where the provider is constructed; carrying a second cop
 invited the two to disagree, and left the session deciding which to believe.
 
 **Hand the factory the client that talks to your provider, not a pipeline.** It builds the pipeline
-itself: a prompt-size recorder directly around the client you supply, and the function-invocation
+itself: a request-fact recorder directly around the client you supply, and the function-invocation
 loop above that. Both placements matter, and getting either wrong is silent. The recorder must sit
 underneath because a turn that calls tools is several requests, and the response the loop finally
 returns reports their input tokens *added together* — read as occupancy, that has a tool-using agent

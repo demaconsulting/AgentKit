@@ -209,9 +209,9 @@ constituent software items, specifically:
 - **ChatClientProviderSessionFactory (Unit)** — Holds the client and the window, builds the pipeline
   each session runs on, and creates a session from a seed at the start of a conversation and again
   at every rotation
-- **PromptSizeRecordingChatClient (Unit)** — Records the prompt size of each individual request
-  beneath the tool-calling loop, so occupancy is the last request's prompt rather than usage summed
-  across a tool-calling turn
+- **RequestFactRecordingChatClient (Unit)** — Records the facts of each individual request of a turn
+  beneath the tool-calling loop into the turn's capture, so occupancy is the last request's prompt rather
+  than usage summed across a tool-calling turn, and a call's metadata holds only that call's facts
 - **ChatClientSummarizer (Unit)** — Consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted
 - **ToolPackContextProvider (Unit)** — Contributes AgentKit tools and instructions to every run of a

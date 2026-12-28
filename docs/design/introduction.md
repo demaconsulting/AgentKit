@@ -209,9 +209,9 @@ software items, specifically:
 - **ChatClientProviderSessionFactory (Unit)** — Holds the client, the window and the capability profile, builds the
   pipeline each session runs on, and creates a session from a seed at the start of a conversation and again
   at every rotation, passing the same profile to each
-- **PromptSizeRecordingChatClient (Unit)** — Records the prompt size of each individual request
-  beneath the tool-calling loop, so occupancy is the last request's prompt rather than usage summed
-  across a tool-calling turn
+- **RequestFactRecordingChatClient (Unit)** — Records the facts of each individual request of a turn
+  beneath the tool-calling loop into the turn's capture, so occupancy is the last request's prompt rather
+  than usage summed across a tool-calling turn, and a call's metadata holds only that call's facts
 - **ChatClientSummarizer (Unit)** — Consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted
 - **ToolPackContextProvider (Unit)** — Contributes AgentKit tools and instructions to every run of a
@@ -436,22 +436,18 @@ sets. It is a package of its own because those families need an imaging library,
 visual tools. It depends on `AgentKitCore` alone — not on `AgentKitTools` — and no other capability
 package depends on it.
 
-`AgentKitAgentsChatClient` and `AgentKitAgentsCopilot` are the two provider-adapter systems. Each
-turns a provider into a Microsoft Agent Framework agent carrying a supplied tool set, and each is
-justified by runtime dependencies that must be kept out of Core: `AgentKitAgentsChatClient` carries
-`Microsoft.Agents.AI`, and `AgentKitAgentsCopilot` carries `Microsoft.Copilot.SDK` and
-`Microsoft.Agents.AI.Abstractions`. `AgentKitAgentsChatClient` builds its agent through the Agent
-Framework's own `ChatClientAgent`; the Copilot SDK ships no Agent Framework agent, so
-`AgentKitAgentsCopilot` carries an agent of its own over confined Copilot sessions.
-`AgentKitAgentsCopilot` carries ten units: that agent, its factory, the runtime it starts and owns,
-the installed CLI that runtime runs by default, a provider session, its factory, a summarizer, a model
-catalog, the observer that
-reads occupancy from the runtime's event stream, and the internal turn channel that makes all of it
-testable without a live runtime. `AgentKitAgentsChatClient` holds six:
-that factory, a provider session, its factory, a summarizer, the recorder that reads occupancy
-from the last request of a turn, and the context provider that contributes AgentKit tools to a
-host-built agent per conversation. Both are flat, and the two share no code and never reference each
-other.
+`AgentKitAgentsChatClient` and `AgentKitAgentsCopilot` are the two provider-adapter systems. Each turns a provider into
+a Microsoft Agent Framework agent carrying a supplied tool set, and each is justified by runtime dependencies that must
+be kept out of Core: `AgentKitAgentsChatClient` carries `Microsoft.Agents.AI`, and `AgentKitAgentsCopilot` carries
+`Microsoft.Copilot.SDK` and `Microsoft.Agents.AI.Abstractions`. `AgentKitAgentsChatClient` builds its agent through the
+Agent Framework's own `ChatClientAgent`; the Copilot SDK ships no Agent Framework agent, so `AgentKitAgentsCopilot`
+carries an agent of its own over confined Copilot sessions. `AgentKitAgentsCopilot` carries ten units: that agent, its
+factory, the runtime it starts and owns, the installed CLI that runtime runs by default, a provider session, its
+factory, a summarizer, a model catalog, the observer that reads occupancy from the runtime's event stream, and the
+internal turn channel that makes all of it testable without a live runtime. `AgentKitAgentsChatClient` holds six: that
+factory, a provider session, its factory, a summarizer, the recorder that captures each request's facts so occupancy is
+read from the last request of a turn, and the context provider that contributes AgentKit tools to a host-built agent per
+conversation. Both are flat, and the two share no code and never reference each other.
 
 `AgentKitAgentsOllama` is the sixth system and the odd one out: it builds no agent and carries no
 session. It exists for the single thing Ollama needs that the chat-client adapter cannot supply —
@@ -624,7 +620,7 @@ src/DemaConsulting.AgentKit.Agents.ChatClient/
 ├── ChatClientAgentFactory.cs              — builds an agent from an IChatClient, decorator always installed
 ├── ChatClientProviderSession.cs           — one Core session over an IChatClient
 ├── ChatClientProviderSessionFactory.cs    — creates those sessions, holding the client, the window and the pipeline
-├── PromptSizeRecordingChatClient.cs       — records each request's prompt size, beneath the tool-calling loop
+├── RequestFactRecordingChatClient.cs      — records each request's facts into the turn's capture, beneath the tool-calling loop
 ├── ChatClientSummarizer.cs                — consolidates history through an IChatClient
 └── ToolPackContextProvider.cs             — contributes AgentKit tools per conversation to a ChatClientAgent
 

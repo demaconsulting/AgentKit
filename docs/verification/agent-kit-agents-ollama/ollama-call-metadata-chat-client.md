@@ -77,10 +77,17 @@ bare name and its latest tag are the same model.
 
 #### AgentKitAgentsOllama-OllamaCallMetadataChatClient-MakesNoLookupWithoutAReportedModel: A Requested Model Is Not an Answer
 
-**Test**: `OllamaCallMetadataChatClient_GetResponse_NoReportedModelId_MakesNoLookup`
+**Tests**:
 
-Wraps a client whose answer names no model, over a server listing an installed model that the request and
-the client's default both name, and asserts no listing was requested and no observation was stamped.
+- `OllamaCallMetadataChatClient_GetResponse_NoReportedModelId_MakesNoLookup`
+- `OllamaCallMetadataChatClient_GetResponse_CallNCarriesOnlyCallNsObservation_IncludingWhenCallNNamesNoModel`
+
+The first wraps a client whose answer names no model, over a server listing an installed model that the request and
+the client's default both name, and asserts no listing was requested and no observation was stamped. The second
+is the invariant that call N carries only an observation made for call N: one decorator makes a call whose answer
+names the installed model, then one whose answer names none, then one that names it again, and asserts the first is
+stamped with a fresh observation, the second carries none although the cache holds one, and the third is served
+the cached observation marked as such, with a single listing in all.
 
 #### AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheObservationForALifetime: One Listing per Lifetime
 

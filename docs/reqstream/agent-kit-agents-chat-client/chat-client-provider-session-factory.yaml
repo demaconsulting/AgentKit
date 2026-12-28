@@ -26,10 +26,10 @@ sections:
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline
             title: >-
               The factory shall build the pipeline each session runs on from the client it was given
-              - the prompt-size recorder directly around that client, and tool invocation above it -
-              and shall build one per session.
+              - the request-fact recorder directly around that client, image promotion above it, and
+              tool invocation above that - once, and share it between the sessions it creates.
             justification: |
-              Both placements decide whether the session is correct, and an application composing
+              The placements decide whether the session is correct, and an application composing
               them itself would sometimes compose something that looks right and is wrong with no
               error to notice. Tool invocation must sit above, because a session seeds its tools into
               every request and a bare client will emit tool calls that nothing answers. The recorder
@@ -37,16 +37,18 @@ sections:
               response the tool-calling layer finally returns carries usage summed across all of
               them - read as occupancy, that would have a tool-using agent believe its window was
               full on its first turn. Underneath, each request is seen separately and the last one is
-              the conversation. The pipeline is built per session because the figure it records
-              belongs to one conversation: shared, it would hand a replacement the figure that
-              provoked the rotation, and two sessions run at once would overwrite each other's
-              reading, which the concurrency this contract promises does not allow.
+              the conversation. The pipeline holds nothing between requests - the facts of a turn's
+              requests live in a capture the session creates for each send - so one pipeline serves
+              every session: a replacement session cannot inherit what its predecessor reported, and
+              sessions run at once cannot read each other's facts, which the concurrency this
+              contract promises requires.
             children:
               - AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient
             tests:
               - ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript
               - ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum
               - ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing
+              - ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSessionFactory-SeedsTheCreatedSession
             title: >-

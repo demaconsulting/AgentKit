@@ -78,13 +78,14 @@ client. The second scenario creates two sessions, takes a turn on each, and asse
 sessions holding separate conversations carried on the one client — which is exactly what a rotation
 asks for and what a factory returning a cached session would break.
 
-#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline: Both Placements, One Per Session
+#### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-OwnsTheSessionPipeline: Both Placements, Built Once
 
 **Tests**:
 
 - `ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript`
 - `ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum`
 - `ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing`
+- `ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns`
 
 The first scenario seeds a tool that records being run and scripts a provider that calls it and then
 answers. It asserts the tool ran once, that a further request carried the result back to the
@@ -97,11 +98,13 @@ and the response the loop returns reports 250. It asserts two requests were made
 is 150, and — explicitly — that it is not 250, so the reading an implementation taking
 `ChatResponse.Usage` would produce is named rather than merely absent.
 
-The third scenario proves the pipeline belongs to the session rather than to the factory. A first
-session takes a turn reporting a figure, is released, and a replacement is created from the same
+The third scenario proves the occupancy belongs to the session rather than to anything the sessions share.
+A first session takes a turn reporting a figure, is released, and a replacement is created from the same
 factory as a rotation would; the scenario asserts the predecessor's figure and then the
-replacement's zero. A shared recorder would hand the replacement the figure that provoked the
-rotation, so the engine would rotate a session that had sent nothing, again and again.
+replacement's zero. A figure held anywhere shared would hand the replacement the figure that provoked the
+rotation, so the engine would rotate a session that had sent nothing, again and again. The fourth takes
+two sessions from one factory, which share one pipeline, has each take a turn reporting a different
+figure, and asserts each reports only its own turn's usage on its metadata and its occupancy.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSessionFactory-SeedsTheCreatedSession: The Seed Reaches the Session
 

@@ -35,14 +35,19 @@ sections:
           - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-MakesNoLookupWithoutAReportedModel
             title: >-
               The unit shall make no catalog lookup and stamp no observation when the response reports
-              no model, whatever model the request or the client was configured with.
+              no model, whatever model the request or the client was configured with, and whatever an
+              earlier call's response reported or the cache holds.
             justification: |
               A requested or default model name is a request, not a fact: a server may route or fall
               back to another model, so attributing the answer to the named one would present a guess
               as an observation. A response that does not say which model answered is therefore left
-              unobserved, and costs no listing.
+              unobserved, and costs no listing. The same holds for a model an earlier call named: the
+              cache holds data about an installed model for a lifetime, never facts of one call, so a
+              call's response carries an observation only when that call's own response names the
+              model, and a call that names nothing is not given the previous call's.
             tests:
               - OllamaCallMetadataChatClient_GetResponse_NoReportedModelId_MakesNoLookup
+              - OllamaCallMetadataChatClient_GetResponse_CallNCarriesOnlyCallNsObservation_IncludingWhenCallNNamesNoModel
 
           - id: AgentKitAgentsOllama-OllamaCallMetadataChatClient-CachesTheObservationForALifetime
             title: >-

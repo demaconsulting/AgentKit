@@ -65,6 +65,14 @@ concurrent use.
   so far, keyed by the tagged model name, compared without regard to case. Invariant: holds only an
   observation with a digest actually found; a failed or empty lookup adds nothing.
 
+This cache is the only state the class holds, and it is **cross-call data by design**, not a fact of one
+call: an entry is what the catalog said about an installed model name, kept for a stated lifetime so one
+listing serves many calls, and a reused entry says so (`FromCache`, with its original time). It can never
+make a call's response carry another call's facts, because an observation is stamped only on a response
+that itself names the model the entry is keyed by; a response that names no model is returned unstamped
+whatever the cache holds. The facts of a call itself (its model, finish reason, usage and the stamps) live
+on that call's response and, beyond it, in the per-turn capture the chat-client adapter keeps.
+
 ### Key Methods
 
 #### OllamaCallMetadataChatClient(IChatClient innerClient, IOllamaApiClient api, TimeSpan? digestLifetime, TimeProvider? timeProvider)

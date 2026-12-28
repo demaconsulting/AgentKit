@@ -52,11 +52,13 @@ public class ChatClientProviderSessionCallTests
             new ProviderCallOptions { MaxOutputTokens = 20, Temperature = 0f, Seed = 5, ResponseFormat = ChatResponseFormat.Json },
             TestContext.Current.CancellationToken);
 
-        // Assert: neither request declared tools; the plain one carried no options at all
+        // Assert: neither request declared tools, and the plain one carried no option values
         Assert.Equal(2, client.Requests.Count);
         Assert.Null(client.Requests[0].Options?.Tools);
         Assert.Null(client.Requests[1].Options?.Tools);
-        Assert.NotNull(client.Requests[1].Options);
+        Assert.Null(client.Requests[0].Options?.MaxOutputTokens);
+        Assert.Null(client.Requests[0].Options?.ResponseFormat);
+        Assert.NotNull(client.Requests[1].Options?.ResponseFormat);
     }
 
     /// <summary>
@@ -456,34 +458,92 @@ public class ChatClientProviderSessionCallTests
     }
 
     /// <summary>
-    ///     Proves a final call that omits the model identity does not inherit an earlier call's: the
-    ///     metadata describes the last request only.
+    ///     Proves call N's metadata contains only facts from call N, including when call N reports nothing:
+    ///     a call that reports no model, finish reason, revision, catalog observation or usage is described
+    ///     as reporting none of them, whatever the call before it reported - on a plain tool-free session,
+    ///     and on the tool path, where the final request of a multi-step turn is the one that reports
+    ///     nothing while an earlier one reported everything.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task ChatClientProviderSession_Send_FinalCallOmitsIdentity_DoesNotInheritAnEarlierOne()
+    public async Task ChatClientProviderSession_Send_CallNMetadataContainsOnlyFactsFromCallN_IncludingWhenCallNReportsNothing()
     {
-        // Arrange: a tool-using turn whose first request names the model and the final one does not
-        var tool = AIFunctionFactory.Create(() => "result", "probe");
-        var first = new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe")]))
+        // Arrange: a response reporting every fact a call can report, and one reporting none
+        var observation = new ProviderCatalogObservation("m:latest", "sha256:abc123", DateTimeOffset.UnixEpoch, FromCache: false);
+        ChatResponse Reported(IList<ChatMessage> messages) => new(messages)
         {
-            ModelId = "early-model",
-            FinishReason = ChatFinishReason.ToolCalls,
-            Usage = new UsageDetails { InputTokenCount = 5, OutputTokenCount = 2 },
+            ModelId = "served",
+            FinishReason = ChatFinishReason.Stop,
+            Usage = new UsageDetails { InputTokenCount = 700, OutputTokenCount = 30 },
+            AdditionalProperties = new AdditionalPropertiesDictionary
+            {
+                [ProviderCallMetadata.ModelVersionKey] = "rev-1",
+                [ProviderCallMetadata.CatalogObservationKey] = observation,
+            },
         };
-        var last = RecordingChatClient.Answer("done", 9);
-        last.Usage!.OutputTokenCount = 3;
-        var client = new RecordingChatClient().Queue(first).Queue(last);
-        await using var session = await CreateAsync(client, Seed(tool));
+        ChatResponse Answered(string text) => Reported([new ChatMessage(ChatRole.Assistant, text)]);
 
-        // Act
-        var turn = await session.SendAsync("go", TestContext.Current.CancellationToken);
+        // Assert helper: this call reported nothing, so the metadata carries none of it and the window
+        // is not occupied by a figure nobody reported
+        void AssertReportedNothing(ProviderTurn turn, ChatClientProviderSession session)
+        {
+            Assert.Null(turn.Metadata.ModelId);
+            Assert.Null(turn.Metadata.FinishReason);
+            Assert.Null(turn.Metadata.ModelVersion);
+            Assert.Null(turn.Metadata.CatalogObservation);
+            Assert.False(turn.Metadata.Usage.IsReported);
+            Assert.Equal(0, session.CurrentUsage.ConversationTokens);
+        }
 
-        // Assert: both requests were made, the identity and finish reason are the last request's (absent)
-        Assert.Equal(2, client.Requests.Count);
-        Assert.Null(turn.Metadata.ModelId);
-        Assert.Null(turn.Metadata.FinishReason);
-        Assert.Equal(new ProviderTokenUsage(14, 5), turn.Metadata.Usage);
+        // Plain, tool-free: call 1 reports everything, call 2 nothing, call 3 everything again
+        var plain = new RecordingChatClient()
+            .Queue(Answered("one"))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("two"))
+            .Queue(Answered("three"));
+        await using var toolFree = Assert.IsType<ChatClientProviderSession>(
+            await new ChatClientProviderSessionFactory(plain, Window, requireUsage: false)
+                .CreateAsync(Seed(), TestContext.Current.CancellationToken));
+
+        var first = await toolFree.SendAsync("one", TestContext.Current.CancellationToken);
+        Assert.Equal("served", first.Metadata.ModelId);
+        Assert.Equal(ChatFinishReason.Stop, first.Metadata.FinishReason);
+        Assert.Equal("rev-1", first.Metadata.ModelVersion);
+        Assert.Equal(observation, first.Metadata.CatalogObservation);
+        Assert.Equal(new ProviderTokenUsage(700, 30), first.Metadata.Usage);
+        Assert.Equal(700, toolFree.CurrentUsage.ConversationTokens);
+
+        AssertReportedNothing(await toolFree.SendAsync("two", TestContext.Current.CancellationToken), toolFree);
+
+        var third = await toolFree.SendAsync("three", TestContext.Current.CancellationToken);
+        Assert.Equal("served", third.Metadata.ModelId);
+        Assert.Equal(700, toolFree.CurrentUsage.ConversationTokens);
+
+        // No request of a tool-free session offered a tool, and none carried the capture to the provider
+        Assert.All(plain.Requests, request =>
+        {
+            Assert.Null(request.Options?.Tools);
+            Assert.Null(request.Options?.AdditionalProperties);
+        });
+
+        // Tool path: the first request of the turn reports everything and the final one nothing
+        var tool = AIFunctionFactory.Create(() => "result", "probe");
+        var toolProvider = new RecordingChatClient()
+            .Queue(Reported([new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("call-1", "probe")])]))
+            .Queue(RecordingChatClient.AnswerWithoutUsage("done"))
+            .Queue(Answered("after"));
+        await using var tooled = Assert.IsType<ChatClientProviderSession>(
+            await new ChatClientProviderSessionFactory(toolProvider, Window, requireUsage: false)
+                .CreateAsync(Seed(tool), TestContext.Current.CancellationToken));
+
+        var multiStep = await tooled.SendAsync("go", TestContext.Current.CancellationToken);
+        Assert.Equal(2, toolProvider.Requests.Count);
+        AssertReportedNothing(multiStep, tooled);
+
+        // The next turn is described by its own request alone
+        var next = await tooled.SendAsync("again", TestContext.Current.CancellationToken);
+        Assert.Equal("served", next.Metadata.ModelId);
+        Assert.Equal(new ProviderTokenUsage(700, 30), next.Metadata.Usage);
+        Assert.Equal(700, tooled.CurrentUsage.ConversationTokens);
     }
 
     /// <summary>

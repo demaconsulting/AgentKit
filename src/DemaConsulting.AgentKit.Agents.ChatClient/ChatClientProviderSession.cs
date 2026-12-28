@@ -27,10 +27,12 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///     <para>
 ///     <b>Usage comes from the provider - the last prompt, not the turn's total.</b> The response a
 ///     tool-using turn returns sums usage across every request, but occupancy is the prompt of the
-///     <em>last</em> request, which a <see cref="PromptSizeRecordingChatClient"/> beneath the tool-invoking
-///     layer holds. A provider that reports no usage is refused for a session with a finite window (opt out
-///     with <c>requireUsage: false</c>; the session then never rotates) and is otherwise recorded as not
-///     reported, never estimated.
+///     <em>last</em> request. Each turn therefore carries a <see cref="TurnCapture"/> of its own down the
+///     pipeline, which a <see cref="RequestFactRecordingChatClient"/> beneath the tool-invoking layer fills
+///     with one record per request; the session reads it when the turn completes and keeps nothing of it
+///     but the last request's record. A provider that reports no usage is refused for a session with a
+///     finite window (opt out with <c>requireUsage: false</c>; the session then never rotates) and is
+///     otherwise recorded as not reported, never estimated.
 ///     </para>
 ///     <para>
 ///     <b>Per-call options are honored or refused, never ignored.</b> Options are prepared against
@@ -65,11 +67,6 @@ public sealed class ChatClientProviderSession : IProviderSession
     private readonly IChatClient _client;
 
     /// <summary>
-    ///     Sees each request a turn makes, so occupancy is the last prompt rather than their sum.
-    /// </summary>
-    private readonly PromptSizeRecordingChatClient _recorder;
-
-    /// <summary>
     ///     The tools the agent may call, or <see langword="null"/> when it may call none.
     /// </summary>
     /// <remarks>
@@ -100,10 +97,20 @@ public sealed class ChatClientProviderSession : IProviderSession
     private string? _retiredBecause;
 
     /// <summary>
+    ///     The last request of the most recent turn that completed, or <see langword="null"/> before
+    ///     one has.
+    /// </summary>
+    /// <remarks>
+    ///     An immutable record replaced wholesale when a turn completes and never otherwise, so it always
+    ///     describes the conversation the transcript holds: a turn that fails, is canceled or is refused
+    ///     leaves it, like the transcript, as it was.
+    /// </remarks>
+    private RequestFacts? _lastCompletedRequest;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ChatClientProviderSession"/> class.
     /// </summary>
     /// <param name="client">The chat client carrying each turn. Must not be <see langword="null"/>.</param>
-    /// <param name="recorder">Sees each request a turn makes, underneath tool invocation.</param>
     /// <param name="seed">What the session starts from. Must not be <see langword="null"/>.</param>
     /// <param name="windowTokens">
     ///     The provider's context window in tokens, or <see langword="null"/> for no compaction.
@@ -119,7 +126,6 @@ public sealed class ChatClientProviderSession : IProviderSession
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowTokens"/> is not positive.</exception>
     internal ChatClientProviderSession(
         IChatClient client,
-        PromptSizeRecordingChatClient recorder,
         ProviderSessionSeed seed,
         int? windowTokens,
         ChatClientSessionSettings settings)
@@ -134,7 +140,6 @@ public sealed class ChatClientProviderSession : IProviderSession
         }
 
         _client = client;
-        _recorder = recorder;
         _settings = settings;
         WindowTokens = windowTokens;
 
@@ -172,7 +177,9 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     <para>
     ///     The provider's own count of the last prompt it was sent, taken against the window this session
     ///     was given - the occupancy a rotation decision needs, not the larger total a tool-using turn is
-    ///     billed for. Before the first turn it is zero, because nothing has been sent.
+    ///     billed for. It is the last request of the most recent turn that completed, so it always
+    ///     describes the conversation the transcript holds: a turn that fails, is canceled or is refused
+    ///     leaves it as it was. Before the first turn it is zero, because nothing has been sent.
     ///     </para>
     ///     <para>
     ///     <b>A provider that answers without reporting usage is never guessed at.</b> For a session with a
@@ -193,7 +200,7 @@ public sealed class ChatClientProviderSession : IProviderSession
         {
             var window = WindowTokens ?? int.MaxValue;
 
-            if (_recorder.LastPromptTokens is not { } reported)
+            if (_lastCompletedRequest?.InputTokens is not { } reported)
             {
                 return ContextUsage.FromProvider(0, window, 0);
             }
@@ -240,6 +247,13 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     A session built with no tools sends no tool definition: the request options carry no
     ///     <see cref="ChatOptions.Tools"/> at all, whether or not other options are set.
     ///     </para>
+    ///     <para>
+    ///     <b>Every turn is described by its own requests.</b> The turn creates a <see cref="TurnCapture"/>,
+    ///     which is the only place the facts of its requests are held, and drops it when the turn ends.
+    ///     The metadata, the usage requirement and the occupancy the next
+    ///     <see cref="CurrentUsage"/> reports are all taken from it, so nothing a previous turn reported
+    ///     can appear in this one, including when this one reports nothing.
+    ///     </para>
     /// </remarks>
     public async Task<ProviderTurn> SendAsync(
         string message,
@@ -270,16 +284,15 @@ public sealed class ChatClientProviderSession : IProviderSession
         // message with no answer beside it, which the next turn would send again.
         var outgoing = new List<ChatMessage>(_messages) { new(ChatRole.User, message) };
 
-        // Cleared so the refusal below means what it says: that no request of *this* turn reported
-        // usage. Left standing, a provider that reported once and then stopped would freeze
-        // occupancy at that first figure, never reach the rotation threshold again, and grow the
-        // conversation without limit.
-        _recorder.Forget();
+        // Created for this turn only and dropped with it: the facts of this turn's requests are held
+        // here and nowhere else, so none of a previous turn's can be read as this one's and a
+        // provider that reported once and then stopped cannot leave an earlier figure standing.
+        var capture = new TurnCapture();
 
         var startedAt = _settings.TimeProvider.GetUtcNow();
         var timestamp = _settings.TimeProvider.GetTimestamp();
 
-        var response = await _client.GetResponseAsync(outgoing, BuildChatOptions(prepared), cancellationToken)
+        var response = await _client.GetResponseAsync(outgoing, BuildChatOptions(prepared, capture), cancellationToken)
             .ConfigureAwait(false);
 
         var duration = _settings.TimeProvider.GetElapsedTime(timestamp);
@@ -292,10 +305,10 @@ public sealed class ChatClientProviderSession : IProviderSession
         ProviderTurn turn;
         try
         {
-            // The recorder underneath has the prompt size of the last request it took to get there. A
-            // host that asked for usage is refused a turn that reported none. Otherwise the turn
-            // stands with usage recorded as not reported, never as a guess.
-            if (_settings.RequireUsage && _recorder.LastPromptTokens is null)
+            // The last request of the turn is the conversation. A host that asked for usage is
+            // refused a turn whose last request reported none. Otherwise the turn stands with usage
+            // recorded as not reported, never as a guess.
+            if (_settings.RequireUsage && capture.LastRequest?.InputTokens is null)
             {
                 throw new InvalidOperationException(BuildUsageRequiredMessage());
             }
@@ -306,7 +319,7 @@ public sealed class ChatClientProviderSession : IProviderSession
                 entries.AddRange(ToTranscriptEntries(produced));
             }
 
-            turn = new ProviderTurn(response.Text, entries, BuildMetadata(prepared, startedAt, duration));
+            turn = new ProviderTurn(response.Text, entries, BuildMetadata(prepared, startedAt, duration, capture));
         }
         catch (Exception exception)
         {
@@ -315,9 +328,11 @@ public sealed class ChatClientProviderSession : IProviderSession
         }
 
         // The turn stands: the message and everything the provider produced join the conversation
-        // together, so the next turn sends a history matching what the provider has already seen.
+        // together, so the next turn sends a history matching what the provider has already seen,
+        // and the occupancy becomes this turn's last request.
         _messages.AddRange(outgoing[^1..]);
         _messages.AddRange(response.Messages);
+        _lastCompletedRequest = capture.LastRequest;
 
         return turn;
     }
@@ -341,24 +356,24 @@ public sealed class ChatClientProviderSession : IProviderSession
     }
 
     /// <summary>
-    ///     Builds the request options for one call: the tools, if any, and every option set.
+    ///     Builds the request options for one call: the tools, if any, every option set, and the turn's
+    ///     capture.
     /// </summary>
     /// <remarks>
-    ///     <b>Null when there is nothing to carry.</b> A session with no tools and a call with no
-    ///     options sends no options at all, and a session with no tools never sets
-    ///     <see cref="ChatOptions.Tools"/>, so no tool definition - not even an empty list - reaches
-    ///     the provider.
+    ///     A session with no tools never sets <see cref="ChatOptions.Tools"/>, so no tool definition -
+    ///     not even an empty list - reaches the provider. The capture travels in
+    ///     <see cref="ChatOptions.AdditionalProperties"/> and is removed by the recorder before the
+    ///     request reaches the client it wraps.
     /// </remarks>
     /// <param name="options">The call's options, already validated and checked.</param>
-    /// <returns>The options to send, or <see langword="null"/> for none.</returns>
-    private ChatOptions? BuildChatOptions(ProviderCallOptions options)
+    /// <param name="capture">The capture the turn's requests record into.</param>
+    /// <returns>The options to send.</returns>
+    private ChatOptions BuildChatOptions(ProviderCallOptions options, TurnCapture capture)
     {
-        if (_tools is null && options is { MaxOutputTokens: null, Temperature: null, Seed: null, ResponseFormat: ChatResponseFormatText })
+        var chatOptions = new ChatOptions
         {
-            return null;
-        }
-
-        var chatOptions = new ChatOptions();
+            AdditionalProperties = new AdditionalPropertiesDictionary { [TurnCapture.Key] = capture },
+        };
 
         if (_tools is not null)
         {
@@ -382,7 +397,7 @@ public sealed class ChatClientProviderSession : IProviderSession
         // wire test.
         if (options.ResponseFormat is ChatResponseFormatJson { Schema: not null })
         {
-            chatOptions.AdditionalProperties = new AdditionalPropertiesDictionary { [StrictKey] = true };
+            chatOptions.AdditionalProperties[StrictKey] = true;
         }
 
         return chatOptions;
@@ -392,24 +407,30 @@ public sealed class ChatClientProviderSession : IProviderSession
     ///     Describes one finished call for audit, reporting only what the provider revealed.
     /// </summary>
     /// <remarks>
-    ///     The model, revision, catalog observation, finish reason and usage come only from the
-    ///     recorder's per-request facts. The model identifier is what the last request's response
-    ///     named; it is never filled from the selection, the client's default or an earlier request.
+    ///     The model, revision, catalog observation and finish reason are those of the turn's last
+    ///     request, and the usage is the sum over its requests that every one reported; all come from the
+    ///     capture alone. The model identifier is what the last request's response named; it is never
+    ///     filled from the selection, the client's default or an earlier request.
     /// </remarks>
     /// <param name="options">The prepared options the call was made with.</param>
     /// <param name="startedAt">When the call started.</param>
     /// <param name="duration">How long it took.</param>
+    /// <param name="capture">The facts of the turn's requests.</param>
     /// <returns>The call's metadata; every fact the provider did not reveal is explicitly absent.</returns>
-    private ProviderCallMetadata BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration) =>
+    private ProviderCallMetadata BuildMetadata(
+        ProviderCallOptions options,
+        DateTimeOffset startedAt,
+        TimeSpan duration,
+        TurnCapture capture) =>
         new()
         {
             Provider = _settings.ProviderName,
             RequestedModelId = _settings.RequestedModelId,
-            ModelId = _recorder.LastModelId,
-            ModelVersion = _recorder.LastModelVersion,
-            CatalogObservation = _recorder.LastCatalogObservation,
-            Usage = _recorder.TurnUsage,
-            FinishReason = _recorder.LastFinishReason,
+            ModelId = capture.LastRequest?.ModelId,
+            ModelVersion = capture.LastRequest?.ModelVersion,
+            CatalogObservation = capture.LastRequest?.CatalogObservation,
+            Usage = capture.Usage,
+            FinishReason = capture.LastRequest?.FinishReason,
             StartedAt = startedAt,
             Duration = duration,
             RequestedOptions = options,

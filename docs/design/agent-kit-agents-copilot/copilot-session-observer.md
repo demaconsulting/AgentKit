@@ -14,8 +14,8 @@ they are caught. It is handed to the session options as `Events.OnEvent` at crea
 the SDK registers on the session *before* the create request is issued, so the very first turn is
 covered.
 
-**It is the Copilot analogue of the stateless adapter's prompt-size recorder, with one deliberate
-difference.** That recorder is cleared before every turn, because an `IChatClient` reports a figure
+**It is the Copilot analogue of the stateless adapter's per-turn capture, with one deliberate
+difference.** That capture is created for every turn, because an `IChatClient` reports a figure
 for one request and a figure left standing would freeze occupancy forever. Copilot's usage event is
 cumulative *session* state, so the latest reading is simply the truth and is **not** cleared per
 turn — a turn that reported none would otherwise be indistinguishable from a session that has never

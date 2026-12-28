@@ -32,21 +32,23 @@ namespace DemaConsulting.AgentKit.Agents.ChatClient;
 ///     opt-out; a session with no window needs no usage.
 ///     </para>
 ///     <para>
-///     Safe for concurrent use: each session gets a pipeline of its own.
+///     Safe for concurrent use: the pipeline holds nothing between requests, and each send keeps its
+///     per-request facts in a capture of its own.
 ///     </para>
 /// </remarks>
 public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
 {
     /// <summary>
-    ///     The client the application talks to its provider with — wrapped in the selection's
-    ///     settings decorator when one was supplied — which every pipeline this factory builds is
-    ///     wrapped around and which none of them disposes.
+    ///     The pipeline every session sends through: tool invocation over image promotion over the
+    ///     request-fact recorder over the application's client (wrapped in the selection's settings
+    ///     decorator when one was supplied).
     /// </summary>
     /// <remarks>
-    ///     The settings decorator is never disposed either: disposing it would dispose the
-    ///     application's client, which outlives the conversation, and it holds nothing of its own.
+    ///     Holds nothing between requests, so every session shares this one. Neither it, nor the settings
+    ///     decorator, nor any layer is ever disposed: disposing them would dispose the application's
+    ///     client, which outlives the conversation and every session a rotation creates.
     /// </remarks>
-    private readonly IChatClient _client;
+    private readonly FunctionInvokingChatClient _pipeline;
 
     /// <summary>
     ///     Whether a turn that reports no usage is refused.
@@ -79,7 +81,7 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     /// <remarks>
     ///     <para>
     ///     <b>Hand it the client that talks to the provider, not a pipeline.</b> This factory builds
-    ///     the pipeline itself, one per session it creates: a recorder directly around the supplied
+    ///     the pipeline itself, once: a request-fact recorder directly around the supplied
     ///     client, an <see cref="ImagePromotingChatClient"/> above that, and the function-invoking
     ///     layer above that again. All three placements matter.
     ///     </para>
@@ -189,9 +191,11 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         // provider. The name is a label for audit records; it never selects a capability or a limit.
         var metadata = client.GetService<ChatClientMetadata>();
 
-        // Wrapped once here rather than per session: the decorator holds no per-conversation state,
-        // and building it now refuses a selection the client cannot apply where the host composed it.
-        _client = selection is null ? client : new ModelSettingsChatClient(client, selection);
+        // Wrapped once here rather than per session: the decorators hold no per-conversation state,
+        // and building the settings decorator now refuses a selection the client cannot apply where
+        // the host composed it.
+        var withSelection = selection is null ? client : new ModelSettingsChatClient(client, selection);
+        _pipeline = new FunctionInvokingChatClient(new ImagePromotingChatClient(new RequestFactRecordingChatClient(withSelection)));
         WindowTokens = windowTokens;
         _providerName = string.IsNullOrWhiteSpace(metadata?.ProviderName) ? "unknown" : metadata.ProviderName;
         _selectionMaxOutputTokens = selection?.Settings.MaxOutputTokens;
@@ -220,11 +224,11 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
     /// <inheritdoc/>
     /// <remarks>
     ///     <para>
-    ///     The pipeline is built here rather than once at construction, because the recorder holds
-    ///     the occupancy of one conversation. Shared between sessions it would hand a replacement
-    ///     the figure its predecessor left behind - so a session that had sent nothing would report
-    ///     a full window and rotate again immediately - and two sessions run at once would overwrite
-    ///     each other's reading, which the concurrency this contract promises does not allow.
+    ///     The pipeline is built once, at construction, and shared by every session: none of its layers
+    ///     holds anything between requests. The facts of a turn's requests live in a
+    ///     <see cref="TurnCapture"/> that the session creates for each send and passes down with the
+    ///     request, so sessions run at once cannot read each other's, and a replacement session cannot
+    ///     inherit what its predecessor reported.
     ///     </para>
     ///     <para>
     ///     <see cref="ImagePromotingChatClient"/> is installed unconditionally, for the same reason
@@ -242,13 +246,9 @@ public sealed class ChatClientProviderSessionFactory : IProviderSessionFactory
         ArgumentNullException.ThrowIfNull(seed);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var recorder = new PromptSizeRecordingChatClient(_client);
-        var pipeline = new FunctionInvokingChatClient(new ImagePromotingChatClient(recorder));
-
         return Task.FromResult<IProviderSession>(
             new ChatClientProviderSession(
-                pipeline,
-                recorder,
+                _pipeline,
                 seed,
                 WindowTokens,
                 new ChatClientSessionSettings(

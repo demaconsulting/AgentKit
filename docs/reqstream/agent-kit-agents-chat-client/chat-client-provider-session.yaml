@@ -62,9 +62,10 @@ sections:
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-ReportsProviderUsage
             title: >-
-              The unit shall report the prompt size of the last request the turn made, taken against
-              the window supplied at construction when one was supplied, and shall carry an overrun
-              of that window through unclamped rather than flattening it to full.
+              The unit shall report the prompt size of the last request of the last turn it completed,
+              taken against the window supplied at construction when one was supplied, leave it as it
+              was when a turn fails, is canceled or is refused, and carry an overrun of that window
+              through unclamped rather than flattening it to full.
             justification: |
               The tokens a provider counted for the prompt it was last sent are exactly the occupancy
               a rotation decision needs, and they are the only figure in the provider's own currency.
@@ -79,10 +80,14 @@ sections:
               window is reported as it answered rather than clamped to the window, because clamping hides
               exactly the condition an application most needs to see - a session reporting full tells
               its caller nothing about whether the overrun was forty tokens or forty thousand, and
-              the rotation decision is the same either way.
+              the rotation decision is the same either way. The figure is the last completed turn's
+              because it has to describe the conversation the transcript holds: a turn that fails,
+              is canceled or is refused is not part of the transcript, so it neither replaces the
+              figure nor empties it.
             tests:
               - ChatClientProviderSession_CurrentUsage_AfterTurn_ReportsTheProvidersInputTokens
               - ChatClientProviderSession_CurrentUsage_ProviderOverrunsTheWindow_ReportsTheOverrun
+              - ChatClientProviderSession_CurrentUsage_AfterAFailedTurn_RemainsTheLastCompletedTurns
               - ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum
 
           - id: AgentKitAgentsChatClient-ChatClientProviderSession-ZeroBeforeTheFirstTurn
@@ -95,8 +100,8 @@ sections:
               is not a special case for a new conversation: it is the state every replacement session
               is created in, holding a seed the provider has not seen yet. Reporting the seed's size
               instead would charge the provider for something it was never sent, and would have the
-              engine rotate a session that has not yet spoken - which is also why the pipeline the
-              reading comes from belongs to one session rather than to the factory that made it.
+              engine rotate a session that has not yet spoken - which is also why the reading is the
+              session's own last completed turn and never anything the factory or a predecessor holds.
             tests:
               - ChatClientProviderSession_CurrentUsage_BeforeFirstTurn_IsZero
               - ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing
@@ -247,7 +252,8 @@ sections:
               time and duration, the options requested and the options sent, and the structured-output
               mode - reporting a fact the provider did not reveal as explicitly not reported, and
               never filling the answering model from the selection, the client's default or an earlier
-              request.
+              request, so that a call's metadata contains only facts from that call, including when
+              the call reports nothing.
             justification: |
               A call that is to be audited has to say which model answered it, how it ended, when and
               for how long, and under what options, without the reader having to infer any of it. The
@@ -255,9 +261,11 @@ sections:
               selection asks for and the client's default are requests, not facts, and a routing or
               fallback provider may serve another, so the request is reported beside the answer and
               never in its place. The tool-calling layer merges the responses of a turn, so the facts
-              come from the recorder beneath it, each request overwriting the last: a final response
-              that names nothing leaves the identity absent rather than inheriting an earlier
-              request's. A version is a genuine revision a decorator stamped; a catalog observation is
+              come from the capture each turn carries, which holds one record per request: a final
+              response that names nothing leaves the identity absent rather than inheriting an earlier
+              request's, and a call that reports nothing is described as reporting nothing whatever the
+              call before it reported, because the capture belongs to the turn and is dropped with it. A
+              version is a genuine revision a decorator stamped; a catalog observation is
               a weaker statement - at observation time this installed name had this digest - and is
               reported separately so it is never mistaken for proof of the weights that ran. The
               finish reason is the provider's own, unknown values included. Options are reported twice,
@@ -266,7 +274,7 @@ sections:
               is recorded as absent so an audit never mistakes silence for an answer.
             tests:
               - ChatClientProviderSession_Send_RequestedOrDefaultModelWithoutReportedId_LeavesModelIdNull
-              - ChatClientProviderSession_Send_FinalCallOmitsIdentity_DoesNotInheritAnEarlierOne
+              - ChatClientProviderSession_Send_CallNMetadataContainsOnlyFactsFromCallN_IncludingWhenCallNReportsNothing
               - ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported
               - ChatClientProviderSession_Send_GenuineRevisionKey_IsReportedAsModelVersion
               - ChatClientProviderSession_Send_CatalogObservationKey_PopulatesTheCatalogObservationOnly

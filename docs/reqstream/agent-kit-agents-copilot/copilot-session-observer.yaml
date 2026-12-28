@@ -17,7 +17,7 @@ sections:
               A Copilot turn reveals its occupancy through an event rather than a return value, so
               catching that event is the only way the adapter above can answer for the window at all.
               The reading is cumulative session state rather than a per-request figure, which is the
-              deliberate difference from the stateless adapter's prompt-size recorder: clearing it
+              deliberate difference from the stateless adapter's per-turn capture: clearing it
               each turn would make a session that had already reported indistinguishable from one that
               never had, and the session would then refuse a turn it could perfectly well measure. A
               reading with no conversation split is held as such rather than given an invented one, so

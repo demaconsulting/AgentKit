@@ -24,9 +24,18 @@ turn is several requests — the tool-calling loop answers a call and asks again
 finally returns carries usage summed across all of them. Read as occupancy that figure is wrong in
 the direction that does harm: a tool-using agent would conclude its window was full on its first turn
 and rotate on every turn after it. The prompt of the last request is the conversation, because by
-then the calls and their results are part of what is being sent; a `PromptSizeRecordingChatClient`
-installed beneath the loop sees each request separately and holds that figure. See
-*PromptSizeRecordingChatClient Unit Design*.
+then the calls and their results are part of what is being sent. Each turn therefore carries a
+`TurnCapture` of its own down the pipeline; a `RequestFactRecordingChatClient` installed beneath the
+loop sees each request separately and appends that request's facts to it, and the session reads the last
+one. See *RequestFactRecordingChatClient Unit Design*.
+
+**Per-call facts travel with the call and cannot outlive it.** Nothing the pipeline learns about one
+request is kept in a field that a later call could read: the facts of a turn's requests live in the turn's
+capture, which is created for the send and dropped when it returns. The metadata a turn returns, the
+usage requirement and the occupancy are all derived from that capture, so a call that reports nothing is
+described as reporting nothing whatever the call before it reported. What the session keeps between turns
+is one immutable record — the last request of the last turn that completed — which it replaces wholesale
+when the next turn completes.
 
 **Usage is required for a finite window.** A session with a window can compact only by reading how full it
 is from the provider's usage, so the factory requires usage by default whenever it was given a window. A
@@ -61,19 +70,22 @@ that contract: one session serves one conversation, and turns within a conversat
 by nature.
 
 **Construction is internal.** An application obtains a session from
-`ChatClientProviderSessionFactory`, which builds the pipeline the session runs on and hands both the
-pipeline and the recorder within it to the constructor. A session cannot be assembled correctly from
+`ChatClientProviderSessionFactory`, which builds the pipeline the session runs on and hands it to the
+constructor. A session cannot be assembled correctly from
 the outside — a client without the recorder beneath it reports no prompt size, and one without the
 tool-calling loop above it emits tool calls nothing answers — so it is not offered.
 
 ### Data Model
 
 - **`_client`** (`IChatClient`) — The pipeline carrying each turn: the application's client, with
-  the prompt-size recorder beneath it, the image promoter above the recorder and the tool-calling
-  loop above that. Built by the factory, never disposed by this session.
-- **`_recorder`** (`PromptSizeRecordingChatClient`) — The layer within that pipeline holding the
-  prompt size of the last request the session made. Invariant: the same instance the pipeline was
-  built around, so the figure read here is the figure that pipeline recorded.
+  the request-fact recorder beneath it, the image promoter above the recorder and the tool-calling
+  loop above that. Built by the factory, shared by every session it creates, never disposed by this
+  session.
+- **`_lastCompletedRequest`** (`RequestFacts?`) — The last request of the most recent turn that
+  completed, or null before one has. Invariant: an immutable record, replaced wholesale when a turn
+  completes and at no other time, so it always describes the conversation the transcript holds; a turn
+  that fails, is canceled or is refused leaves it, like the transcript, as it was. `CurrentUsage` reads
+  it and nothing else.
 - **`_tools`** (`AITool[]?`) — The seeded tools every turn offers. Null when the seed carried none,
   so a session offering nothing places no tool definition, not even an empty list, on any request.
 - **`_settings`** (`ChatClientSessionSettings`) — What the factory resolved for this session: the
@@ -92,20 +104,20 @@ tool-calling loop above it emits tool calls nothing answers — so it is not off
 
 ### Key Methods
 
-#### The ChatClientProviderSession Constructor (IChatClient, PromptSizeRecordingChatClient, ProviderSessionSeed, int?, ChatClientSessionSettings)
+#### The ChatClientProviderSession Constructor (IChatClient, ProviderSessionSeed, int?, ChatClientSessionSettings)
 
 **Purpose:** Turn a seed into the message list a stateless provider expects.
 
 **Algorithm:** Reject a null client, a null seed and null settings, and a window that is given but not
-positive. Record the pipeline, the recorder within it, the settings and the window. Where the seed
+positive. Record the pipeline, the settings and the window. Where the seed
 carries instructions, add them as a leading system message. Render each seeded history entry as a chat
 message, in order. Where the seed carries tools, keep them as the tools every turn will offer.
 
-The parameters are, in order, the pipeline the turn is sent through, the
-`PromptSizeRecordingChatClient` within it, the seed the session starts from, the window every
-occupancy reading is taken against — or null for none — and the settings the factory resolved.
+The parameters are, in order, the pipeline the turn is sent through, the seed the session starts from,
+the window every occupancy reading is taken against — or null for none — and the settings the factory
+resolved.
 
-The constructor is internal because only the factory can supply a matching pipeline and recorder.
+The constructor is internal because only the factory can supply a matching pipeline.
 Its argument checks are therefore a guard on an internal contract rather than a message to an
 application: the factory refuses a null client and a window that is given but not positive where the
 application configured its provider, and refuses a null seed where a rotation asked for a session.
@@ -119,7 +131,7 @@ of the model the application has already chosen — so it is asked for once, whe
 configured, rather than guessed at here. It is optional because a single, tool-free call has no
 conversation to keep inside a window: with none, the session performs no compaction.
 
-**Preconditions:** `client`, `recorder`, `seed` and `settings` are not null; `windowTokens`, when
+**Preconditions:** `client`, `seed` and `settings` are not null; `windowTokens`, when
 given, is positive.
 
 **Postconditions:** The session holds the seeded conversation and is ready to take its first turn.
@@ -130,12 +142,13 @@ Nothing has been sent to the provider.
 **Purpose:** Answer the engine's one token question for this provider.
 
 **Algorithm:** Take the window as `WindowTokens`, or `int.MaxValue` when there is none, so a
-`CompactingAgentSession` over a window-less session never reaches a rotation threshold. Where the
-recorder holds no prompt size, report nothing occupied out of that window: a stateless provider
-receives the conversation with the request, so a session that has made
+`CompactingAgentSession` over a window-less session never reaches a rotation threshold. Where
+`_lastCompletedRequest` is null or reported no input tokens, report nothing occupied out of that window:
+a stateless provider receives the conversation with the request, so a session that has made
 no request occupies nothing — including immediately after a rotation, when the replacement holds a
-seed the provider has not seen yet, and whose own recorder has therefore recorded nothing. Otherwise
-report the recorded prompt size as both the tokens used and the conversation, including past the
+seed the provider has not seen yet and has therefore completed no turn — and a completed turn whose
+last request reported nothing leaves nothing to report, never an earlier turn's figure. Otherwise
+report that request's input tokens as both the tokens used and the conversation, including past the
 window. A provider that has overrun its own limit is the condition an application most needs to see,
 and reporting it as merely full would say nothing about whether the overrun was forty tokens or forty
 thousand. The rotation decision is the same either way, so a clamp buys nothing and costs the
@@ -171,12 +184,13 @@ the call.
    snapshot the call is made with. An invalid option, one the client was not declared to honor, or a
    value outside a declared limit (a seed beyond the backend's range) throws before anything is built or
    sent, so the session is unchanged.
-3. Send the whole conversation plus the message through the pipeline with the options built by
-   `BuildChatOptions`, timing the call with the settings' clock; neither joins the conversation yet. The
-   recorder is cleared first, so everything it holds afterwards comes from this turn's requests.
-4. Where usage is required (the factory's default for a finite window) and the recorder still holds no
-   prompt size — no request this session made reported usage at all — refuse the turn with
-   `InvalidOperationException` without recording it, and **retire the session** (see below). The message
+3. Create the turn's `TurnCapture`. Send the whole conversation plus the message through the pipeline
+   with the options built by `BuildChatOptions` (which carry the capture), timing the call with the
+   settings' clock; neither joins the conversation yet. The facts of this turn's requests are held in this
+   capture and nowhere else.
+4. Where usage is required (the factory's default for a finite window) and the capture's last request
+   reported no input tokens — which includes a turn whose earlier requests reported usage — refuse the turn
+   with `InvalidOperationException` without recording it, and **retire the session** (see below). The message
    states that the session cannot tell when its window (given in tokens, when there is one) is filling and
    would never compact, names `requireUsage: false` as the opt-out and `windowTokens` as the setting a single
    call does not need, and says the session is retired.
@@ -186,7 +200,8 @@ the call.
    retires the session.
 6. Only then append the message and every message the pipeline produced — which, for a tool-using turn,
    includes the calls and the results the loop obtained for them — so the next turn sends again a history
-   the provider has already seen, and return the turn.
+   the provider has already seen, replace `_lastCompletedRequest` with the capture's last request, and
+   return the turn. The capture is then dropped.
 
 **A failure after the provider has completed the turn retires the session.** By step 4 the tool-invoking
 layer has already run the turn, tools and their side effects included, so the provider is ahead of this
@@ -199,11 +214,17 @@ session's. The session therefore records the failure's reason, and every later s
 A failure of the provider itself, which cannot have completed the turn, or a cancellation, leaves the
 session as it was.
 
-The occupancy needs no recording step here: the recorder already holds it, having seen the last
-request go past on its way to the provider. Where usage is not required — a session with no window, or a
-factory built with `requireUsage: false` — and none was reported, the turn stands with usage recorded as not
-reported and the occupancy stays at zero, so the session never rotates on a guess, and, having no figure to
-compact from, never rotates at all.
+The occupancy needs no recording step beyond step 6: the capture already holds it, the recorder having
+seen the last request go past on its way to the provider. Where usage is not required — a session with no
+window, or a factory built with `requireUsage: false` — and none was reported, the turn stands with usage
+recorded as not reported and the occupancy at zero, so the session never rotates on a guess, and, having no
+figure to compact from, never rotates at all.
+
+**A turn that does not complete leaves the occupancy as it was.** A provider failure, a cancellation and a
+refusal for missing usage all end the send before step 6, so `_lastCompletedRequest` still describes the
+conversation the transcript holds (for a refused turn the session is retired anyway, so no later turn
+depends on it). Reporting an empty window after such a turn would say the conversation had shrunk when it had
+not.
 
 **Preconditions:** `message` and `options` are not null; the session is not released and not retired; cancellation has
 not been requested.
@@ -212,14 +233,13 @@ not been requested.
 the occupancy reads as the last request's prompt, and the returned `ProviderTurn` carries the answer,
 the entries that led to it and the call metadata.
 
-#### BuildChatOptions(ProviderCallOptions options)
+#### BuildChatOptions(ProviderCallOptions options, TurnCapture capture)
 
-**Purpose:** Map the call's options to the chat options one request carries.
+**Purpose:** Map the call's options, and the turn's capture, to the chat options one request carries.
 
-**Algorithm:** Return null when the session has no tools and the call set no option and asks for plain
-text, so nothing is sent that was not asked for. Otherwise create chat options, set the tools only when
-the session has some — so a session with no tools never sets `ChatOptions.Tools`, with or without other
-options — and set the output-token ceiling, temperature and seed from the call. Plain text sends no
+**Algorithm:** Create chat options whose additional properties carry the capture under its key. Set the
+tools only when the session has some — so a session with no tools never sets `ChatOptions.Tools`, with or
+without other options — and set the output-token ceiling, temperature and seed from the call. Plain text sends no
 response format; a JSON response maps to the JSON response format and a JSON-schema response to the
 schema format the call carries, with the strict flag always set under the `strict` key, which
 `Microsoft.Extensions.AI.OpenAI` reads to send `"strict": true` in the request's `json_schema`; other
@@ -229,25 +249,30 @@ The values are set only when the call supplied them, so a call that asks for not
 client's and the selection's own values in force. The selection decorator fills the output ceiling
 only when it is unset, which is what makes the per-call ceiling win over the selection's.
 
+The capture is carried in the options because they are what every layer of the pipeline passes down
+with each request, the tool-calling loop copying them but keeping their additional properties. The
+recorder removes the key before anything beneath it sees the options, so it never reaches the
+provider; a wire test over the real OpenAI and Ollama clients pins that.
+
 **Postconditions:** No tool definition of any kind reaches a request from a session built with no
 tools.
 
-#### BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration)
+#### BuildMetadata(ProviderCallOptions options, DateTimeOffset startedAt, TimeSpan duration, TurnCapture capture)
 
 **Purpose:** Describe the finished call for audit, reporting only what the provider revealed.
 
 **Algorithm:** Set the provider from the settings, which took it from the client's metadata or
-"unknown", and the requested model from the selection. Take everything else from the recorder's
-per-request facts: the model that answered is what the last request's response named, the model version
-is the revision a decorator stamped, the catalog observation is the one a decorator stamped, the finish
-reason is the one the last response reported as the chat abstraction gave it, and the usage is the
+"unknown", and the requested model from the selection. Take everything else from the turn's capture:
+the model that answered is what the last request's response named, the model version
+is the revision a decorator stamped on it, the catalog observation is the one a decorator stamped, the finish
+reason is the one it reported as the chat abstraction gave it, and the usage is the
 turn's sum, a counter reported only when every request reported it. None of them is filled from the
 selection, the client's default or an earlier request: those are requests, not facts (a routing or
 fallback provider may serve another model). Record the start and duration the clock measured, the
 options as requested (the prepared snapshot) and as sent (the same, with the selection's output ceiling
 filled in when the call set none), and a native structured-output mode when a JSON schema was sent.
 
-The last raw request is the truthful source for the model and the finish reason because the tool-
+The last request is the truthful source for the model and the finish reason because the tool-
 calling layer above the recorder merges the responses of a turn.
 
 **Postconditions:** Every fact the provider did not reveal is explicitly not reported; none is invented.
@@ -333,7 +358,7 @@ arguments are recorded for what they say about the call rather than to be parsed
 | Any send on a retired session | `InvalidOperationException` naming the cause; nothing sent |
 | No usage reported, and usage is not required | Not an error: usage is recorded as not reported |
 
-The refusal of a turn that leaves no prompt size recorded is the one condition here that is not a
+The refusal of a turn whose last request reported no input tokens is the one condition here that is not a
 programming error, and it applies wherever usage is required, which is the default for a finite window:
 such a session compacts from usage, so an absent figure means something the application can see and fix.
 The message names the missing fact, the window and the settings involved — `requireUsage` and
@@ -342,7 +367,7 @@ does, or, if the conversation need not compact, build the factory with `requireU
 the session never rotates. A provider that reports usage on
 no request at all is caught on its first turn, which is the turn an application can act on; a turn
 whose last request reports none is refused too, however many earlier requests reported a figure,
-because occupancy is the last request's prompt. See *PromptSizeRecordingChatClient Unit Design*.
+because occupancy is the last request's prompt. See *RequestFactRecordingChatClient Unit Design*.
 
 An invalid or unsupported option is refused before the message joins the conversation or any request
 is built, so a refused call costs nothing and leaves the session as it was.
@@ -353,8 +378,9 @@ is built, so a refused call costs nothing and leaves the session as it was.
   `TranscriptEntry`, `ContextUsage`, `ProviderCallOptions`, `ProviderCapabilities` (and its `Prepare`),
   `ProviderOptionLimits`, `ProviderCallMetadata` and `ProviderCatalogObservation`; see
   *ProviderSession Unit Design* and *ContextUsage Unit Design*.
-- **PromptSizeRecordingChatClient** — holds the prompt size, and the facts of the last raw response,
-  this session answers with; see *PromptSizeRecordingChatClient Unit Design*.
+- **RequestFactRecordingChatClient** — fills the turn's `TurnCapture`, which this session creates for each
+  send and reads for the metadata, the usage requirement and the occupancy; see
+  *RequestFactRecordingChatClient Unit Design*.
 - **Microsoft.Extensions.AI.Abstractions** — supplies `IChatClient`, `ChatMessage`, `ChatOptions`,
   `ChatResponse`, `ChatFinishReason`, `FunctionCallContent` and `FunctionResultContent`; see
   *Microsoft.Extensions.AI.Abstractions Design*.

@@ -28,13 +28,14 @@ and result are both recorded in the transcript the turn produces.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient`.
 
-#### PromptSizeRecordingChatClient_GetResponse_BeneathToolInvocation_KeepsTheLastPromptWhileTheTurnReportsTheSum
+#### RequestFactRecordingChatClient_BeneathToolInvocation_CaptureSurvivesOptionCloning
 
 **Scenario**: A tool-calling turn is run through a real `FunctionInvokingChatClient` over a provider
-scripted to report a different prompt size for each of the two requests it takes.
+scripted to report a different prompt size for each of the two requests it takes, with a turn capture
+in the options the loop is given.
 
-**Expected**: Two requests are made, and the response the loop returns reports the two input-token
-counts added together.
+**Expected**: Two requests are made, each reaches the recorder beneath the loop still carrying the
+capture, and the response the loop returns reports the two input-token counts added together.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient`.
 
@@ -61,7 +62,7 @@ contains the loop, so building throws.
 
 - **`AgentKit-OTS-MicrosoftExtensionsAI-FunctionInvokingChatClient`**:
   ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript,
-  PromptSizeRecordingChatClient_GetResponse_BeneathToolInvocation_KeepsTheLastPromptWhileTheTurnReportsTheSum
+  RequestFactRecordingChatClient_BeneathToolInvocation_CaptureSurvivesOptionCloning
 - **`AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder`**:
   ChatClientAgentFactory_UseImagePromotion_InstallsDecoratorBeneathFunctionInvocation,
   ChatClientAgentFactory_UseImagePromotion_AboveFunctionInvocation_Throws

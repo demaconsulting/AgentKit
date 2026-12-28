@@ -479,8 +479,10 @@ public class AgentKitAgentsChatClientTests
         Assert.Equal(ChatFinishReason.Stop, result.Metadata.FinishReason);
         Assert.Equal(StructuredOutputMode.Native, result.Metadata.StructuredOutput);
 
-        // No strict flag leaks into the Ollama request body
+        // No strict flag leaks into the Ollama request body, and neither does the per-turn capture
         Assert.DoesNotContain("strict", Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
+        Assert.DoesNotContain(TurnCapture.Key, Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
+        Assert.DoesNotContain("agentkit", Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -615,6 +617,10 @@ public class AgentKitAgentsChatClientTests
         Assert.Equal(new ProviderTokenUsage(10, 3), result.Metadata.Usage);
         Assert.Equal(ChatFinishReason.Stop, result.Metadata.FinishReason);
         Assert.Equal(StructuredOutputMode.Native, result.Metadata.StructuredOutput);
+
+        // The per-turn capture the adapter carries in the options never reaches the wire
+        Assert.DoesNotContain(TurnCapture.Key, Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
+        Assert.DoesNotContain("agentkit", Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -228,11 +228,10 @@ public class ChatClientProviderSessionFactoryTests
     ///     behind, which is what makes a replacement report occupying nothing until it has spoken.
     /// </summary>
     /// <remarks>
-    ///     The factory builds the recording pipeline once per session for this reason. Shared, it
-    ///     would hand a replacement the figure that provoked the rotation - so the engine would
-    ///     rotate a session that had sent nothing, again and again - and two sessions run at once
-    ///     would overwrite each other's reading, which the concurrency this contract promises does
-    ///     not allow.
+    ///     The occupancy belongs to the session that made the turn, not to the factory or the pipeline
+    ///     every session shares. Were it held anywhere shared, a replacement would inherit the figure
+    ///     that provoked the rotation - so the engine would rotate a session that had sent nothing,
+    ///     again and again.
     /// </remarks>
     [Fact]
     public async Task ChatClientProviderSessionFactory_CreateAsync_AfterAnEarlierSessionSpoke_TheReplacementOccupiesNothing()
@@ -255,6 +254,30 @@ public class ChatClientProviderSessionFactoryTests
         Assert.Equal(3000, occupiedBefore);
         Assert.Equal(0, usage.UsedTokens);
         Assert.Equal(Window, usage.WindowTokens);
+    }
+
+    /// <summary>
+    ///     Proves two sessions from one factory, which share one pipeline, each report only their own
+    ///     turns, whatever order they speak in.
+    /// </summary>
+    [Fact]
+    public async Task ChatClientProviderSessionFactory_CreateAsync_TwoSessionsOverTheSharedPipeline_EachReportsItsOwnTurns()
+    {
+        // Arrange: one factory, a client answering 100 tokens then 300, and two sessions
+        var client = new RecordingChatClient().Queue("one", inputTokens: 100).Queue("two", inputTokens: 300);
+        var factory = new ChatClientProviderSessionFactory(client, Window);
+        await using var first = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+        await using var second = await factory.CreateAsync(EmptySeed(), TestContext.Current.CancellationToken);
+
+        // Act: the first speaks, then the second, then each is read
+        var firstTurn = await first.SendAsync("a", TestContext.Current.CancellationToken);
+        var secondTurn = await second.SendAsync("b", TestContext.Current.CancellationToken);
+
+        // Assert: each reports the turn it made and nothing of the other's
+        Assert.Equal(100, first.CurrentUsage.UsedTokens);
+        Assert.Equal(300, second.CurrentUsage.UsedTokens);
+        Assert.Equal(100, firstTurn.Metadata.Usage.InputTokens);
+        Assert.Equal(300, secondTurn.Metadata.Usage.InputTokens);
     }
 
     /// <summary>

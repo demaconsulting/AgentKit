@@ -119,7 +119,7 @@ parts:
       - agent-kit-agents-chat-client/chat-client-agent-factory.md
       - agent-kit-agents-chat-client/chat-client-provider-session.md
       - agent-kit-agents-chat-client/chat-client-provider-session-factory.md
-      - agent-kit-agents-chat-client/prompt-size-recording-chat-client.md
+      - agent-kit-agents-chat-client/request-fact-recording-chat-client.md
       - agent-kit-agents-chat-client/chat-client-summarizer.md
       - agent-kit-agents-chat-client/tool-pack-context-provider.md
       - agent-kit-agents-copilot.md

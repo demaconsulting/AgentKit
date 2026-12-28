@@ -91,7 +91,7 @@ produce — a user message, an answer, and a tool call with its result — then 
 the whole conversation the provider received, in order: the system message first, the history next,
 and the new message last, with the seeded tool offered as a tool rather than as conversation. The
 second scenario is the boundary: a seed carrying no instructions contributes no system message, and a
-seed carrying no tools sends no options at all.
+seed carrying no tools sends no tool list and no option values.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-SendsTheWholeConversationEachTurn: The Whole Conversation Again
 
@@ -109,15 +109,18 @@ its length.
 
 - `ChatClientProviderSession_CurrentUsage_AfterTurn_ReportsTheProvidersInputTokens`
 - `ChatClientProviderSession_CurrentUsage_ProviderOverrunsTheWindow_ReportsTheOverrun`
+- `ChatClientProviderSession_CurrentUsage_AfterAFailedTurn_RemainsTheLastCompletedTurns`
 - `ChatClientProviderSessionFactory_CreateAsync_ToolUsingTurn_ReportsTheLastRequestsPromptNotTheSum`
 
 Scripts input-token counts no estimate would arrive at, takes two turns, and asserts each reading is
 the figure reported for that turn, taken against the supplied window and attributed wholly to the
 conversation. The second scenario scripts a provider reporting more input than the window holds and
 asserts the reading carries the overrun rather than being flattened to the window, because a session
-reporting full tells its caller nothing about how far past the limit it went.
+reporting full tells its caller nothing about how far past the limit it went. The third takes one turn
+that completes with 300 tokens and then one the provider fails, and asserts the occupancy is still 300: a
+turn that did not complete is not part of the transcript, so it neither replaces the figure nor empties it.
 
-The third is the scenario that distinguishes the figure this class reports from the one it must not.
+The fourth is the scenario that distinguishes the figure this class reports from the one it must not.
 A turn that calls a tool is two requests reporting two different prompt sizes, and the response the
 tool-calling layer returns reports their sum; the scenario asserts the occupancy is the last
 request's prompt and, explicitly, that it is not the sum. It is placed with the factory's tests
@@ -138,8 +141,8 @@ state every replacement session is created in, which is the state a naive implem
 the seed's size for.
 
 The second scenario takes the same reading after an earlier session over the same factory has already
-spoken, which is the state a rotation actually produces. A session whose recording pipeline were
-shared with its predecessor would report the figure that provoked the rotation and rotate again
+spoken, which is the state a rotation actually produces. A session that inherited anything from its
+predecessor would report the figure that provoked the rotation and rotate again
 immediately; the scenario asserts the predecessor's figure and the replacement's zero together, so
 the two cannot be confused.
 
@@ -160,7 +163,8 @@ message names the missing fact and the remedy. The message is asserted rather th
 type, because a refusal an application cannot act on is no better than the guess this class declines
 to make. The second scripts a provider that reports usage on its first turn and none on its second,
 and asserts the first turn stands with its figure and the second is refused rather than inheriting the
-first's — so a provider that stops reporting cannot freeze the occupancy below the rotation threshold.
+first's — so a provider that stops reporting cannot freeze the occupancy below the rotation threshold, and
+that the refused turn leaves the occupancy at the first turn's figure.
 The third is the default: a factory built with a window and no `requireUsage` setting, over a client that
 reports no usage, refuses the first turn with an `InvalidOperationException` whose message names
 `requireUsage` and `windowTokens` and the window figure and says the session is retired, with nothing of the
@@ -210,9 +214,9 @@ largest representable, and the occupancy is still reported and is below that win
 - `ChatClientProviderSession_Send_NoTools_NeverPlacesToolDefinitionsOnARequest`
 - `ChatClientProviderSession_Send_WithTools_OffersThemAlongsideTheOptions`
 
-The first seeds a session with no tools and takes a plain call and a call carrying several options,
-and asserts neither request the provider received declared tools; the plain call carried no options
-at all, and the second carried options but no tool list, so other options cannot bring an empty tool
+The first asks the seeded session with no tools for a plain call and a call carrying several options,
+and asserts neither request the provider received declared tools; the plain call carried no option values,
+and the second carried options but no tool list, so other options cannot bring an empty tool
 declaration with them. The second is the counterpart: a session with one tool offers it next to the
 per-call options, so the guarantee cannot pass by dropping tools from every session.
 
@@ -257,7 +261,7 @@ the conversation, and the range's two bounds are accepted and reach the client u
 **Tests**:
 
 - `ChatClientProviderSession_Send_RequestedOrDefaultModelWithoutReportedId_LeavesModelIdNull`
-- `ChatClientProviderSession_Send_FinalCallOmitsIdentity_DoesNotInheritAnEarlierOne`
+- `ChatClientProviderSession_Send_CallNMetadataContainsOnlyFactsFromCallN_IncludingWhenCallNReportsNothing`
 - `ChatClientProviderSession_Send_NothingNamesTheModel_ModelIdIsNotReported`
 - `ChatClientProviderSession_Send_GenuineRevisionKey_IsReportedAsModelVersion`
 - `ChatClientProviderSession_Send_CatalogObservationKey_PopulatesTheCatalogObservationOnly`
@@ -268,8 +272,14 @@ the conversation, and the range's two bounds are accepted and reach the client u
 The first scripts a client publishing a provider and a default model, with and without a selection, and asserts the
 model that answered is the response's when it names one and not reported when it does not — neither the selection's
 model nor the client's default is substituted — while the selection's model is reported separately as requested. The
-second scripts a tool-using turn whose first request names a model and a finish reason and whose final one names
-neither, and asserts the metadata's identity and finish reason are the final request's (absent), not inherited. The
+second is the invariant that call N's metadata contains only facts from call N, including when call N reports
+nothing. Over a tool-free session a call reporting a model, finish reason, revision, catalog observation and both
+token counts is followed by a call reporting none of them, and the second call's metadata carries none: model, finish
+reason, revision and catalog observation are null, usage is not reported, and the occupancy is zero rather than the
+first call's; a third call reporting everything again is described by its own facts. No request carried a tool
+definition or the capture to the provider. Over a session with a tool, a turn whose first request reports everything
+and whose final request reports nothing is described as reporting nothing, and the next turn is described by its own
+request alone. The
 third is the boundary: a client that names nothing yields the provider "unknown" and unreported model, version,
 catalog observation and session-selected model rather than an invented one. The fourth scripts a response carrying the
 documented version key and asserts it is reported as the model version and no catalog observation appears. The fifth

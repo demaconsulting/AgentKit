@@ -203,9 +203,8 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSession-ZeroBeforeTheFirstTurn
           - AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnreportedUsage
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-RequiresUsageForAWindowedSession
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsEachRequestsPrompt
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-ReportsNothingUntilOneIsReported
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsStreamedUsage
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsEachRequestSeparately
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-RecordsAStreamFromItsOwnUpdates
         tests:
           - AgentKitAgentsChatClient_Session_AnswersAndReportsTheProvidersOccupancy
           - AgentKitAgentsChatClient_Session_RotatesOnTheProvidersUsage_AndSeedsTheReplacement
@@ -287,13 +286,16 @@ sections:
           narrowed, over a raw Ollama client with no decorator as well. A JSON schema is always asked
           for strictly, under the key the OpenAI-compatible mapping reads, so the request that
           client sends carries the strict flag, which a wire test over the real OpenAI chat client
-          pins together with the absence of any tool and the mapped options.
+          pins together with the absence of any tool and the mapped options. The per-turn capture the adapter
+          carries in the request options is removed before the request reaches the client it wraps, so
+          nothing of it is on the wire either.
         children:
           - AgentKitAgentsChatClient-ChatClientAgentFactory-EmptyToolsIsTheNoToolsPosture
           - AgentKitAgentsChatClient-ChatClientProviderSession-NoToolsSendsNoToolDefinitions
           - AgentKitAgentsChatClient-ChatClientProviderSession-ForwardsPerCallOptions
           - AgentKitAgentsChatClient-ChatClientProviderSession-RefusesUnsupportedOptionsBeforeSending
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-DeclaresSupportedOptions
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-CaptureNeverReachesTheProvider
         tests:
           - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions
           - AgentKitAgentsChatClient_CompleteAsync_OverRawOllamaSharp_SeedOutsideThirtyTwoBits_IsRefusedAndNothingReachesTheWire
@@ -325,7 +327,7 @@ sections:
           - AgentKitAgentsChatClient-ChatClientProviderSession-RecordsUnreportedUsageAsNotReported
           - AgentKitAgentsChatClient-ChatClientProviderSession-NoWindowMeansNoCompaction
           - AgentKitAgentsChatClient-ChatClientProviderSessionFactory-AcceptsNoWindow
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-RecordsTheLastResponsesFacts
-          - AgentKitAgentsChatClient-PromptSizeRecordingChatClient-SumsTurnUsageOnlyWhenComplete
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-CallFactsAreOnlyThatCallsFacts
+          - AgentKitAgentsChatClient-RequestFactRecordingChatClient-SumsTurnUsageOnlyWhenComplete
         tests:
           - AgentKitAgentsChatClient_CompleteAsync_OverOllamaSharp_SendsNoToolsAndMapsOptions

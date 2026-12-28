@@ -65,7 +65,7 @@ internal sealed record CopilotCallFacts(
 ///     which the SDK registers <em>before</em> the create RPC, so the very first turn is covered.
 ///     </para>
 ///     <para>
-///     It is the Copilot analogue of the ChatClient adapter's prompt-size recorder, with one difference:
+///     It is the Copilot analogue of the ChatClient adapter's per-turn capture, with one difference:
 ///     <c>usage_info</c> is cumulative session state, so the latest reading is the truth and is
 ///     <em>not</em> cleared per turn (a turn that reported none would otherwise look like a session that
 ///     never has). <see cref="BeginTurn"/> clears only the per-turn buffers.

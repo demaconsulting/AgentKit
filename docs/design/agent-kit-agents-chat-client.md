@@ -121,14 +121,15 @@ both exist to make one `IChatClient` usable, and neither calls the other.
 - **ChatClientProviderSessionFactory (Unit)** — holds the client, the optional window, an optional
   model selection, the host's capability profile for the client (none declared when omitted) and
   whether usage is required (by default, for a finite window), builds the pipeline
-  each session runs on — the tool-calling loop over image promotion over the recorder, with the
+  every session runs on, once — the tool-calling loop over image promotion over the recorder, with the
   model-settings decorator beneath the recorder when a selection is supplied — and creates a session
   from a seed at the start of a conversation and again at every rotation.
-- **PromptSizeRecordingChatClient (Unit)** — sits beneath the tool-calling loop in that pipeline and
-  records the prompt size of each individual request, so occupancy is the last request's prompt
-  rather than usage summed across a tool-calling turn; it also keeps the model, finish reason,
-  stamped version and catalog observation of the last raw response, and the turn's usage summed only
-  where every request reported it, for the call metadata.
+- **RequestFactRecordingChatClient (Unit)** — sits beneath the tool-calling loop in that pipeline and
+  records, for each individual request of a turn, the facts that request reported (tokens, model, finish
+  reason, stamped version and catalog observation) into the per-turn capture the request's options carry,
+  so occupancy is the last request's prompt rather than usage summed across a tool-calling turn and a
+  call's metadata holds only that call's facts; it holds no state, and the capture it fills is dropped
+  with the turn.
 - **ChatClientSummarizer (Unit)** — consolidates history through an `IChatClient` of the
   application's choosing, out of the session being compacted.
 - **ToolPackContextProvider (Unit)** — the Agent Framework context provider that contributes AgentKit
@@ -142,7 +143,7 @@ src/DemaConsulting.AgentKit.Agents.ChatClient/
 ├── ChatClientAgentFactory.cs              — builds an agent from an IChatClient, decorator always installed
 ├── ChatClientProviderSession.cs           — one Core session over an IChatClient
 ├── ChatClientProviderSessionFactory.cs    — creates those sessions, holding the client, the window, the capability profile and the pipeline
-├── PromptSizeRecordingChatClient.cs       — records each request's prompt size, last-response facts and turn usage, beneath the tool-calling loop
+├── RequestFactRecordingChatClient.cs      — records each request's facts into the turn's capture, beneath the tool-calling loop
 ├── ChatClientSummarizer.cs                — consolidates history through an IChatClient
 └── ToolPackContextProvider.cs             — contributes AgentKit tools per conversation to a ChatClientAgent
 ```

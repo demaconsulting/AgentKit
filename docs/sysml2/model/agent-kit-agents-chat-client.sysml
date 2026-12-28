@@ -4,7 +4,7 @@ package AgentKitAgentsChatClient {
     public import AgentKitAgentsChatClient_ChatClientAgentFactory::*;
     public import AgentKitAgentsChatClient_ChatClientProviderSession::*;
     public import AgentKitAgentsChatClient_ChatClientProviderSessionFactory::*;
-    public import AgentKitAgentsChatClient_PromptSizeRecordingChatClient::*;
+    public import AgentKitAgentsChatClient_RequestFactRecordingChatClient::*;
     public import AgentKitAgentsChatClient_ChatClientSummarizer::*;
     public import AgentKitAgentsChatClient_ToolPackContextProvider::*;
 
@@ -40,7 +40,7 @@ package AgentKitAgentsChatClient {
         part chatClientAgentFactory : ChatClientAgentFactory;
         part chatClientProviderSession : ChatClientProviderSession;
         part chatClientProviderSessionFactory : ChatClientProviderSessionFactory;
-        part promptSizeRecordingChatClient : PromptSizeRecordingChatClient;
+        part requestFactRecordingChatClient : RequestFactRecordingChatClient;
         part chatClientSummarizer : ChatClientSummarizer;
         part toolPackContextProvider : ToolPackContextProvider;
         part microsoftAgentsAI : MicrosoftAgentsAI;

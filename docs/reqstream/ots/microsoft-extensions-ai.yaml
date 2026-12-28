@@ -25,7 +25,7 @@ sections:
             tags: [ots]
             tests:
               - ChatClientProviderSessionFactory_CreateAsync_SeededTool_IsInvokedAndItsResultReachesTheTranscript
-              - PromptSizeRecordingChatClient_GetResponse_BeneathToolInvocation_KeepsTheLastPromptWhileTheTurnReportsTheSum
+              - RequestFactRecordingChatClient_BeneathToolInvocation_CaptureSurvivesOptionCloning
           - id: AgentKit-OTS-MicrosoftExtensionsAI-ChatClientBuilder
             title: >-
               Microsoft.Extensions.AI shall provide ChatClientBuilder, through which a chat client
