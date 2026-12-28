@@ -22,7 +22,7 @@ Unit tests reside in `Rendering/RenderDestinationTests.cs` within the
 
 #### Acceptance Criteria
 
-A unit test run passes when all seven scenarios below pass without error or exception beyond those
+A unit test run passes when all nine scenarios below pass without error or exception beyond those
 explicitly asserted. A non-PNG name accepted, a write the policy refuses accepted, a directory or a
 missing parent accepted, a directory created, an existing picture not replaced, a temporary file
 left behind, or a name with surrounding whitespace checked, written or reported under another name
@@ -75,3 +75,20 @@ reports failure and the folder holds no file.
 
 `" flow.png "` is resolved and written; the destination is reported as `flow.png`, and the folder
 holds exactly one file, named `flow.png`, with the written bytes.
+
+##### AgentKitToolsVisual-Rendering-RenderDestination-SurroundingWhitespace: The Shared Normalization Removes Whitespace Only
+
+**Tests**: `RenderDestination_Normalize_RemovesSurroundingWhitespaceOnly`,
+`RenderDestination_Normalize_NullName_Throws`
+
+Padded, clean, interior-space, blank and empty names normalize to the expected value; a null name is
+a caller defect.
+
+##### AgentKitToolsVisual-Rendering-RenderDestination-SurroundingWhitespace: The Image Destination Agrees With It
+
+**Test**: `ImageDestination_NamesPngAndTryResolve_PaddedName_AgreeWithRenderDestination`
+
+For `" flow.png "`, `ImageDestination.NamesPng` is true and `ImageDestination.TryResolve` and
+`RenderDestination.TryResolve` resolve the same real path and report the same name, `flow.png`; a
+padded `.jpg` and a blank name are not named PNG. This scenario fails if `ImageDestination` stops
+using the shared normalization.

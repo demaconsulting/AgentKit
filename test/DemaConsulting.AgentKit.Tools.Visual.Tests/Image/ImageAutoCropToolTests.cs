@@ -1181,6 +1181,60 @@ public class ImageAutoCropToolTests
     }
 
     /// <summary>
+    ///     Proves a padded destination name is normalized once: it writes exactly the trimmed name
+    ///     and reports it, as <c>diagram_render</c> does.
+    /// </summary>
+    /// <param name="padded">The destination with surrounding whitespace.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(" flow.png ")]
+    [InlineData("flow.png ")]
+    [InlineData("\tflow.png\n")]
+    public async Task ImageAutoCropTool_AutoCrop_PaddedDestination_WritesAndReportsTheTrimmedName(string padded)
+    {
+        // Arrange: a permitted image
+        using var fixture = new TempDirectoryFixture();
+        var file = WriteBytes(fixture.Root, "diagram.png", CenteredPng(DarkBackground));
+        var tool = ImageAutoCropTool.Create(RootedPolicy(fixture.Root));
+
+        // Act: name the destination with surrounding whitespace
+        var result = await InvokeAsync(tool, file, padding: 0, destination: padded);
+
+        // Assert: the trimmed name was written and reported
+        var text = Assert.IsType<string>(result);
+        Assert.Contains("Wrote the trimmed region", text, StringComparison.Ordinal);
+        Assert.Contains("flow.png", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(padded, text, StringComparison.Ordinal);
+        Assert.Equal(
+            ["diagram.png", "flow.png"],
+            Directory.GetFiles(fixture.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves a name that is not a <c>.png</c> after trimming is still refused.
+    /// </summary>
+    /// <param name="destination">The destination the scenario names.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData("flow.jpg ")]
+    [InlineData(" . ")]
+    [InlineData("flow.png.txt ")]
+    public async Task ImageAutoCropTool_AutoCrop_PaddedNonPngDestination_IsStillRefused(string destination)
+    {
+        // Arrange: a permitted image
+        using var fixture = new TempDirectoryFixture();
+        var file = WriteBytes(fixture.Root, "diagram.png", CenteredPng(DarkBackground));
+        var tool = ImageAutoCropTool.Create(RootedPolicy(fixture.Root));
+
+        // Act: name a destination that is not a PNG once trimmed
+        var result = await InvokeAsync(tool, file, destination: destination);
+
+        // Assert: refused as a malformed request and nothing written
+        Assert.Contains("Denied (InvalidRequest)", Assert.IsType<string>(result), StringComparison.Ordinal);
+        Assert.Equal(["diagram.png"], Directory.GetFiles(fixture.Root).Select(Path.GetFileName).ToArray());
+    }
+
+    /// <summary>
     ///     Proves a destination whose extension differs only in case is accepted.
     /// </summary>
     /// <remarks>

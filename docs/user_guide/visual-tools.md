@@ -121,7 +121,9 @@ A drawing that fails names the help topic for its language's diagnostics, for ex
 
 `diagram_render` writes the picture when `save_as` names a destination:
 
-- The destination must end in `.png`, matched case-insensitively.
+- The destination must end in `.png`, matched case-insensitively. Surrounding whitespace is removed
+  first, so `" flow.png "` is `flow.png`; `image_crop` and `image_auto_crop` read their `destination`
+  the same way, so the same name gets the same answer from every tool that writes a figure.
 - It is judged by the policy's write decision, independently of anything read, and refused with the
   ordinary refusal naming the writable locations when no read-write grant covers it.
 - Its folder must already exist; no folder is created.

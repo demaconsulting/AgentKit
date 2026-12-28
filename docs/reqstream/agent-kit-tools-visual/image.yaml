@@ -158,11 +158,13 @@ sections:
               - AgentKitToolsVisual-Image-CropTool-DestinationRequiresWriteGrant
               - AgentKitToolsVisual-Image-CropTool-RefusesToReplaceDestination
               - AgentKitToolsVisual-Image-CropTool-RequiresPngDestination
+              - AgentKitToolsVisual-Image-CropTool-DestinationTrimmed
               - AgentKitToolsVisual-Image-CropTool-RefusesUnusableDestination
               - AgentKitToolsVisual-Image-AutoCropTool-WritesRegionToDestination
               - AgentKitToolsVisual-Image-AutoCropTool-DestinationRequiresWriteGrant
               - AgentKitToolsVisual-Image-AutoCropTool-RefusesToReplaceDestination
               - AgentKitToolsVisual-Image-AutoCropTool-RequiresPngDestination
+              - AgentKitToolsVisual-Image-AutoCropTool-DestinationTrimmed
               - AgentKitToolsVisual-Image-AutoCropTool-RefusesUnusableDestination
             tests:
               - Image_Family_CroppedRegion_WrittenToAPermittedDestination_ConfirmsInText

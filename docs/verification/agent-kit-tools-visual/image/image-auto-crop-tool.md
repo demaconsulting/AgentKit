@@ -427,6 +427,19 @@ silently read as "no destination". Asserts the refusal names the extension to us
 Asserts the confirmation and the decoded size of the written file, so acceptance is proven by the
 file rather than by the absence of a refusal.
 
+##### AgentKitToolsVisual-Image-AutoCropTool-DestinationTrimmed: A Padded Destination Writes and Reports the Trimmed Name
+
+**Test**: `ImageAutoCropTool_AutoCrop_PaddedDestination_WritesAndReportsTheTrimmedName`
+
+Three padded forms of `flow.png`. Each writes exactly `flow.png`, the confirmation names `flow.png`
+and never the padded form, and the folder holds only the source and `flow.png`.
+
+##### AgentKitToolsVisual-Image-AutoCropTool-DestinationTrimmed: A Name That Is Not a PNG After Trimming Is Still Refused
+
+**Test**: `ImageAutoCropTool_AutoCrop_PaddedNonPngDestination_IsStillRefused`
+
+`flow.jpg `, a lone dot and `flow.png.txt ` are refused as `InvalidRequest` and nothing is written.
+
 ##### AgentKitToolsVisual-Image-AutoCropTool-RefusesUnusableDestination: A Destination That Is a Directory Is Refused
 
 **Test**: `ImageAutoCropTool_AutoCrop_DestinationIsADirectory_IsRefused`

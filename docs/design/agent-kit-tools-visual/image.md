@@ -156,7 +156,10 @@ writes that region as a new PNG file and confirms in text instead.
 `PathPolicy.TryResolveWrite`, never derived from the read that admitted the source, because a path
 an agent may read is not thereby one it may create files in — which is what keeps a read-wide,
 write-narrow configuration meaningful rather than decorative, and what makes one `image_crop` call
-exercise both of the grants an application configured. The destination must be named as a `.png`
+exercise both of the grants an application configured. The destination is read with surrounding
+whitespace removed, once, by the rule `diagram_render` uses (`RenderDestination.Normalize`), and that
+one value is used for every check, the write and the reported name, so `" flow.png "` is `flow.png`
+in every tool that writes a figure. The destination must be named as a `.png`
 file, because a region is always encoded as PNG and a name claiming otherwise would be a file every
 later reader is entitled to misread; an existing file is never replaced; and no directory is ever
 created. **`MaxBinaryBytes` does not apply to a written file**: that ceiling bounds what this family

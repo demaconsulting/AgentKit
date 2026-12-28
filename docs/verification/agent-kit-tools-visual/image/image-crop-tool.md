@@ -560,6 +560,21 @@ The family already matches every extension it reads case-insensitively, because 
 extension names the same content; the destination follows that same rule rather than inventing a
 stricter one. The written file is decoded, so acceptance is demonstrated rather than assumed.
 
+##### AgentKitToolsVisual-Image-CropTool-DestinationTrimmed: A Padded Destination Writes and Reports the Trimmed Name
+
+**Test**: `ImageCropTool_Crop_PaddedDestination_WritesAndReportsTheTrimmedName`
+
+Three padded forms of `flow.png` (leading and trailing spaces, trailing space, tab and newline). Each
+writes exactly `flow.png`, the confirmation names `flow.png` and never the padded form, and the
+folder holds only the source and `flow.png`. Without the shared normalization each is refused as
+having no `.png` extension.
+
+##### AgentKitToolsVisual-Image-CropTool-DestinationTrimmed: A Name That Is Not a PNG After Trimming Is Still Refused
+
+**Test**: `ImageCropTool_Crop_PaddedNonPngDestination_IsStillRefused`
+
+`flow.jpg `, a lone dot and `flow.png.txt ` are refused as `InvalidRequest` and nothing is written.
+
 ##### AgentKitToolsVisual-Image-CropTool-RefusesUnusableDestination: An Unusable Destination Is Refused and No Directory Created
 
 **Test**: `ImageCropTool_Crop_UnusableDestination_IsRefused`

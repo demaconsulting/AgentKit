@@ -77,10 +77,15 @@ sections:
                 title: >-
                   The render destination shall read the destination with surrounding whitespace
                   removed, as the access policy reads it, for the suffix check, the write decision,
-                  the write and the reported form.
+                  the write and the reported form, through one shared normalization that the image
+                  destination helper also uses.
                 justification: |
                   Two readings of one input could check one name and write another. Reading it once,
                   the way the policy reads every path, keeps the name checked, the file written and
-                  the name reported the same.
+                  the name reported the same, and sharing the rule keeps every tool that writes a
+                  figure giving the same answer for the same name.
                 tests:
                   - RenderDestination_TryResolve_SurroundingWhitespace_IsReadAsThePolicyReadsIt
+                  - RenderDestination_Normalize_RemovesSurroundingWhitespaceOnly
+                  - RenderDestination_Normalize_NullName_Throws
+                  - ImageDestination_NamesPngAndTryResolve_PaddedName_AgreeWithRenderDestination

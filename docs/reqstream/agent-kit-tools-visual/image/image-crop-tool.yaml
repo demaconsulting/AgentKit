@@ -385,6 +385,22 @@ sections:
                   - ImageCropTool_Crop_NonPngDestination_IsRefusedNamingTheExpectedExtension
                   - ImageCropTool_Crop_UppercaseDestinationExtension_IsAccepted
 
+              - id: AgentKitToolsVisual-Image-CropTool-DestinationTrimmed
+                title: >-
+                  The crop tool shall read a destination with surrounding whitespace removed, as
+                  the access policy and the diagram renderer do, and use that one value for the
+                  PNG check, the write decision, the file-system checks, the write and the
+                  reported name.
+                justification: |
+                  An agent that names a file with stray whitespace must get the same answer from
+                  every tool that writes a figure. Reading the name once, by the one rule every
+                  output name in the visual family follows, keeps the name checked, the file
+                  written and the name reported the same, and a name that is blank or not a PNG
+                  once trimmed is still refused.
+                tests:
+                  - ImageCropTool_Crop_PaddedDestination_WritesAndReportsTheTrimmedName
+                  - ImageCropTool_Crop_PaddedNonPngDestination_IsStillRefused
+
               - id: AgentKitToolsVisual-Image-CropTool-RefusesUnusableDestination
                 title: >-
                   The crop tool shall refuse a destination naming an existing directory or one

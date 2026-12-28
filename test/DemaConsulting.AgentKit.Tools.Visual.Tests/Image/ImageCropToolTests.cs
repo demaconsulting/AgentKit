@@ -1546,6 +1546,64 @@ public class ImageCropToolTests
     }
 
     /// <summary>
+    ///     Proves a padded destination name is normalized once: it writes exactly the trimmed name
+    ///     and reports it, as <c>diagram_render</c> does.
+    /// </summary>
+    /// <remarks>
+    ///     Before normalization <c>"flow.png "</c> had no <c>.png</c> extension and was refused,
+    ///     while <c>diagram_render</c> accepted the same name.
+    /// </remarks>
+    /// <param name="padded">The destination with surrounding whitespace.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(" flow.png ")]
+    [InlineData("flow.png ")]
+    [InlineData("\tflow.png\n")]
+    public async Task ImageCropTool_Crop_PaddedDestination_WritesAndReportsTheTrimmedName(string padded)
+    {
+        // Arrange: a permitted image
+        using var fixture = new TempDirectoryFixture();
+        var file = WriteBytes(fixture.Root, "picture.png", ImageTestImages.Png(20, 20));
+        var tool = ImageCropTool.Create(RootedPolicy(fixture.Root));
+
+        // Act: name the destination with surrounding whitespace
+        var result = await InvokeAsync(tool, file, 1, 1, 4, 4, padded);
+
+        // Assert: the trimmed name was written and reported
+        var text = Assert.IsType<string>(result);
+        Assert.Contains("Wrote the cropped region", text, StringComparison.Ordinal);
+        Assert.Contains("flow.png", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(padded, text, StringComparison.Ordinal);
+        Assert.Equal(
+            ["flow.png", "picture.png"],
+            Directory.GetFiles(fixture.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves a name that is not a <c>.png</c> after trimming is still refused.
+    /// </summary>
+    /// <param name="destination">The destination the scenario names.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData("flow.jpg ")]
+    [InlineData(" . ")]
+    [InlineData("flow.png.txt ")]
+    public async Task ImageCropTool_Crop_PaddedNonPngDestination_IsStillRefused(string destination)
+    {
+        // Arrange: a permitted image
+        using var fixture = new TempDirectoryFixture();
+        var file = WriteBytes(fixture.Root, "picture.png", ImageTestImages.Png(20, 20));
+        var tool = ImageCropTool.Create(RootedPolicy(fixture.Root));
+
+        // Act: name a destination that is not a PNG once trimmed
+        var result = await InvokeAsync(tool, file, 1, 1, 4, 4, destination);
+
+        // Assert: refused as a malformed request and nothing written
+        Assert.Contains("Denied (InvalidRequest)", Assert.IsType<string>(result), StringComparison.Ordinal);
+        Assert.Equal(["picture.png"], Directory.GetFiles(fixture.Root).Select(Path.GetFileName).ToArray());
+    }
+
+    /// <summary>
     ///     Proves a destination extension differing only in case is accepted.
     /// </summary>
     /// <remarks>
