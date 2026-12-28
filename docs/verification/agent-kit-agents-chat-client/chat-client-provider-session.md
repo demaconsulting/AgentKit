@@ -244,16 +244,15 @@ nothing sent.
 - `ChatClientProviderSession_Send_StartAndDuration_ComeFromTheClock`
 - `ChatClientProviderSession_Send_EffectiveOptions_ReportSelectionDefaultAndPerCallOverride`
 
-The first scripts a client publishing a provider and a default model, with and without a selection, and
-asserts the model identifier is the response's when it names one and not reported when it does not —
-neither the selection's model nor the client's default is substituted. The second is the boundary: a client that names nothing yields the provider
-"unknown" and an unreported model identifier and version rather than an invented one. The third scripts
-a response carrying the documented version key and asserts it is reported. The fourth is a theory
-over the finish reasons — absent, stop, length, content filter, tool calls, error and one the library
-has no name for — asserting each maps to the library's reason, the unnamed one keeping the provider's
-own string. The fifth replaces the clock with one advancing 250 milliseconds per read and asserts the
-start and the duration are exactly the clock's. The sixth, shared with the options scenario above,
-asserts the metadata reports the options the call ran with, including the selection's ceiling when the
+The first scripts a client publishing a provider and a default model, with and without a selection, and asserts the
+model identifier is the response's when it names one and not reported when it does not — neither the selection's model
+nor the client's default is substituted. The second is the boundary: a client that names nothing yields the provider
+"unknown" and an unreported model identifier and version rather than an invented one. The third scripts a response
+carrying the documented version key and asserts it is reported. The fourth is a theory over the finish reasons — absent,
+stop, length, content filter, tool calls, error and one the library has no name for — asserting each maps to the
+library's reason, the unnamed one keeping the provider's own string. The fifth replaces the clock with one advancing 250
+milliseconds per read and asserts the start and the duration are exactly the clock's. The sixth, shared with the options
+scenario above, asserts the metadata reports the options the call ran with, including the selection's ceiling when the
 call set none.
 
 #### AgentKitAgentsChatClient-ChatClientProviderSession-RecordsToolTraffic: Paired Entries, Answer Recorded Once

@@ -178,17 +178,16 @@ runtime's answer and the entries the observer collected; its refusals are compos
 rethrown unchanged. A failure out of either guard is recorded through `MarkUnusable` as the reason this session may no
 longer be used, its message redacted with `CopilotSignIn.Redact(signIn, text)`.
 
-**Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for
-this turn (`BuildMetadata`): the provider `copilot`; the model from the turn's last model call, else the
-model the session started with, else not reported — the model the host asked for is a request, not a
-fact, and the runtime may serve another, so it is never recorded as the model that answered; the provider's returned model
-identifier as the model version when it differs from the model (a dated or versioned name — Copilot
-publishes no digest); the runtime's version; the tokens summed over the turn's model calls (or not
-reported — never zero); the finish reason of the last call, mapped from the runtime's OpenAI-style
-vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with the raw
-string kept, an absent one is `NotReported`); the start time and the duration measured around the
-credit-limit update and the send; the options as requested; and structured output `None`, because Copilot
-enforces no format (a typed call stamps `Prompt` itself). Nothing is estimated.
+**Call metadata.** The turn carries a `ProviderCallMetadata` built from what the observer collected for this turn
+(`BuildMetadata`): the provider `copilot`; the model from the turn's last model call, else the model the session started
+with, else not reported — the model the host asked for is a request, not a fact, and the runtime may serve another, so
+it is never recorded as the model that answered; the provider's returned model identifier as the model version when it
+differs from the model (a dated or versioned name — Copilot publishes no digest); the runtime's version; the tokens
+summed over the turn's model calls (or not reported — never zero); the finish reason of the last call, mapped from the
+runtime's OpenAI-style vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with
+the raw string kept, an absent one is `NotReported`); the start time and the duration measured around the credit-limit
+update and the send; the options as requested; and structured output `None`, because Copilot enforces no format (a typed
+call stamps `Prompt` itself). Nothing is estimated.
 
 **The two options Copilot carries.** The tool-turn limit rides on the request. The credit limit is the
 session's in the SDK, so it is set just in time and stays in force for the session's later calls; it must

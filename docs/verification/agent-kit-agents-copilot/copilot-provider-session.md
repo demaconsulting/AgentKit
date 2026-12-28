@@ -391,16 +391,15 @@ failure of the send. A limit failure quoting a known secret reaches the caller w
 - `CopilotProviderSession_Send_NestedAgentUsage_IsNotCounted`
 - `CopilotProviderSession_MapFinishReason_MapsTheRuntimesVocabulary`
 
-The first scripts a tool loop of two model calls and asserts every field of the metadata: the provider,
-the last call's model, the returned model identifier recorded as the version because it differs, the
-runtime version, tokens summed over both calls, the last call's finish reason, a start time and a
-duration read from a stepping clock, the options as requested, and structured output `None`. The second
-and third show the fallbacks and the absences: no usage event leaves the tokens and the finish reason
-not reported — not zero — and the model falls back to the session-start event's, never to the one the host
-asked for (the model is then not reported), and the runtime version to the one the start event states. The fourth runs two turns and shows
-the second inherits nothing. The fifth shows a nested agent's usage neither adds tokens nor names the
-model. The sixth is a table: the runtime's vocabulary maps to the library's, an unnamed reason keeps its
-raw string, a content-filter flag wins, and a blank reason is not reported.
+The first scripts a tool loop of two model calls and asserts every field of the metadata: the provider, the last call's
+model, the returned model identifier recorded as the version because it differs, the runtime version, tokens summed over
+both calls, the last call's finish reason, a start time and a duration read from a stepping clock, the options as
+requested, and structured output `None`. The second and third show the fallbacks and the absences: no usage event leaves
+the tokens and the finish reason not reported — not zero — and the model falls back to the session-start event's, never
+to the one the host asked for (the model is then not reported), and the runtime version to the one the start event
+states. The fourth runs two turns and shows the second inherits nothing. The fifth shows a nested agent's usage neither
+adds tokens nor names the model. The sixth is a table: the runtime's vocabulary maps to the library's, an unnamed reason
+keeps its raw string, a content-filter flag wins, and a blank reason is not reported.
 
 The same facts are measured on the real runtime by the opt-in live suite (T3): the provider, the model
 the runtime resolved, the runtime's version, reported tokens, the finish reason, the duration and the

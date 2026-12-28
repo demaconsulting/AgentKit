@@ -93,13 +93,13 @@ server does not list and asserts no version property is added, rather than a gue
 
 **Test**: `OllamaCallMetadataChatClient_GetResponse_Seed_IsRefusedWhenItDoesNotFitInt32`
 
-A theory over six seeds. A small seed and both bounds of the 32-bit range are accepted, forwarded
-unchanged and seen by the wrapped client with the same value. One above the range, one below it and the
-largest 64-bit value are each refused with `ArgumentOutOfRangeException` — the exception the option
-contract requires for an out-of-limit value, naming the `options` parameter and carrying the seed — the wrapped client having received
-no request, and the streaming path is asserted to refuse them as well, again with nothing forwarded.
-The bounds are included so the refusal is no wider than the fault. This is the unit's own guard, exercised
-without the chat-client factory; it is not the first check on the factory path.
+A theory over six seeds. A small seed and both bounds of the 32-bit range are accepted, forwarded unchanged and seen by
+the wrapped client with the same value. One above the range, one below it and the largest 64-bit value are each refused
+with `ArgumentOutOfRangeException` — the exception the option contract requires for an out-of-limit value, naming the
+`options` parameter and carrying the seed — the wrapped client having received no request, and the streaming path is
+asserted to refuse them as well, again with nothing forwarded. The bounds are included so the refusal is no wider than
+the fault. This is the unit's own guard, exercised without the chat-client factory; it is not the first check on the
+factory path.
 
 #### AgentKitAgentsOllama-OllamaCallMetadataChatClient-RejectsInvalidArguments: Bad Composition Is Refused
 
