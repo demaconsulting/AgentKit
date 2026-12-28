@@ -452,7 +452,7 @@ Every Copilot session this package creates or resumes — for an agent, for a co
 and for a consolidation — is configured by this class, through `ApplyConfinement` and
 `ApplySessionSettings`. The builders differ in exactly these respects, all deliberate:
 
-| | `BuildSessionConfig` | `BuildResumeSessionConfig` | `BuildEngineSessionConfig` |
+| Setting | `BuildSessionConfig` | `BuildResumeSessionConfig` | `BuildEngineSessionConfig` |
 | --- | --- | --- | --- |
 | Options type | create | resume | create |
 | Empty tool list | accepted (no-tools posture) | accepted (no-tools posture) | accepted (no-tools posture) |

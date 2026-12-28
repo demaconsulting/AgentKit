@@ -341,6 +341,49 @@ public class CopilotProviderSessionFactoryTests
     }
 
     /// <summary>
+    ///     Proves the model the host asked for reaches the session's call metadata as its fallback, the
+    ///     selection's model taking the place of a named one, and that the clock the factory was given
+    ///     times the call.
+    /// </summary>
+    [Fact]
+    public async Task CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession()
+    {
+        // Arrange: turns that name no model, so the metadata can only fall back to the requested one
+        var runtime = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn([CopilotEvents.Usage(100, 8000), CopilotEvents.Assistant("ok")], CopilotEvents.Assistant("ok")),
+        ]);
+        var started = new DateTimeOffset(2026, 12, 27, 3, 4, 5, TimeSpan.Zero);
+        var named = new CopilotProviderSessionFactory(runtime.Opener, model: "named-model", timeProvider: new FixedTimeProvider(started));
+        var selected = new CopilotProviderSessionFactory(
+            runtime.Opener,
+            model: null,
+            selection: CopilotModelCatalogTests.Selection(effort: "medium", tier: "default", window: 4000));
+        var seed = new ProviderSessionSeed(null, [], []);
+
+        // Act
+        await using var namedSession = await named.CreateAsync(seed, TestContext.Current.CancellationToken);
+        var namedTurn = await namedSession.SendAsync("question", TestContext.Current.CancellationToken);
+        await using var selectedSession = await selected.CreateAsync(seed, TestContext.Current.CancellationToken);
+        var selectedTurn = await selectedSession.SendAsync("question", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal("named-model", namedTurn.Metadata.ModelId);
+        Assert.Equal(started, namedTurn.Metadata.StartedAt);
+        Assert.Equal("claude-haiku-5.5", selectedTurn.Metadata.ModelId);
+    }
+
+    /// <summary>
+    ///     A clock that reports one fixed moment.
+    /// </summary>
+    /// <param name="now">The moment reported.</param>
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        /// <inheritdoc/>
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    /// <summary>
     ///     Proves a model named twice, or a ceiling stated twice, is refused where the provider is
     ///     configured.
     /// </summary>

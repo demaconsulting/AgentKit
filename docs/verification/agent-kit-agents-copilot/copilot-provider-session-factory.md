@@ -77,7 +77,8 @@ any seeded record rendered in the wrong order or with an entry lost, any record 
 empty history, any session created without the event handler registered, any session opened for a
 creation that was already canceled, any opened session left unreleased when the creation failed,
 any session created without a selection's model, effort or tier, any window not capped at the
-selection's ceiling, any model named twice, ceiling stated twice or selection carrying an output
+selection's ceiling, any session created without the runtime's version, the tool-turn verdict, the requested
+model or the clock the factory was given, any model named twice, ceiling stated twice or selection carrying an output
 limit that is accepted, or any failure to open a session reaching the caller as the SDK's own
 exception or carrying a token anywhere in its chain constitutes a failure.
 
@@ -214,6 +215,23 @@ The scripted runtime reports a 9,000-token limit, and the selection chose the ef
 `default` tier and a 4,000-token window. The session is created with the model, the effort and the
 tier, and after a turn it accounts against 4,000 — the selection's window, which lowers the runtime's
 figure as a ceiling.
+
+#### AgentKitAgentsCopilot-CopilotProviderSessionFactory-CarriesTheCallFactsIntoEachSession: What a Call Reports
+
+**Tests**:
+
+- `CopilotProviderSessionFactory_InternalConstructor_CarriesTheVersionAndTheGateIntoTheSession`
+- `CopilotProviderSessionFactory_CreateAsync_CarriesTheRequestedModelAndTheClockIntoTheSession`
+
+The first builds a factory stating a runtime version and a verified tool-turn gate, creates a session
+and asserts the call's metadata reports that version and the session declares the tool-turn option.
+The second scripts turns that name no model, so the only way the metadata can name one is the
+fallback the factory handed over: it asserts a named model is reported, that a selection's model is
+reported when none is named, and that a fixed clock handed to the factory is the one that stamps the
+call's start. The facts reach the session through `CreateAsync` for a session seeded with no tools
+exactly as for any other, which is how a tool-free call reports them; the no-tools posture itself
+is verified in *CopilotAgentFactory Unit Verification Design* and the call options in *CopilotProviderSession
+Unit Verification Design*.
 
 #### AgentKitAgentsCopilot-CopilotProviderSessionFactory-RefusesAnAmbiguousSelection: Each Choice Stated Once
 
