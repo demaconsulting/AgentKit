@@ -296,7 +296,7 @@ public class ChatClientProviderSessionCallTests
     /// <summary>
     ///     Proves an Ollama seed outside the 32-bit range is refused before any request is made, on a
     ///     session created straight from the factory, and the session is unchanged; the bounds themselves
-    ///     are accepted and reach the client unnarrowed.
+    ///     are accepted and reach the client unchanged.
     /// </summary>
     /// <param name="seed">The seed the call asks for.</param>
     /// <returns>A task that completes when the scenario has been verified.</returns>

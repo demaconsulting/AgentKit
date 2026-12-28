@@ -129,7 +129,7 @@ honored. It reads the factory's capabilities, so it needs no session.
 | An option out of range | `ArgumentOutOfRangeException`, before a session is created |
 | A typed call whose options set a response format | `ArgumentException` naming `options`, before a session |
 | A type outside the supported schema subset | `NotSupportedException`, before a session is created |
-| An option or required native mode the factory lacks | `ProviderOptionNotSupportedException`; no session, nothing sent |
+| An option or native mode the factory lacks | `ProviderOptionNotSupportedException`; no session, nothing sent |
 | A value outside a limit the factory declares | `ArgumentOutOfRangeException`; no session, nothing sent |
 | An option only a narrower session refuses | The same exceptions; session disposed, nothing sent |
 | No attempt produced a valid reply | `StructuredOutputException` carrying every attempt; counts only |

@@ -606,7 +606,7 @@ public class CopilotProviderSessionCallTests
 
     /// <summary>
     ///     Proves the factory declares its capabilities without a session, from the runtime version's
-    ///     gate: the tool-turn limit only for a verified runtime, never for an empty or unparseable
+    ///     gate: the tool-turn limit only for a verified runtime, never for an empty or unreadable
     ///     version, the credit limit with its minimum always, and the same as each session it creates.
     /// </summary>
     /// <param name="version">The runtime version the host's started runtime reported.</param>

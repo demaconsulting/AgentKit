@@ -189,7 +189,7 @@ sections:
               The factory shall declare, without creating a session or doing any I/O, exactly the
               per-call options its sessions honor — the AI-credit limit, at least 30, always, and the
               tool-turn limit only when the version of the runtime the host started is verified to
-              honor it, so that an empty or unparseable version declares no tool-turn limit — and a
+              honor it, so that an empty or unreadable version declares no tool-turn limit — and a
               call that asks for anything else shall be refused before a model session is created.
             justification: |
               A refusal that comes from a session arrives after the runtime has been asked to create

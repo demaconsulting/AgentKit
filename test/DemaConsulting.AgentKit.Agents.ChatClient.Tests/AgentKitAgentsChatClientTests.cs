@@ -510,7 +510,7 @@ public class AgentKitAgentsChatClientTests
         Assert.Contains("Seed", thrown.Message, StringComparison.Ordinal);
         Assert.Empty(handler.RequestBodies);
 
-        // The bound itself is sent unnarrowed
+        // The bound itself is sent unchanged
         await factory.CompleteAsync(
             "Answer.",
             "input",

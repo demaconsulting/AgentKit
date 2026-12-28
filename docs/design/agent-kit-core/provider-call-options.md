@@ -152,7 +152,7 @@ appears in the message.
 | A numeric option out of range, or a null response format | `ArgumentOutOfRangeException` from `Validate` |
 | A blank schema name, or a schema that is not a JSON object | `ArgumentException` from `JsonSchema` |
 | A blank provider name, or a null option set or list | `ArgumentException` or `ArgumentNullException` |
-| Limits with a minimum seed above the maximum, or a negative or non-finite credit minimum | `ArgumentOutOfRangeException` |
+| Limits with a minimum seed above the maximum, or a bad credit minimum | `ArgumentOutOfRangeException` |
 | An empty option list given to the exception | `ArgumentException` from the constructor |
 | A call asking for an option the adapter does not honor | `ProviderOptionNotSupportedException` |
 | A seed or credit ceiling outside the declared limits | `ArgumentOutOfRangeException`; value never narrowed |

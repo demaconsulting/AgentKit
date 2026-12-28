@@ -243,7 +243,7 @@ Unit Verification Design*.
 Builds factories through the internal constructor with the tool-turn verdict false and true, and through the verdict
 `CopilotCli.HonorsMaxToolTurns` gives for a version below the minimum, a version at the minimum, an empty version and a
 version that does not parse. Asserts the declaration names provider `copilot`, always declares the AI-credit limit with
-a minimum of 30, declares the tool-turn limit only where the verdict is true — so an empty or unparseable version
+a minimum of 30, declares the tool-turn limit only where the verdict is true — so an empty or unreadable version
 declares none — and equals what a session built with the same verdict declares. Reading it creates no channel and
 opens no session.
 

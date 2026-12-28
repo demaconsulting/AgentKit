@@ -148,7 +148,7 @@ rather than asserted.
   reported none), handed to every session for its call metadata.
 - **`_honorsMaxToolTurns`** (`bool`) — Whether that version is verified to honor a per-request
   tool-turn limit (`CopilotCli.HonorsMaxToolTurns`), handed to every session so it declares the
-  `MaxToolTurns` capability only where it holds. Fails closed: an empty or unparseable version is not
+  `MaxToolTurns` capability only where it holds. Fails closed: an empty or unreadable version is not
   verified.
 - **`Capabilities`** (`ProviderCapabilities`) — The per-call options every session this factory creates
   honors, declared before any session exists. Invariant: built in the constructor by

@@ -440,7 +440,7 @@ public class StructuredOutputValidationTests
     /// <summary>
     ///     Proves an array of a huge number of wrong items is reported with exactly the capped number
     ///     of errors, and that traversal stops at the cap: walking the array costs no more than
-    ///     leaving the same array unwalked.
+    ///     leaving the same array unvisited.
     /// </summary>
     [Fact]
     public void StructuredOutputValidation_Validate_HugeArrayOfWrongItems_IsCapped()
@@ -449,7 +449,7 @@ public class StructuredOutputValidationTests
         // the identical array under an unexpected property, which the walk never enters
         var items = string.Join(",", Enumerable.Repeat("1", 30_000));
         var walked = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[{{items}}]}""";
-        var unwalked = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"Zed":[{{items}}]}""";
+        var skipped = $$"""{"Id":"A1","Level":"Low","Note":null,"Items":[],"Zed":[{{items}}]}""";
 
         // Act: the count of errors
         var errors = Run(walked, out _);
@@ -460,15 +460,15 @@ public class StructuredOutputValidationTests
         Assert.True(StructuredOutputValidation.CorrectionMessage(errors).Length <= MaxCorrectionLength);
 
         // Assert: traversal stopped at the cap. Both replies cost the same to parse and index, so any
-        // allocation beyond the unwalked one is the walk's, and a walk that stopped at the cap adds
+        // allocation beyond the skipped one is the walk's, and a walk that stopped at the cap adds
         // next to nothing, where one that visited every item would roughly double it.
         _ = Run(walked, out _);
-        _ = Run(unwalked, out _);
+        _ = Run(skipped, out _);
         var walkedBytes = AllocatedBy(() => Run(walked, out _));
-        var unwalkedBytes = AllocatedBy(() => Run(unwalked, out _));
+        var skippedBytes = AllocatedBy(() => Run(skipped, out _));
         Assert.True(
-            walkedBytes < unwalkedBytes * 1.2,
-            $"Walking the capped array allocated {walkedBytes:N0} bytes against {unwalkedBytes:N0} for not walking it.");
+            walkedBytes < skippedBytes * 1.2,
+            $"Walking the capped array allocated {walkedBytes:N0} bytes against {skippedBytes:N0} for not walking it.");
     }
 
     /// <summary>
