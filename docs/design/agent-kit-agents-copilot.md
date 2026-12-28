@@ -202,17 +202,17 @@ signed-in account may start while a session is created and are contained, not pr
 default system prompt remains (only the environment section is removed); and the runtime's own network
 traffic is the runtime's.
 
-**Options are honored or refused before a session is created.** The Copilot SDK has no maximum output
-tokens, temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
+**Options are honored or refused before a session is created.** The Copilot SDK has no maximum output tokens,
+temperature, seed or JSON response setting on a request, so neither `CopilotProviderSession` nor
 `CopilotProviderSessionFactory` declares them, and a call that sets one is refused with
-`ProviderOptionNotSupportedException`. Both declare the AI-credit limit, applied to the session
-immediately before the prompt (the SDK's limit is the session's) and bounded below by the SDK's minimum of
-30 as a limit of the declaration (`ArgumentOutOfRangeException` below it), and the tool-turn limit, which
-rides on the request but is declared **only on a runtime version verified to honor it**
-(`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that the installed CLI the suite ran against
-ignores the field, and the runtime bundled with the SDK made no model call and refused the request (the value awaits
-confirmation by the stricter probe, which needs the runtime's own events, not just zero calls), so the gate fails closed everywhere
-unverified, including a version the runtime did not report or that does not parse.
+`ProviderOptionNotSupportedException`. Both declare the AI-credit limit, applied to the session immediately before the
+prompt (the SDK's limit is the session's) and bounded below by the SDK's minimum of 30 as a limit of the declaration
+(`ArgumentOutOfRangeException` below it), and the tool-turn limit, which rides on the request but is declared **only on
+a runtime version verified to honor it** (`CopilotCli.MaxToolTurnsMinimumVersion`): a live probe found that the
+installed CLI the suite ran against ignores the field, and the runtime bundled with the SDK made no model call and
+refused the request (the value awaits confirmation by the stricter probe, which needs the runtime's own events, not just
+zero calls), so the gate fails closed everywhere unverified, including a version the runtime did not report or that does
+not parse.
 
 The factory declares from the version the runtime already reported to the *host's* earlier
 `CopilotRuntime.StartAsync`, which launches the CLI and starts the client before any factory exists, so

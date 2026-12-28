@@ -800,12 +800,13 @@ working as designed against a machine without a supported CLI, and the refusal's
 run's log as "Runtime start refused: …", is the evidence. A failure of L0 means the runtime that started is not the one
 selected or not a supported version. A failure of T1 means a no-tools session exposes a tool on the real runtime, or the
 runtime reports no listing; of T2, that the version gate claims a runtime on which the zero-turn probe's verdict was not
-honored (a model call was made, or the runtime's own events do not show it took and finished the request); of T3, that the call metadata or the credit limit is not what the runtime accepts and reports; of T3b, that
-the gate and the capability disagree; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that
-the runtime refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on
-the real runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b,
-that a tool's result does not reach the model intact; of L9, that the session engine does not hold on the runtime's own
-usage; of L10a to L10c, that the agent does not stream, resume or deliver attachments as designed; of L11, that a host's
+honored (a model call was made, or the runtime's own events do not show it took and finished the request); of T3, that
+the call metadata or the credit limit is not what the runtime accepts and reports; of T3b, that the gate and the
+capability disagree; of T4, that a typed call does not run in prompt mode on the runtime; of T5, that the runtime
+refuses the capability override. A failure of L1, L2, L5 or L6 means a confined session is not confined on the real
+runtime; of L3 or L4, that the reserved-name set or the guard no longer matches the runtime; of L7, L8 or L8b, that a
+tool's result does not reach the model intact; of L9, that the session engine does not hold on the runtime's own usage;
+of L10a to L10c, that the agent does not stream, resume or deliver attachments as designed; of L11, that a host's
 Copilot variable reaches the runtime AgentKit starts, or that the control no longer fails, so L11 proves nothing; of
 L12a, that an ambient MCP server survives the confinement; of L12b, that the fixture no longer injects one, so L12a
 proves nothing; of L12c, that the seal's session-scoped disable does not take effect on the real runtime; of L12d, that

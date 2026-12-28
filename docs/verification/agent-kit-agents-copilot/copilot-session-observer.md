@@ -196,9 +196,9 @@ runtime reported it.
 - `CopilotSessionObserver_OnEvent_ModelCallWithoutTokens_LeavesThemAbsent`
 - `CopilotSessionObserver_OnEvent_ContentFilteredCall_IsRecorded`
 
-Real `AssistantUsageEvent` and `SessionStartEvent` objects are driven through the observer. A tool loop
-of two model calls is summed for tokens and reports the second call's model, returned model and finish
-reason. A tool loop whose last call names no model reports none, not the first call's. An observer that has seen nothing reports no figures at all — absent, not zero. Beginning a turn
-clears the call facts and leaves the session-start facts, which describe the whole session. An event
-carrying a nested agent's identity changes nothing. A call that omits one token count leaves that count
-absent while keeping the other, and a content-filter flag is recorded so the finish reason can say so.
+Real `AssistantUsageEvent` and `SessionStartEvent` objects are driven through the observer. A tool loop of two model
+calls is summed for tokens and reports the second call's model, returned model and finish reason. A tool loop whose last
+call names no model reports none, not the first call's. An observer that has seen nothing reports no figures at all —
+absent, not zero. Beginning a turn clears the call facts and leaves the session-start facts, which describe the whole
+session. An event carrying a nested agent's identity changes nothing. A call that omits one token count leaves that
+count absent while keeping the other, and a content-filter flag is recorded so the finish reason can say so.

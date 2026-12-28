@@ -530,7 +530,8 @@ The live suite's supplementary evidence for the same functionality, by scenario:
 
 - **Execution limits and call reporting**:
   `AgentKitAgentsCopilotLive_MaxToolTurns_ZeroTurnProbe_AgreesWithTheVersionGate` (the installed CLI ignored a zero-turn
-  limit; the bundled runtime made no model call, which the stricter probe has yet to confirm as honoring it), `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
+  limit; the bundled runtime made no model call, which the stricter probe has yet to confirm as honoring it),
+  `AgentKitAgentsCopilotLive_NoTools_ProductionSession_ExposesNoTool` and
   `AgentKitAgentsCopilotLive_CompleteAsync_NoTools_ReportsCallMetadataAndAppliesTheCreditLimit` (the tool listing, the
   usage events and the credit limit on the real runtime)
 - **Session options**: `AgentKitAgentsCopilotLive_Confinement_EmptyModeCustomAllowList_ExposesOnlySuppliedTools`,

@@ -2254,15 +2254,14 @@ neither unless you want compaction:
 - **The window.** `windowTokens` may be omitted. A session built without one performs no compaction: it
   reports a window nothing can fill (`int.MaxValue`), so a `CompactingAgentSession` over it never rotates.
 - **Usage is required for a finite window.** When you give `windowTokens`, usage defaults to **required**
-  (`requireUsage` is a `bool?` that defaults to whether a window was given). A session can only tell that
-  its window is filling from the token count the provider reports, and AgentKit never estimates one, so a
-  provider that answers a windowed session's turn without reporting usage fails that turn with an
-  `InvalidOperationException` that names `requireUsage` and `windowTokens`: the session "would never
-  compact". Because the provider has by then completed the turn (and run any tools it called), the session is
-  **retired**: it records nothing of that turn, and every later send throws an `InvalidOperationException`
-  naming the cause, so nothing repeats work against a transcript that no longer matches the provider. Create a
-  new session to continue. Use a chat client that reports usage, or wrap yours in an implementation that does. This is the
-  behavior release 0.2.0 had, now with a message that says what to change.
+  (`requireUsage` is a `bool?` that defaults to whether a window was given). A session can only tell that its window is
+  filling from the token count the provider reports, and AgentKit never estimates one, so a provider that answers a
+  windowed session's turn without reporting usage fails that turn with an `InvalidOperationException` that names
+  `requireUsage` and `windowTokens`: the session "would never compact". Because the provider has by then completed the
+  turn (and run any tools it called), the session is **retired**: it records nothing of that turn, and every later send
+  throws an `InvalidOperationException` naming the cause, so nothing repeats work against a transcript that no longer
+  matches the provider. Create a new session to continue. Use a chat client that reports usage, or wrap yours in an
+  implementation that does. This is the behavior release 0.2.0 had, now with a message that says what to change.
 - **Opting out.** A conversation that need not compact over a provider that reports no usage builds the
   factory with `requireUsage: false`. The turn then succeeds with usage recorded as *not reported* and
   occupancy at zero, and the session **never rotates**, because compaction cannot happen without usage. A

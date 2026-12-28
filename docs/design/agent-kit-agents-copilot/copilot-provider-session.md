@@ -189,9 +189,9 @@ differs from the model (a dated or versioned name — Copilot publishes no diges
 summed over the turn's model calls (or not reported — never zero); the finish reason of the last call, mapped from the
 runtime's OpenAI-style vocabulary by `MapFinishReason` (a content-filter flag wins, an unnamed reason is `Other` with
 the raw string kept, an absent one is `NotReported`); the start time and the duration measured around the credit-limit
-update and the send; the options as requested, with the credit ceiling the call actually ran under (an earlier call's, when
-this one set none); and structured output `None`, because Copilot enforces no format (a typed
-call stamps `Prompt` itself). Nothing is estimated.
+update and the send; the options as requested, with the credit ceiling the call actually ran under (an earlier call's,
+when this one set none); and structured output `None`, because Copilot enforces no format (a typed call stamps `Prompt`
+itself). Nothing is estimated.
 
 **The two options Copilot carries.** The tool-turn limit rides on the request. The credit limit is the
 session's in the SDK, so it is set just in time and stays in force for the session's later calls; it must
