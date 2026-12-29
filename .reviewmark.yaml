@@ -934,6 +934,7 @@ reviews:
       - "docs/verification/agent-kit-tools/file/file-copy-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/File/FileCopyTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/File/FileCopyToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/File/FileCopyToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-File-FileMoveTool Review (one per unit)
   - id: AgentKitTools-File-FileMoveTool

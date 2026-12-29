@@ -51,7 +51,7 @@ Seven properties shape the design:
   policy exists.
 - **Listing never enters a link.** An enumeration lists through the scope without opening each file, so a hard-linked
   file is listed and is refused when read. A folder link is never entered; a link that resolves to a file is listed only
-  when the level follows it.
+  when the level follows it and every parent of a delegated policy confirms the file it leads to, as a read would.
 
 The access is not thread-safe, because one call owns it; the policy that creates it is.
 
@@ -158,12 +158,13 @@ Lists the files beneath a directory that a read would permit, as the paths a rea
 **Algorithm:** resolve the directory lexically as `TryResolveRead` does (omitted denotes the working directory), then
 walk it recursively through the scope's listing. For a delegated policy every visited folder is also confirmed by each
 parent (`ParentsConfirm`, one metadata query per folder per level), so a root that leads outside a parent lists nothing.
-For a folder entry, enter it only when the lexical decision permits it
-(a deny pattern naming the folder keeps the walk out of it). For a file entry that matches the search pattern, accept it
-when the lexical decision permits its path and the deny patterns of every level do not match its real path, which is the
-listing's real
-path joined with the entry name, so no handle is opened per file. A link entry is never entered; one that matches the
-pattern is classified with one information call and listed only when it resolves to a file the level follows.
+For a folder entry, enter it only when the lexical decision permits it (a deny pattern naming the folder keeps the walk
+out of it). For a file entry that matches the search pattern, accept it when the lexical decision permits its path and
+the deny patterns of every level do not match its real path, which is the listing's real path joined with the entry
+name, so no handle is opened per file. A link entry is never entered; one that matches the pattern is classified with
+one information call and listed only when it resolves to a file the level follows **and** every parent confirms the real
+path it leads to (`ParentsConfirm`, the same call a read makes), so a listing never names a link a composed read would
+refuse.
 
 **Preconditions:** `searchPattern` non-null and non-empty; otherwise `ArgumentException`.
 

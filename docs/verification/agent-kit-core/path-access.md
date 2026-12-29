@@ -94,16 +94,16 @@ on the same footing as the single-scope flag: it needs a real network volume, so
 
 ### Acceptance Criteria
 
-A unit test run passes when all thirty-eight scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all thirty-nine scenarios below pass without error or exception beyond those explicitly
 asserted, and every theory row passes. Any plain file refused, any file reached through a link that the level forbids
 that is opened, any file reached through a link that the level permits that is refused, a hard-linked file opened
 without the opt-in, a protected real name opened through an innocent link, a read through a delegated policy that its
 parent forbids (a root leading outside the parent, a parent's pattern, a stricter level), a refusal that omits its
 remedy or states a host absolute path or the content of the refused file, a missing root that is granted or not named, a
 refusal that differs between calls, a refused or missing directory that throws instead of listing nothing, a link
-entered by a listing, a reference opened that the grants or the level forbid, or a security setting that does not reach
-the scope constitutes a failure. A test skipped for a link kind the machine cannot create is accepted only where
-`FILESCOPE_REQUIRE_LINKS` is not set.
+entered by a listing, a link listed that a composed read refuses, a reference opened that the grants or the level
+forbid, or a security setting that does not reach the scope constitutes a failure. A test skipped for a link kind the
+machine cannot create is accepted only where `FILESCOPE_REQUIRE_LINKS` is not set.
 
 ### Test Scenarios
 
@@ -366,6 +366,14 @@ the depth and not with the files read.
 
 A child whose root is a link leading outside the parent lists nothing; a child over the parent's own folder omits a file
 the parent's pattern withholds although the child states no pattern.
+
+#### AgentKitCore-PathAccess-Composition: A Listing Omits a Link an Ancestor Refuses
+
+**Test**: `PathAccess_EnumerateFiles_LinkEntryAnAncestorRefuses_IsNotListed`
+
+A file link whose target the child's own scope follows but the parent's does not is refused by a read through the child
+and omitted by the child's listing and by the parent's own; a plain file and a link to a file inside the parent are
+still listed, so the listing and the read agree.
 
 #### AgentKitCore-PathAccess-Composition: A Parent's Refusal of a Reference Keeps Its Wording
 

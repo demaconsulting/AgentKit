@@ -73,3 +73,55 @@ sections:
                   a prescription the refusal must not make.
                 tests:
                   - FileCopyTool_Copy_MissingSource_ReturnsDenialNamingNoTool
+
+              - id: AgentKitTools-File-CopyTool-SourceLinkConfinement
+                title: >-
+                  The copy tool shall read its source only through the access's confined read, shall
+                  refuse a link the security level does not follow, a hard-linked file unless allowed
+                  and a file whose real name carries a denied pattern, and shall copy from the file it
+                  opened and never from the source path.
+                tags: [security]
+                justification: |
+                  A copy that checked the source's spelling and then copied it by path would follow a
+                  link to any file the process can read, whatever the grants or the level say, and
+                  would put the content where the agent can read it. Opening the source through the
+                  same confined read every read tool uses lets the file system decide what the file
+                  is, so the refusals and their remedies are those of a read. The destination remains
+                  the lexical write decision until the write-side release.
+                tests:
+                  - FileCopyTool_Copy_PlainSource_IsCopiedAtEveryLevel
+                  - FileCopyTool_Copy_SourceFileLinkOutsideTheGrant_IsRefusedAtBlockAndWithin
+                  - FileCopyTool_Copy_SourceFileLinkToAGrantedLocation_IsCopiedAtWithin
+                  - FileCopyTool_Copy_SourceFileLinkToAGrantedLocation_IsRefusedAtBlock
+                  - FileCopyTool_Copy_SourceThroughAFolderLinkOutside_IsRefusedAtBlockAndWithin
+                  - FileCopyTool_Copy_SourceHardLinkedFile_IsRefusedByDefaultAndCopiedWhenAllowed
+                  - FileCopyTool_Copy_SourceRealNameDenied_IsRefusedAtWithin
+
+              - id: AgentKitTools-File-CopyTool-DestinationLink
+                title: >-
+                  The copy tool shall refuse a destination that is a link, existing or dangling,
+                  with or without the overwrite flag, and shall leave what the link leads to
+                  unchanged.
+                tags: [security]
+                justification: |
+                  Writing a destination that is a link writes its target, which can lie outside every
+                  grant, and the destination is still decided on its spelling. Refusing a link in the
+                  final component closes that route for this release; a link in a destination ancestor
+                  is the documented behavior of every write tool until the write side is confined.
+                tests:
+                  - FileCopyTool_Copy_DestinationFileLink_IsRefusedAndTargetUnchanged
+
+              - id: AgentKitTools-File-CopyTool-SameFile
+                title: >-
+                  The copy tool shall refuse a copy whose destination is the source file, decided by
+                  file identity and not by spelling, and shall leave the file intact.
+                justification: |
+                  Truncating the destination for overwrite would destroy the content a copy onto itself
+                  was asked to preserve. A destination can be the source through a folder link in its
+                  path or a hard link, which no spelling shows, so the destination is opened without
+                  truncation and its file identity is compared with the source's before anything is
+                  truncated.
+                tests:
+                  - FileCopyTool_Copy_SourceSameAsDestination_IsRefusedAndLeavesTheFileIntact
+                  - FileCopyTool_Copy_DestinationThroughAFolderLinkAliasOfTheSource_IsRefusedAndLeavesTheSourceIntact
+                  - FileCopyTool_Copy_DestinationHardLinkedToTheSource_IsRefusedAndLeavesTheSourceIntact

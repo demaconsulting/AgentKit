@@ -325,7 +325,9 @@ public sealed class PathAccess : IDisposable
     ///     Lists the files beneath a directory that a read would permit, as the paths a read accepts.
     /// </summary>
     /// <remarks>
-    ///     A link is never entered. A refused or missing directory, and every refused or unreadable
+    ///     A link is never entered. A link to a file is listed only when this policy's level follows
+    ///     it and every parent policy confirms the file it leads to, exactly as a read does. A
+    ///     refused or missing directory, and every refused or unreadable
     ///     entry, yields nothing rather than an error, so a caller can list freely. A hard-linked
     ///     file is listed and refused when read (levels 2 and 3 without
     ///     <see cref="PathSecurity.AllowHardLinks"/>).
@@ -451,8 +453,12 @@ public sealed class PathAccess : IDisposable
                     break;
 
                 case EntryKind.Link when MatchesName(searchPattern, entry.Name):
-                    // A link is never entered; one that leads to a file is listed when the level follows it.
-                    if (_reader.TryGetInfo(path, out var info, out _) && info.Kind == EntryKind.File)
+                    // A link is never entered; one that leads to a file is listed when the level follows
+                    // it and every parent policy agrees on that file, so a listing never names what
+                    // the composed read (TryOpenRead) would refuse.
+                    if (_reader.TryGetInfo(path, out var info, out _)
+                        && info.Kind == EntryKind.File
+                        && ParentsConfirm(path, info.FinalPath, out _, out _))
                     {
                         AddIfPermitted(path, info.FinalPath, found);
                     }

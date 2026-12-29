@@ -383,7 +383,9 @@ tools — `text_file_write`, `text_file_create`, `text_file_replace`, `text_file
 `file_delete_directory`, `file_move_directory`, the `save_as` of `diagram_render` and the output of
 `image_crop` and `image_auto_crop` — are unchanged: they decide lexically and keep their own link
 pre-flight checks, so a link inside a write grant is not yet a boundary. They move to the same
-levels in the next release.
+levels in the next release. The one exception is the **source** of `file_copy`, which is read like any
+other file, so a link the level refuses is refused; its destination stays lexical, except that a
+destination which is itself a link is refused.
 
 ## Tool Limits
 
@@ -654,7 +656,7 @@ row.
 | Text file | `text_file_copy_lines` | Copies a line range into a buffer, source kept | None | No |
 | Text file | `text_file_paste_lines` | Pastes lines held in a buffer into a file | None | Yes |
 | File | `file_list` | Lists files of any type within the policy | None | No |
-| File | `file_copy` | Copies a file within the policy | None | Yes |
+| File | `file_copy` | Copies a file within the policy; the source is read through the level | None | Yes |
 | File | `file_move` | Moves a file within the policy | None | Yes |
 | File | `file_delete` | Deletes a single file within the policy | None | Yes |
 | File | `file_create_directory` | Creates a directory, with missing parents | None | Yes |

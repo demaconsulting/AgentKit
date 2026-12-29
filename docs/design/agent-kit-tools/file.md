@@ -11,7 +11,8 @@ moving and recursive deletion of the directories that hold them.
 The subsystem's responsibility is to turn file-entity operations into tools that an agent can be
 handed safely. It owns no containment logic of its own — every decision about whether an endpoint may
 be read or written is made by the `PathPolicy` the composing application supplies (listing opens the policy's
-per-call `PathAccess`, so the file system confines what is listed; the write-side tools keep their own link guards
+per-call `PathAccess`, so the file system confines what is listed, and the source `file_copy` reads; the write-side
+tools, including the destination of `file_copy`, keep their own link guards
 until a following release) — and its design is
 therefore about making each operation use the right decision, refuse unsafe side effects, and return
 model-actionable denials instead of throwing.
@@ -90,8 +91,10 @@ to annotate a listed root as writable. The surviving tool keeps its place, so a 
 family shortened, never rearranged. See *Policy-derived publication* in the system design for the
 rule and the whole-family table.
 
-**Endpoint decisions match the side effect.** Listing and a copy source use the read decision. A copy
-destination uses the write decision. Move source, move destination, delete path, directory creation,
+**Endpoint decisions match the side effect.** Listing and a copy source use the read decision, the copy source
+through the per-call `PathAccess` so a link the level refuses is never copied. A copy
+destination uses the write decision, and a destination that is itself a link is refused until the write side is
+confined. Move source, move destination, delete path, directory creation,
 both directory-move endpoints and the directory-removal path all use the write decision because
 those operations change or remove the named endpoint. Nothing in the subsystem
 combines decisions or treats a readable path as writable.

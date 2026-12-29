@@ -301,6 +301,44 @@ public class PathAccessCompositionTests
     }
 
     /// <summary>
+    ///     Proves a listing omits a link entry that an ancestor policy refuses, exactly as a read of
+    ///     it is refused, and still lists a link the ancestor confirms.
+    /// </summary>
+    [Fact]
+    public void PathAccess_EnumerateFiles_LinkEntryAnAncestorRefuses_IsNotListed()
+    {
+        // Arrange: in the parent's folder a link to an ungranted file, a link to a file inside the
+        // parent and a plain file; the child also grants the ungranted folder, so its own scope follows
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("c/secret.txt", OutsideContent);
+        scratch.WriteText("a/real.txt", Content);
+        scratch.WriteText("a/plain.txt", Content);
+        LinkFixture.CreateFileLink(scratch, "a/alias.txt", "c/secret.txt");
+        LinkFixture.CreateFileLink(scratch, "a/inside.txt", "a/real.txt");
+        var parent = Policy(2, PathRule.ReadOnly(scratch.PathOf("a")));
+        var child = parent.Narrowed(
+            [PathRule.ReadOnly(scratch.PathOf("a")), PathRule.ReadOnly(scratch.PathOf("c"))]);
+
+        // Act: read and list through the child, and list through the parent
+        using var childAccess = child.Open();
+        using var parentAccess = parent.Open();
+        var read = childAccess.TryOpenRead("alias.txt", out var leaked, out var refusal);
+        leaked?.Dispose();
+        var childNames = childAccess.EnumerateFiles(scratch.PathOf("a"), "*").Select(Path.GetFileName).ToArray();
+        var parentNames = parentAccess.EnumerateFiles(scratch.PathOf("a"), "*").Select(Path.GetFileName).ToArray();
+
+        // Assert: the read is refused and the listing agrees; the link inside the parent is still listed
+        Assert.False(read);
+        Assert.Equal(DenialReason.PathNotPermitted, refusal?.Reason);
+        foreach (var names in new[] { childNames, parentNames })
+        {
+            Assert.DoesNotContain("alias.txt", names);
+            Assert.Contains("plain.txt", names);
+            Assert.Contains("inside.txt", names);
+        }
+    }
+
+    /// <summary>
     ///     Proves a referenced resource a parent refuses keeps the parent's own wording, rather than
     ///     being reported as a protected pattern.
     /// </summary>

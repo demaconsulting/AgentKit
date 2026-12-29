@@ -136,13 +136,28 @@ Release 0.5.0 confines the files the tools **read** through the file system inst
 level 1 trusts the file system (`PathPolicy.Unrestricted`), level 2 follows a link only to another granted location
 (`LinkMode.Within`), and level 3, the default, refuses links. The checks use the DemaConsulting.FileScope package.
 
-**The write tools are unchanged in this release.** `text_file_write`, `text_file_create`, `text_file_replace`,
-`text_file_cut_lines`, `text_file_paste_lines`, `file_copy`, `file_move`, `file_delete`, `file_create_directory`,
+**The write side is unchanged in this release, except for the source of `file_copy`.** `text_file_write`,
+`text_file_create`, `text_file_replace`, `text_file_cut_lines`, `text_file_paste_lines`, `file_copy` (its
+destination), `file_move`, `file_delete`, `file_create_directory`,
 `file_delete_directory`, `file_move_directory`, the `save_as` of `diagram_render` and the output of `image_crop` and
 `image_auto_crop` still decide lexically and keep their own link pre-flight checks, so a link inside a write grant is
 not yet a boundary. They move to the same levels in the next release. These changes can affect existing code, and
 each has a remedy:
 
+- **`file_copy` reads its source through the confined read.** The source was checked by its spelling and copied by
+  path, so a link inside a grant carried the copy to any file the process can read. It is now opened like every
+  other read: a link the level does not follow, a hard-linked file (unless allowed) and a file whose real name a deny
+  pattern protects are refused, and the content is copied from the file opened. The destination is still decided
+  lexically, but a destination that is itself a link (existing or dangling) is now refused, with or without
+  `overwrite`, and so is a copy of a file onto itself, which is detected by file identity (a destination reached
+  through a folder link or a hard link of the source is refused, and nothing is truncated), not by spelling. A link in
+  a destination ancestor is otherwise not confined yet (next release, with the other write tools). With `overwrite`,
+  a copy that fails mid-stream leaves the existing destination truncated or partial; that is accepted until the write
+  side is confined. Name the real file instead of a link, or use `PathPolicy.Unrestricted(...)` for a source link the
+  level refuses.
+- **A listing omits a link a read would refuse.** `file_list` and the listing behind it named a link to a file that
+  the level followed even when a parent policy of a narrowed (sub-agent) policy would refuse the file it leads to;
+  every parent now confirms a link entry, as it does a read.
 - **Links and junctions in a grant** were silently followed on reads. A read through one is now refused, with a
   message that names the remedy: `new PathPolicy(workingDirectory, grants, limits, new PathSecurity { LinkMode =
   LinkMode.Within })`, or `PathPolicy.Unrestricted(...)`.
