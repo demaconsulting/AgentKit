@@ -545,6 +545,8 @@ public sealed class PathAccess : IDisposable
             return null;
         }
 
+        // A rooted reference replaces the base on purpose: that is the path the resolver opened, so it is
+        // the path judged as written. It then passes the parents, the lexical decision and the real path.
         var asWritten = Path.GetFullPath(Path.Combine(_reader!.BaseDirectory, info.Location.Path));
         if (!ParentsConfirm(asWritten, info.Identity, out _, out var refusal))
         {

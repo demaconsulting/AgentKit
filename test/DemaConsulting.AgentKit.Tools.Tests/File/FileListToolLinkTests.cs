@@ -67,9 +67,8 @@ public class FileListToolLinkTests
         var discovered = await InvokeAsync(tool, null);
 
         // Assert: only the plain file is named; the outside file and the link never appear
-        foreach (var result in new[] { named, discovered })
+        foreach (var text in new[] { named, discovered }.Select(result => Assert.IsType<string>(result)))
         {
-            var text = Assert.IsType<string>(result);
             Assert.Contains("plain.txt", text, StringComparison.Ordinal);
             Assert.DoesNotContain("secret", text, StringComparison.Ordinal);
             Assert.DoesNotContain("out-link", text, StringComparison.Ordinal);

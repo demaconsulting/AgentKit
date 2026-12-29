@@ -203,6 +203,7 @@ sections:
               - PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether
               - PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy
               - PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert
+              - PathPolicy_Narrowed_ReadWriteGrantOnAMissingRootUnderAReadOnlyParent_IsNotWritable
               - PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent
               - PathPolicy_Narrowed_ParentDenyPattern_StillWithholds
 

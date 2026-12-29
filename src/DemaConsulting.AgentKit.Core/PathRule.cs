@@ -555,8 +555,10 @@ internal sealed class DenyFilter
     ///     rule's real root, and no pattern matches a name below that root.
     /// </summary>
     /// <remarks>
-    ///     Containment itself is the file system's decision; this judges only the patterns, on the names
-    ///     below the real root so a name above the grant is not held against it. A rule with no root
+    ///     Containment itself is the file system's decision; this judges only the patterns, on the root's
+    ///     own final name and the names below it, so a name above the grant is not held against it but a
+    ///     pattern that names the grant root itself withholds it however it was reached (through an
+    ///     alias, the lexical check on the path as written never saw that name). A rule with no root
     ///     matches on the whole real path.
     /// </remarks>
     /// <param name="realRoot">The real location of the rule's root, or <see langword="null"/> when it has none.</param>
@@ -569,12 +571,17 @@ internal sealed class DenyFilter
             return !Matches(realPath);
         }
 
-        if (string.Equals(realPath, realRoot, PathIdentity.Comparison))
+        // The root's own final name is judged with the names below it; a file system root has no name.
+        var root = Path.TrimEndingDirectorySeparator(realRoot);
+        var rootName = Path.GetFileName(root);
+        if (string.Equals(realPath, realRoot, PathIdentity.Comparison)
+            || string.Equals(realPath, root, PathIdentity.Comparison))
         {
-            return true;
+            return !Matches(rootName);
         }
 
-        var prefix = Path.TrimEndingDirectorySeparator(realRoot) + Path.DirectorySeparatorChar;
-        return realPath.StartsWith(prefix, PathIdentity.Comparison) && !Matches(realPath[prefix.Length..]);
+        var prefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        return realPath.StartsWith(prefix, PathIdentity.Comparison)
+               && !Matches(Path.Join(rootName, realPath[prefix.Length..]));
     }
 }

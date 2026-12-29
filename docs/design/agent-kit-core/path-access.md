@@ -203,13 +203,14 @@ already knows for a missing file or a directory while every confinement refusal 
 #### Deny filter on the real path (private)
 
 Resolves each grant's real root once and refuses a real path unless some grant whose real root contains it does not
-match a deny pattern on the segments below that root (`DenyFilter.PermitsRealPath`, patterns ignoring case). A name
-above a grant's root is therefore never held against the grant, and overlapping grants keep the allow-wins rule of the
-lexical decision. At level 1 the single unrestricted rule matches on the whole real path. The filter is skipped at a
-level when no grant of it carries a deny pattern, and is applied at every level of a chain, so the patterns of a
-delegated policy and of its parents are a union. It is AgentKit's own: FileScope refuses deny patterns where links are
-followed, so a level-1 policy keeps it permanently, and for levels 2 and 3 the body of `DenyFilter` is what would be
-replaced by the library's patterns if they were adopted, with the composition unchanged.
+match a deny pattern on the grant root's own final name or on the segments below that root
+(`DenyFilter.PermitsRealPath`, patterns ignoring case). A name above a grant's root is therefore never held against the
+grant, but a pattern naming the root itself is honored even when the root is reached through an alias, and overlapping
+grants keep the allow-wins rule of the lexical decision. At level 1 the single unrestricted rule matches on the whole
+real path. The filter is skipped at a level when no grant of it carries a deny pattern, and is applied at every level of
+a chain, so the patterns of a delegated policy and of its parents are a union. It is AgentKit's own: FileScope refuses
+deny patterns where links are followed, so a level-1 policy keeps it permanently, and for levels 2 and 3 the body of
+`DenyFilter` is what would be replaced by the library's patterns if they were adopted, with the composition unchanged.
 
 #### Comparing paths
 

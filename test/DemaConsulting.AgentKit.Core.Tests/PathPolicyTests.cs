@@ -1408,6 +1408,31 @@ public class PathPolicyTests
     }
 
     /// <summary>
+    ///     Proves a stated read-write grant on a root that does not exist yet writes nowhere when its
+    ///     parent is read-only, under it or outside it, so a grant the composition-time probe skips
+    ///     because it cannot be asked about is still never writable.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadWriteGrantOnAMissingRootUnderAReadOnlyParent_IsNotWritable()
+    {
+        // Arrange: a read-only parent, and read-write grants on roots that do not exist, below and outside it
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
+        var below = Path.Join(fixture.Root, "later");
+        var outside = Path.Join(fixture.Outside, "later");
+        Assert.False(Path.Exists(below));
+        Assert.False(Path.Exists(outside));
+
+        // Act
+        var child = parent.Narrowed([PathRule.ReadWrite(below), PathRule.ReadWrite(outside)]);
+
+        // Assert: neither is writable, because the read-only parent decides every write too
+        Assert.False(child.AnyLocationIsWritable);
+        Assert.False(child.TryResolveWrite(Path.Join(below, "new.txt"), out _, out _));
+        Assert.False(child.TryResolveWrite(Path.Join(outside, "new.txt"), out _, out _));
+    }
+
+    /// <summary>
     ///     Proves a grant a narrowed policy states outside its parent is inert: the parent refuses what
     ///     the grant permits, so the narrowed policy never reaches further than its parent.
     /// </summary>

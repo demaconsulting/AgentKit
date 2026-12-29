@@ -330,7 +330,8 @@ is read, because the listing does not open each file.
 AgentKit filter on top of the level: they are applied to the path as the model wrote it and to the
 real path of the file that was opened, and they can refuse a read the level allows but never permit
 one it refuses. A pattern is a glob (`*.pem`, `.env*`, `.git`, `[ab].txt`, `key?.pem`), tested against every name
-on the path, so a pattern that names a folder withholds everything inside it. Patterns ignore case on every
+on the path, so a pattern that names a folder withholds everything inside it, the grant's own folder included
+however it is reached; a folder above the grant is not held against it. Patterns ignore case on every
 platform, so a protected name cannot be reached by spelling it differently; on a case-sensitive file system
 `*.pem` therefore withholds `KEY.PEM` too. A pattern that is not a valid glob is refused with an `ArgumentException`
 when the grant is created. A refusal caused by a pattern says so and tells the model to choose a different file, or to

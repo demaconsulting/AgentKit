@@ -512,6 +512,14 @@ result still follows links and reads outside the working directory.
 Under a read-only policy, asking for read-write access throws, and a stated read-write grant yields a policy that cannot
 write anywhere (`AnyLocationIsWritable` is false) but still reads.
 
+#### AgentKitCore-PathPolicy-Narrowed: A Read-Write Grant on a Missing Root Is Not Writable Under a Read-Only Parent
+
+**Test**: `PathPolicy_Narrowed_ReadWriteGrantOnAMissingRootUnderAReadOnlyParent_IsNotWritable`
+
+Under a read-only policy, a stated read-write grant on a root that does not exist yet, below the parent or outside it,
+writes nowhere: `AnyLocationIsWritable` is false and a write beneath either root is refused. The composition-time probe
+skips a grant that does not exist, and the parent deciding every write is what keeps that safe.
+
 #### AgentKitCore-PathPolicy-Narrowed: A Grant Outside the Parent Is Refused by the Parent
 
 **Test**: `PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent`

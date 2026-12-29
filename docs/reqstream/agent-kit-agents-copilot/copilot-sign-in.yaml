@@ -111,7 +111,8 @@ sections:
               The sign-in shall refuse a COPILOT_HOME, or a configuration file in it, that is
               AgentKit's own data directory however the folder is spelled - through a link or
               junction, with a trailing separator, or in a different case where the file system
-              ignores case - shall read a home that is any
+              ignores case, or that is the same file as the data directory's own configuration (a
+              hard link) - shall read a home that is any
               other folder, including one reached through a link, and shall report a home that does
               not exist as having no configuration.
             tags: [security]
@@ -133,6 +134,8 @@ sections:
               - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryWithTrailingSeparatorAsHome_IsNotRead
               - windows@CopilotSignIn_LookUpCopilotCliAccount_DifferentlyCasedDataDirectoryAsHome_IsNotRead
               - CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkIntoDataDirectory_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_ConfigurationHardLinkToDataDirectoryFile_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_SeparateConfigurationBesideDataDirectory_IsRead
               - CopilotSignIn_LookUpCopilotCliAccount_UnrelatedFolderAsHome_IsRead
               - CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount
               - CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkToOtherFolder_ReadsTheAccount

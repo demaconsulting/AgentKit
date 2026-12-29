@@ -248,9 +248,8 @@ public class FileCopyToolLinkTests
         var spelled = await InvokeAsync(tool, "plain.txt", "sub/../plain.txt", overwrite: true);
 
         // Assert: both are refused as the same file, and the content survived
-        foreach (var result in new[] { plain, spelled })
+        foreach (var text in new[] { plain, spelled }.Select(result => Assert.IsType<string>(result)))
         {
-            var text = Assert.IsType<string>(result);
             Assert.StartsWith("Denied (InvalidRequest)", text, StringComparison.Ordinal);
             Assert.Contains("same file", text, StringComparison.Ordinal);
         }

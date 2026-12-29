@@ -206,12 +206,14 @@ of `DenyFilter` is what would be swapped for scope options there, and compositio
 
 Internal, on `DenyFilter`. Decides whether a rule permits the real path of an opened file, for the deny filter
 `PathAccess` applies after the file system has opened a file. Containment itself was the file system's decision; this
-judges only the denied patterns, and judges them on the names *below* the grant's real root, so a folder name above the
-grant is not held against it (a workspace that lives under a folder named like a protected pattern still works).
+judges only the denied patterns, and judges them on the root's own final name and the names *below* the grant's real
+root, so a folder name above the grant is not held against it (a workspace that lives under a folder named like a
+protected pattern still works) while a pattern that names the grant root itself is not bypassed through an alias to it.
 
-**Algorithm:** a rule with no root (level 1) matches the patterns on the whole real path. A rooted rule permits the real
-root itself, and permits a path beneath it only when no pattern matches a segment below the root; a real path that is
-not under the real root is not permitted by this rule. `PathAccess` asks every rule and refuses a real path only when no
+**Algorithm:** a rule with no root (level 1) matches the patterns on the whole real path. A rooted rule judges the real
+root itself on its final name only, and a path beneath it on the root's final name together with the segments below the
+root; it permits the path only when no pattern matches one of those names. A real path that is not under the real root
+is not permitted by this rule. `PathAccess` asks every rule and refuses a real path only when no
 rule permits it, which keeps the allow-wins rule for overlapping grants.
 
 **Preconditions:** `realRoot` is the real location of this rule's root (resolved by the file system), or `null` for the

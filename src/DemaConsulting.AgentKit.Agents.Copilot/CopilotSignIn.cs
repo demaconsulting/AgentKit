@@ -746,12 +746,38 @@ internal static partial class CopilotSignIn
     }
 
     /// <summary>
+    ///     Determines whether an opened configuration file is AgentKit's own: it is in the data
+    ///     directory, or it is the same file as the data directory's own <c>config.json</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The second test is by file identity, so a hard link to the data directory's
+    ///     <c>config.json</c> placed in an unrelated folder is recognized, which no comparison of the
+    ///     folder it opened in can do.
+    /// </remarks>
+    /// <param name="scope">A trusted scope, which follows links.</param>
+    /// <param name="finalPath">The real path of the file the scope opened.</param>
+    /// <param name="dataDirectory">AgentKit's data directory.</param>
+    /// <returns><see langword="true"/> when the file is the data directory's.</returns>
+    private static bool IsInDataDirectory(Scope scope, string finalPath, string dataDirectory)
+    {
+        if (Path.GetDirectoryName(finalPath) is { } folder && IsSameFolder(scope, folder, dataDirectory))
+        {
+            return true;
+        }
+
+        return FileId.TryGet(finalPath, out var opened)
+               && FileId.TryGet(Path.Join(Path.GetFullPath(dataDirectory), "config.json"), out var own)
+               && opened == own;
+    }
+
+    /// <summary>
     ///     Reads the account from a <c>config.json</c> opened through a trusted scope.
     /// </summary>
     /// <remarks>
-    ///     The size is the opened file's, and the folder of the file the scope actually opened (the
-    ///     real file, however the path reached it) is compared with the data directory, so a
-    ///     <c>config.json</c> that is a link into the data directory is not read either.
+    ///     The size is the opened file's. The opened file (the real file, however the path reached it)
+    ///     is refused when its folder is the data directory or when it is the same file as the data
+    ///     directory's own <c>config.json</c>, so a <c>config.json</c> that is a link, or a hard link,
+    ///     into the data directory is not read either.
     /// </remarks>
     /// <param name="scope">A trusted scope, which follows links.</param>
     /// <param name="configurationPath">The file's full path.</param>
@@ -771,9 +797,7 @@ internal static partial class CopilotSignIn
 
             using (file)
             {
-                if (dataDirectory is not null
-                    && Path.GetDirectoryName(file.FinalPath) is { } folder
-                    && IsSameFolder(scope, folder, dataDirectory))
+                if (dataDirectory is not null && IsInDataDirectory(scope, file.FinalPath, dataDirectory))
                 {
                     return OwnDataDirectory(Path.GetDirectoryName(configurationPath) ?? configurationPath);
                 }

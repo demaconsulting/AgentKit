@@ -196,8 +196,11 @@ each has a remedy:
   they cause states the remedy. The filter is AgentKit's own; at level 1 it stays so after FileScope offers deny
   patterns for the other levels.
 - **The Copilot sign-in recognizes its own data directory by identity.** A `COPILOT_HOME` that is a link to AgentKit's
-  data directory, or that differs from it only in case or by a trailing separator, is no longer read as a Copilot CLI
-  home.
+  data directory, that differs from it only in case or by a trailing separator, or whose `config.json` is a hard link
+  to the data directory's own, is no longer read as a Copilot CLI home.
+- **A deny pattern that names a grant's own folder is honored through a link.** Reading a file through a link to the
+  grant's root, or through another grant's link, is refused when a pattern matches the root's real name, as a direct
+  read already was; names above the root are still not held against the grant.
 
 ## Generation Source
 

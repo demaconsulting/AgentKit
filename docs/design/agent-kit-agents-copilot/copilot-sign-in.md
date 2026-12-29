@@ -221,13 +221,14 @@ separator all count as the same folder. When one of the two does not exist, so t
 real locations (or, for a folder that does not exist, their full paths) are compared as far as they resolve, with
 FileScope's platform-aware identity rule for case. `config.json` is opened through the same scope and read when it
 exists and its length, taken from the opened file, is at most `ConfigurationSizeLimit` bytes, parsed with comments and
-trailing commas allowed; the folder of the file the scope actually opened is compared with the data directory too, so a
-`config.json` that is a link into the data directory is not read either. A file the scope cannot open (a refusal other
-than not found or not a regular file, or an I/O, access, argument or not-supported failure) is a `Problem` too.
-`lastLoggedInUser` is the account; when it is missing, a `loggedInUsers` array of exactly one entry is. The host must
-normalize (`TryNormalizeHost`) and the login must be non-blank, at most `MaximumLoginLength` characters, with no control
-characters. Every other key is ignored. Each failure is a `Problem` naming the file. A home that is the data directory
-is a `Problem` that also says how to resolve it: set `COPILOT_HOME` to the Copilot CLI's own folder, or unset it.
+trailing commas allowed; the opened file is compared with the data directory too, by its folder and by file identity
+with the data directory's own `config.json`, so a `config.json` that is a link, or a hard link, into the data directory
+is not read either. A file the scope cannot open (a refusal other than not found or not a regular file, or an I/O,
+access, argument or not-supported failure) is a `Problem` too. `lastLoggedInUser` is the account; when it is missing, a
+`loggedInUsers` array of exactly one entry is. The host must normalize (`TryNormalizeHost`) and the login must be
+non-blank, at most `MaximumLoginLength` characters, with no control characters. Every other key is ignored. Each failure
+is a `Problem` naming the file. A home that is the data directory is a `Problem` that also says how to resolve it: set
+`COPILOT_HOME` to the Copilot CLI's own folder, or unset it.
 
 **Why trusted, and why identity.** The lookup reads one file the host's own environment points at, so there are no
 grants to confine it to and the scope is level 1 by nature; what matters is that two spellings of one folder are

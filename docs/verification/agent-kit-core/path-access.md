@@ -195,6 +195,19 @@ overlapping grant without the pattern still wins, as the lexical decision has al
 The grant root is named through a junction (or symbolic link). An ordinary file is read; a `*.pem` file is refused. Pins
 that the filter compares below the real root, not the spelled one.
 
+#### AgentKitCore-PathAccess-DenyOnRealPath: A Pattern Naming the Root Is Honored Through a Link
+
+**Tests**:
+
+- `PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughALink_IsRefused`
+- `PathAccess_TryOpenRead_PatternNamingAFolderAboveTheRootReachedThroughALink_IsRead`
+- `PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughAnotherGrantsLink_IsRefused`
+
+A grant over a folder called `vault` that withholds `vault`, reached through a link with an innocent name (a theory over
+levels 2 and 3), and through a link from another grant at level 2: the read is refused with `protected pattern`, since
+the path as written never carries the root's real name and only the real-path filter can withhold it. A grant reached
+through a link to `vault/ws` with the same pattern is read: a name above the root is not held against the grant.
+
 #### AgentKitCore-PathAccess-MissingRoot: A Missing Root Is Not Granted and Is Named
 
 **Test**: `PathAccess_TryOpenRead_MissingRoot_IsNotGrantedAndIsNamed`

@@ -94,8 +94,8 @@ sections:
             title: >-
               Path access shall refuse a file whose real location, after any link was followed,
               carries a denied pattern of the grant it lies under, matching ignoring case, shall
-              permit a file that any overlapping grant permits, and shall judge the names below a
-              grant's real location only.
+              permit a file that any overlapping grant permits, and shall judge the grant's own
+              real name and the names below it, never the names above the grant.
             tags: [security]
             justification: |
               A deny pattern protects credential material by name, and a link gives that material a
@@ -106,12 +106,17 @@ sections:
               pattern, is still withheld. Where grants overlap, the
               most permissive grant that does not deny the file decides, as it does for the path as
               written. A name above the grant, such as the user's own folder, is not held against
-              the grant, and a grant spelled through a link still protects its contents. The pattern
+              the grant, but the grant's own folder name is: a pattern that names the grant root
+              withholds it when it is reached through a link, as it does when it is spelled directly,
+              and a grant spelled through a link still protects its contents. The pattern
               only narrows what the security level allows; it never widens it.
             tests:
               - PathAccess_TryOpenRead_LinkToAProtectedRealName_IsRefused
               - PathAccess_TryOpenRead_OverlappingGrants_AllowWinsUnlessEveryGrantDenies
               - PathAccess_TryOpenRead_RootSpelledThroughALink_IsReadAndPatternsStillApply
+              - PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughALink_IsRefused
+              - PathAccess_TryOpenRead_PatternNamingAFolderAboveTheRootReachedThroughALink_IsRead
+              - PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughAnotherGrantsLink_IsRefused
               - PathAccess_TryOpenRead_DenyPatternAgainstTheOnDiskName_IgnoresCase
               - PathAccess_TryOpenRead_DenyPatternOnACaseSensitiveFileSystem_WithholdsEveryCaseVariant
 

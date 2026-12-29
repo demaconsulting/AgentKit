@@ -371,6 +371,74 @@ public class PathAccessTests
     }
 
     /// <summary>
+    ///     Proves a deny pattern that names the grant root is honored when the root is reached through a
+    ///     link: the path as written never carries the root's real name, so only the real-path filter can
+    ///     withhold it. A name above the root is still not held against the grant.
+    /// </summary>
+    /// <param name="level">2 for links followed only within grants, 3 for links refused.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughALink_IsRefused(int level)
+    {
+        // Arrange: a grant named innocently through a link to a folder called "vault", which it withholds
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.CreateFolder("a");
+        scratch.WriteText("b/vault/key.txt", OutsideContent);
+        var rootLink = LinkFixture.CreateFolderLink(scratch, "docs", "b/vault");
+        using var access = Policy(level, scratch, [PathRule.ReadOnly(rootLink, ["vault"])]).Open();
+
+        // Act & Assert: the real name of the root is withheld, wherever the file lies below it
+        Assert.False(access.TryOpenRead(Path.Join(rootLink, "key.txt"), out _, out var refusal));
+        Assert.Contains("protected pattern", refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a deny pattern that names a folder above the grant root is not held against the grant,
+    ///     even when the root is reached through a link.
+    /// </summary>
+    /// <param name="level">2 for links followed only within grants, 3 for links refused.</param>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PathAccess_TryOpenRead_PatternNamingAFolderAboveTheRootReachedThroughALink_IsRead(int level)
+    {
+        // Arrange: a grant named through a link to "vault/ws", whose parent is a protected name
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.CreateFolder("a");
+        scratch.WriteText("b/vault/ws/note.txt", Content);
+        var rootLink = LinkFixture.CreateFolderLink(scratch, "docs", "b/vault/ws");
+        using var access = Policy(level, scratch, [PathRule.ReadOnly(rootLink, ["vault"])]).Open();
+
+        // Act & Assert
+        Assert.True(access.TryOpenRead(Path.Join(rootLink, "note.txt"), out var file, out _));
+        file.Dispose();
+    }
+
+    /// <summary>
+    ///     Proves a deny pattern that names the grant root is honored for a file reached through a link
+    ///     from another grant, where the link is followed within the grants.
+    /// </summary>
+    [Fact]
+    public void PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughAnotherGrantsLink_IsRefused()
+    {
+        // Arrange: a link in grant "a" to files in the root of grant "b/vault", which withholds "vault"
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("b/vault/key.txt", OutsideContent);
+        LinkFixture.CreateFolderLink(scratch, "a/docs", "b/vault");
+        PathRule[] grants =
+        [
+            PathRule.ReadOnly(scratch.PathOf("a")),
+            PathRule.ReadOnly(scratch.PathOf("b/vault"), ["vault"])
+        ];
+        using var access = Policy(2, scratch, grants).Open();
+
+        // Act & Assert
+        Assert.False(access.TryOpenRead("docs/key.txt", out _, out var refusal));
+        AssertRefused(refusal, "protected pattern", scratch);
+    }
+
+    /// <summary>
     ///     Proves a root that does not exist is not granted until it exists, and the refusal names it.
     /// </summary>
     [Fact]

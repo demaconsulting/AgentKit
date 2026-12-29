@@ -1062,6 +1062,54 @@ public sealed class CopilotSignInTests : IDisposable
     }
 
     /// <summary>
+    ///     Proves a <c>config.json</c> that is a hard link to the data directory's own
+    ///     <c>config.json</c> is not read, although it sits in an unrelated home: the file is compared
+    ///     by identity, not by the folder it was opened in.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_ConfigurationHardLinkToDataDirectoryFile_IsNotRead()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("data/config.json", UserConfiguration);
+        scratch.CreateFolder("home");
+        LinkFixture.CreateHardLink(scratch, "home/config.json", "data/config.json");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = scratch.PathOf("home") },
+            Profile,
+            scratch.PathOf("data"));
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a separate <c>config.json</c> with the same content as the data directory's, in an
+    ///     unrelated home, is still read: only the same file is refused.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_SeparateConfigurationBesideDataDirectory_IsRead()
+    {
+        // Arrange: a separate file with the same content is not AgentKit's file
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("data/config.json", UserConfiguration);
+        scratch.WriteText("home/config.json", UserConfiguration);
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = scratch.PathOf("home") },
+            Profile,
+            scratch.PathOf("data"));
+
+        // Assert
+        Assert.Equal(new CopilotCliAccount(AccountHost, AccountLogin), lookup.Account);
+        Assert.Null(lookup.Problem);
+    }
+
+    /// <summary>
     ///     Proves a <c>COPILOT_HOME</c> that is not a valid path yields no account and a finding naming
     ///     the variable, without quoting its value, rather than an exception.
     /// </summary>
