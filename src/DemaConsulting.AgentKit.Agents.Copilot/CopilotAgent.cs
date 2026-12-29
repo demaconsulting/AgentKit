@@ -498,24 +498,23 @@ internal sealed class CopilotAgent : AIAgent
             // Intentionally observed and not rethrown: see the remarks.
         }
 
-        ObserveIfUnfinished(send);
+        ObserveLateFailure(send);
     }
 
     /// <summary>
-    ///     Makes sure a task given up on while still running cannot fail unobserved.
+    ///     Makes sure a task given up on cannot fail unobserved.
     /// </summary>
+    /// <remarks>
+    ///     The continuation is attached whether or not the task has finished, so there is no window
+    ///     in which a late fault is missed; on a task that already ended it runs at once.
+    /// </remarks>
     /// <param name="task">The task that was given up on.</param>
-    private static void ObserveIfUnfinished(Task task)
-    {
-        if (!task.IsCompleted)
-        {
-            _ = task.ContinueWith(
-                static finished => _ = finished.Exception,
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
-    }
+    private static void ObserveLateFailure(Task task) =>
+        _ = task.ContinueWith(
+            static finished => _ = finished.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     /// <summary>
     ///     Asks the runtime to abort the turn in flight and waits for its session to go idle.
@@ -553,7 +552,7 @@ internal sealed class CopilotAgent : AIAgent
         {
             if (abort is not null)
             {
-                ObserveIfUnfinished(abort);
+                ObserveLateFailure(abort);
             }
         }
     }
