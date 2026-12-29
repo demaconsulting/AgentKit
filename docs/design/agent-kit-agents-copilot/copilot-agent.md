@@ -25,7 +25,11 @@ what happens around a turn:
   resumable under the runtime's data directory. A run made without a conversation deletes its
   session, because nothing could resume it. No handle outlives a run. The runtime is never disposed.
 - **Stream the run.** The runtime's events for the root agent become `AgentResponseUpdate` items as
-  they arrive.
+  they arrive, including the reasoning and the progress of a long generation.
+- **Stop the runtime's turn when a run is canceled.** Canceling the local send only stops waiting;
+  the runtime keeps generating and holds the session busy, so a canceled run asks the runtime to
+  abort the turn and waits, within a bound, for the session to go idle before it releases the
+  session.
 - **Carry the input.** The text of the input messages becomes one prompt, and inline data becomes
   in-memory attachments.
 - **Serialize the conversation**, so it can outlive the process and be resumed by another agent
@@ -62,6 +66,16 @@ public, because a host needs its `SessionId` to delete a finished conversation.
   are redacted from a session error and from a relayed turn or open failure, or null to redact
   token-shaped text only. Supplied by `CopilotAgentFactory` (`runtime.SignIn` in production), passed
   to each run's `UpdateMapper` and `SendAsync`, and used by `OpenAsync`.
+- **`_abortTimeout`** (`TimeSpan`) — How long a canceled run waits, in total, for the runtime to
+  accept the abort and report the session idle. `DefaultAbortTimeout` unless a test shortened it
+  through the constructor's optional parameter; hosts cannot set it.
+- **`_logger`** (`ILogger?`) — Receives the two warnings a canceled run can log (the abort failed;
+  the turn did not go idle in time), or null to log nothing. In production it is the runtime's
+  redacting logger (`runtime.Logger`), so nothing logged can carry a token.
+- **`DefaultAbortTimeout`** (`static readonly TimeSpan`) — Ten seconds. Not aborting cost about
+  thirty-seven seconds in the field, and an abort stops generation quickly; a tool handler already
+  running cannot be interrupted, so the wait needs a bound, and since the run's gate and the host's
+  stop both wait on it, the bound is seconds, not minutes.
 - **`DefaultName`** (`const string`) — `GitHub Copilot Agent`, reported when the host named none.
 - **`DefaultDescription`** (`const string`) — `An AI agent powered by GitHub Copilot`, reported by
   every agent.
@@ -104,6 +118,10 @@ and writes them to the run's update stream.
   stream.
 - **`_streamed`** (`HashSet<string>`) — The assistant messages whose text already arrived as deltas,
   so the final message does not repeat it.
+- **`_idle`** (`TaskCompletionSource`, exposed as `Idle`) — Completed by the first root-agent
+  `session.idle` event, which is how a turn that ended on its own, or was aborted, announces it. It
+  lives here, per run, because the mapper already sees every event of the run: nothing is shared
+  between runs and no subscription can race the abort.
 
 ### Key Methods
 
@@ -183,7 +201,8 @@ it on every path.
    event handler.
 4. Start the turn (see `SendAsync`) and yield every update from the stream until it completes; then
    await the turn.
-5. In a `finally`: bring the turn to rest (see `FinishAsync`), then release the channel, which
+5. In a `finally`: bring the turn to rest (see `FinishAsync`), aborting it on the runtime when the run
+   was canceled and the turn has not ended, then release the channel, which
    releases the session handle and keeps a conversation's session or deletes the session of a run
    made without one.
 6. In an outer `finally`: release the gate.
@@ -230,16 +249,38 @@ same kind with a redacted message and the failure's redacted copy as its cause, 
 for a cancellation carrying nothing to redact — complete the stream with the relayed exception, which
 is what surfaces it to the reader, and throw it.
 
-#### FinishAsync(Task? send, CancellationTokenSource runCancellation)
+#### FinishAsync(Task? send, CancellationTokenSource runCancellation, ICopilotTurnChannel channel, UpdateMapper mapper)
 
-**Purpose:** Bring a run's turn to rest before its channel is released.
+**Purpose:** Bring a run's turn to rest before its channel is released, stopping the runtime's work
+when the run was canceled.
 
 **Algorithm:** When no turn was started, return. When the turn is still in flight — a reader that
-stopped early, or a failure surfaced through the stream — cancel the run's own token. Await the turn
-and observe its outcome without rethrowing it: whatever went wrong already reached the caller through
-the stream, or the caller stopped listening.
+stopped early, or a failure surfaced through the stream — cancel the run's own token. Create one
+`CancellationTokenSource` of `_abortTimeout` that bounds the whole release. When the run's token was
+canceled — by the caller, an abandoned enumeration or a stream failure — the turn did not complete
+successfully and the mapper has not seen a root `session.idle`, abort it first (see `AbortAsync`),
+without waiting for the send. A turn that ended on its own, or failed with no cancellation, is not
+aborted. Then wait for the send within what is left of the same bound and observe its outcome without
+rethrowing it: whatever went wrong already reached the caller through the stream, or the caller
+stopped listening. A send still running at the bound is given up on, and a continuation observes its
+eventual failure so nothing goes unobserved.
 
-**Postconditions:** The turn has ended, so the channel is never released underneath it.
+**Postconditions:** Returned within the bound, whatever the send does, with the abort made first; the
+channel is never released underneath a turn that is still generating, other than one that could not be
+stopped within the bound.
+
+#### AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper, CancellationToken bound)
+
+**Purpose:** Ask the runtime to stop the turn and wait for it to go idle, without ever failing the run.
+
+**Algorithm:** Ask the channel to abort, then wait for the mapper's `Idle`, both under `bound`, the release's single
+token, and the abort call itself is awaited with `WaitAsync(bound)` so a call that ignores its token is given up on at
+the bound, its late failure observed. An `OperationCanceledException` from that token means the bound expired: log a
+warning that the turn did not go idle in that time. Any other exception means the abort failed: log a warning with the
+exception, and skip the wait. Neither is rethrown: the run's own outcome, usually the cancellation, stands, and the
+release goes ahead. The runtime's logger redacts what it is given.
+
+**Postconditions:** Returned within the bound; the session is idle in the usual case.
 
 #### ComposeMessage(IEnumerable&lt;ChatMessage&gt; messages)
 
@@ -274,7 +315,8 @@ never part of this conversation. A root-agent session error completes the stream
 `InvalidOperationException` reading `Session error: <message>`, so the run fails naming the error
 rather than ending as though the turn had succeeded. The message is redacted with
 `CopilotSignIn.Redact(signIn, message)` — every token the runtime's sign-in knows, and any text shaped
-like a GitHub token — and no cause is attached. Every other root-agent event is mapped as in
+like a GitHub token — and no cause is attached. A root-agent `session.idle` completes the mapper's
+`Idle` and writes nothing. Every other root-agent event is mapped as in
 *Streaming* below and written to the stream; an event with no mapping writes nothing.
 
 **It never throws.** It runs on the runtime's dispatch thread, serially, where an exception would be
@@ -293,6 +335,8 @@ session, created and resumed. The mapping, for root-agent events only:
 | Tool execution start, with call id and name | `FunctionCallContent` | Assistant | arguments parsed |
 | Tool execution complete, with call id | `FunctionResultContent` | Tool | see below |
 | Assistant usage | `UsageContent` | Assistant | see below |
+| Assistant reasoning delta, non-empty | `TextReasoningContent` of the delta | Assistant | see below |
+| Tool-call delta, size tick, intent, progress | bare `AIContent` | Assistant | raw only; see below |
 | Session error | stream fails | — | `InvalidOperationException`, redacted |
 
 A delta marks its message as streamed, so the final message for it is carried raw and its text is not
@@ -319,6 +363,26 @@ update carries, because `AdditionalCounts` holds whole numbers.
 **A final message is carried as text when nothing streamed it**, so a runtime that sent no deltas for
 a message still loses nothing.
 
+**Progress events.** A host that shows a long generation needs more than text and finished tool calls:
+a large tool call's arguments can take a long time to write, with nothing else arriving. The agent
+therefore forwards, for the root agent only:
+
+- **reasoning deltas** as `TextReasoningContent`, an empty delta dropped like an empty text delta;
+- **tool-call argument deltas** (`AssistantToolCallDeltaEvent`), **response-size ticks**
+  (`AssistantStreamingDeltaEvent`), **intent changes** (`AssistantIntentEvent`) and **tool execution
+  progress** (`ToolExecutionProgressEvent`), each as a bare `AIContent` whose `RawRepresentation` is
+  the runtime's event.
+
+The contract: one update per event, in order; **never coalesced and never throttled**, so the host
+decides how much to show and throttles itself; never redacted, by the same sink rule as the other raw
+events; the details — the tool's name, the argument fragment, the byte count, the intent, the progress
+message — are read from the raw event; role is Assistant, as for the final message; and events a
+sub-agent produced are skipped by the same filter as every other event. No tool state is held, so an
+agent with no tools forwards them like any other, and a run that produces none is unchanged. Because
+`RunAsync` gathers this stream, a non-streaming response now also carries these raw content items — a
+large tool call can add thousands — while its text and its messages are unchanged, which a test pins; a
+caller that does not want them filters `AgentResponse` content by type.
+
 ### Parity With the Earlier Adapter
 
 Before AgentKit carried its own agent, `CopilotAgentFactory` built one through the
@@ -336,7 +400,7 @@ that adapter's behavior, which defines what a host already relied on.
 | Tool start and completion | `FunctionCallContent`, `FunctionResultContent` | same, same failure text |
 | Usage | `UsageContent` | same; cost on the raw event only |
 | Session error | `InvalidOperationException` reading `Session error: …` | same, with tokens redacted |
-| Every other event | passed through as empty raw `AIContent` | not emitted |
+| Every other event | passed through as empty raw `AIContent` | reasoning and progress forwarded; the rest not emitted |
 | Prompt | text of all input messages joined by newline | same |
 | `DataContent` | written to an owner-only temporary file | in-memory blob attachment |
 | `UriContent`, `HostedFileContent` | not sent | not sent |
@@ -350,6 +414,7 @@ ends, because nothing could ever resume it.
 
 Three behaviors are additions rather than parity: runs on one conversation are serialized by the
 session's gate, every run's options are built fresh, and events produced by a sub-agent are skipped.
+A fourth is that a canceled run aborts the runtime's turn, which the earlier adapter did not.
 
 ### Intentional Gaps
 
@@ -358,9 +423,11 @@ Each is deliberate and recorded so it is not mistaken for an omission:
 - **No typed resume-by-identifier method.** The earlier adapter's concrete agent offered one, but
   `CopilotAgentFactory` has always returned a bare `AIAgent`, so it was never part of AgentKit's
   surface. A host resumes a conversation by identifier through `DeserializeSessionAsync`.
-- **No raw passthrough of other events.** The earlier adapter emitted every other session event —
+- **No raw passthrough of the other events.** The earlier adapter emitted every other session event —
   usage information, permission requests, MCP activity and more — as an empty raw `AIContent`. This
-  agent emits only the mapped kinds, so a response carries no empty content items.
+  agent forwards only the mapped kinds and the reasoning and progress events above, so a response
+  carries no empty content items for the rest. The runtime's final reasoning event and server tool
+  progress are not forwarded.
 - **`UriContent` and `HostedFileContent` are not sent.** Only inline data becomes an attachment, as
   before.
 - **`AgentRunOptions` is ignored**, as before: the session's options are decided by the factory, and a
@@ -380,8 +447,15 @@ Each is deliberate and recorded so it is not mistaken for an omission:
 | Creating or resuming the runtime session fails | Relayed redacted, same kind; nothing to release; gate released |
 | Root-agent session error during the turn | Run fails with `InvalidOperationException`, its text redacted |
 | The turn fails | Relayed as a redacted copy of the same kind through the stream; session handle released (see below) |
-| Caller cancels, or stops reading early | Turn canceled and awaited; session handle released (see below) |
+| Caller cancels, or stops reading early | Turn canceled and awaited; aborted on the runtime if not ended (see below) |
+| The abort is refused or fails | Warning logged, idle wait skipped; session released; cancellation reaches caller |
+| The session does not go idle within the bound | Warning logged; session released anyway (see below) |
+| The send never returns after a cancel | Abort made first; the send is given up on at the bound; released |
 | Releasing the session handle fails | Swallowed by the channel; the run's own outcome stands |
+
+A canceled run whose turn had not ended asks the runtime to abort it and waits for the session to go
+idle, for at most `DefaultAbortTimeout`, before the session is released. When the bound expires the
+session is released anyway, possibly under a tool handler that could not be interrupted.
 
 On both of those paths the session is kept for a conversation and deleted for a run made without
 one. A failed or canceled run on a conversation keeps its identifier and its session: the identifier
@@ -404,7 +478,8 @@ session error, whose text AgentKit composes into its own exception, is redacted 
 - **CopilotSignIn** — redacts a session error's text with the runtime's sign-in
   (`Redact(plan, text)`), and relays a turn's or an open's runtime or SDK failure redacted
   (`RedactRelayed(failure, plan)`, `RelayAsync(operation, plan)`); see *CopilotSignIn Unit Design*.
-- **CopilotTurnChannel** — supplies `ICopilotTurnChannel`, `CopilotChannelOpener` and
+- **CopilotTurnChannel** — supplies `ICopilotTurnChannel` (a turn, and the request to abort it),
+  `CopilotChannelOpener` and
   `CopilotChannelResumer`, and in production the channels that keep a conversation's session on
   release and delete the session of a run made without one; see *CopilotTurnChannel Unit Design*.
 - **Microsoft.Agents.AI.Abstractions** — supplies `AIAgent`, `AgentSession` and its state bag,
@@ -417,7 +492,7 @@ session error, whose text AgentKit composes into its own exception, is redacted 
 
 ### Callers
 
-`CopilotAgentFactory.CreateAgent` constructs the agent, passing the runtime's sign-in when
+`CopilotAgentFactory.CreateAgent` constructs the agent, passing the runtime's sign-in and logger when
 `CopilotAgentFactory.Create` builds it over a runtime, and `CopilotAgentFactory.Create` returns it
 to the application as an `AIAgent`. The application then drives it through the Agent Framework's own
 surface — creating, running, serializing and deserializing sessions — and deletes a finished

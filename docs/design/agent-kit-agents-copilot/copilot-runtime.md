@@ -119,6 +119,10 @@ bundled runtime or when its output named none). It travels from `ResolveLaunchAs
   values and every session token the host's provider has returned from text AgentKit quotes, such as
   a failed reconnect's, and from the redacted copy of a failure kept as its cause. The agent, provider
   session and model catalog built on the runtime redact with it too.
+- **`Logger`** (`ILogger?`, internal) — the host's logger wrapped to redact the sign-in's secrets, the
+  same wrapper the SDK's client logs through, or `null` when the host gave none. Set at start from
+  the client options. The agent logs a canceled run's failed or unfinished abort to it, so nothing
+  AgentKit logs there can carry a token.
 - **`_sessionTokenProvider`** — the SDK session token provider built from the plan's token provider
   (`CopilotSignIn.CreateSessionTokenProvider`, given the plan's `Secrets`, into which it records each
   session token), or `null` when the runtime was not started with one.

@@ -82,12 +82,11 @@ rather than tested, and each is recorded here rather than implied to be covered:
   a live run would not report it; what a live run can establish is whether per-rotation session data
   accumulates on disk.
 
-**The mitigation is that the production implementation is kept small enough to read.** It forwards a
-turn, exposes the session's identity, owns one guarded release and composes one opening protocol over
-the SDK's calls, and every decision worth testing
-is placed *above* the seam or factored out where the tests reach it. A wider seam would move decisions
-below the line and out of evidence, which is the reason the interface has one property and one method
-beyond its disposal.
+**The mitigation is that the production implementation is kept small enough to read.** It forwards a turn, asks the
+runtime to abort it, exposes the session's identity, owns one guarded release and composes one opening protocol over the
+SDK's calls, and every decision worth testing is placed *above* the seam or factored out where the tests reach it. A
+wider seam would move decisions below the line and out of evidence, which is the reason the interface has one property
+and two methods beyond its disposal.
 
 The scripted channel and runtime that stand in for it live in `FakeCopilotTurnChannel.cs` within the
 `DemaConsulting.AgentKit.Agents.Copilot.Tests` project, and are claimed by this unit's review-set for
@@ -108,17 +107,15 @@ and opening protocol tests reside in `CopilotTurnChannelTests.cs` in the same pr
 
 ### Acceptance Criteria
 
-A test run passes when every scenario below passes without error or exception beyond those explicitly
-asserted. Any session opened and not released, any release that also disposes the client, any
-release that throws, any engine, summarizer or conversation-less agent channel released without
-deleting its session, any agent conversation channel that deletes its session, any session shared
-between rotations or consolidations, any later run that does not resume the recorded session, or
-any turn taken after a caller's cancellation, any session opened before every discovered MCP server
-was disabled on its options, any seal that does not clear the installed plugins before listing the
-servers, any server reported enabled that is not disabled, any session accepted while a server stays
-enabled, or any refused session not abandoned constitutes a failure. **No acceptance criterion here
-covers the production implementation's own calls into the SDK**; see the verification approach
-above.
+A test run passes when every scenario below passes without error or exception beyond those explicitly asserted. Any
+session opened and not released, any canceled turn whose runtime turn is not asked to abort, any release that also
+disposes the client, any release that throws, any engine, summarizer or conversation-less agent channel released without
+deleting its session, any agent conversation channel that deletes its session, any session shared between rotations or
+consolidations, any later run that does not resume the recorded session, or any turn taken after a caller's
+cancellation, any session opened before every discovered MCP server was disabled on its options, any seal that does not
+clear the installed plugins before listing the servers, any server reported enabled that is not disabled, any session
+accepted while a server stays enabled, or any refused session not abandoned constitutes a failure. **No acceptance
+criterion here covers the production implementation's own calls into the SDK**; see the verification approach above.
 
 ### Test Scenarios
 
@@ -188,6 +185,21 @@ configuration the agent supplied for it, rather than creating another. That the 
 the only path by which a later run reaches the runtime is what lets the agent's resumption be tested
 at all. That the real runtime keeps a released session resumable is shown by the live suite's
 resumption scenario.
+
+#### AgentKitAgentsCopilot-CopilotTurnChannel-AbortsTheTurn: The Runtime Is Asked to Stop
+
+**Tests**:
+
+- `CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession`
+- `CopilotAgent_RunStreaming_AbandonedEnumeration_AbortsTheTurn`
+
+Both cancel a run whose turn is in flight — by the caller's token, and by abandoning the enumeration — and assert
+the scripted channel's abort was reached exactly once, through the seam, while the channel was still unreleased.
+That is all the seam's contract is: the request is forwarded, and the idle that follows arrives through the event
+handler rather than the return value. The production channel's one-line forward to the session's abort is not
+reachable above the seam; that the real runtime accepts it, goes idle afterwards and lets the next message start
+promptly is shown only by the opt-in live scenario
+`AgentKitAgentsCopilotLive_Agent_CanceledRun_AbortsTheTurn`.
 
 #### AgentKitAgentsCopilot-CopilotTurnChannel-CallerGovernsTheDeadline: No Deadline of Its Own
 

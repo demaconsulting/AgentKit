@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Agents.AI;
 using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 
@@ -172,6 +173,390 @@ public class CopilotAgentTests
 
         // Assert
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Equal(1, Assert.Single(runtime.Channels).DisposeCount);
+    }
+
+    /// <summary>
+    ///     Proves a run canceled while its turn is in flight asks the runtime to abort the turn, and
+    ///     does so before the session is released.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession()
+    {
+        // Arrange: a turn that runs until canceled
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ => [RunningUntilCanceled(started)]);
+        var agent = MakeAgent(runtime);
+        var session = await agent.CreateSessionAsync(TestContext.Current.CancellationToken);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", session, cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert: the cancellation still surfaces; one abort, made while the session was held
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.True(channel.OpenAtAbort);
+        Assert.Equal(1, channel.DisposeCount);
+        Assert.Equal(["send", "abort"], channel.Operations);
+    }
+
+    /// <summary>
+    ///     Proves a streamed run whose enumeration is abandoned aborts the turn it no longer reads.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_RunStreaming_AbandonedEnumeration_AbortsTheTurn()
+    {
+        // Arrange: a turn that has produced an update and then runs until canceled
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+            [RunningUntilCanceled(started, CopilotEvents.ToolStart("call-1", "doc_read"))]);
+        var agent = MakeAgent(runtime);
+
+        // Act: read one update, then stop reading and dispose the enumeration
+        var enumerator = agent.RunStreamingAsync("q", cancellationToken: TestContext.Current.CancellationToken)
+            .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        Assert.True(await enumerator.MoveNextAsync());
+        await enumerator.DisposeAsync();
+
+        // Assert
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.True(channel.OpenAtAbort);
+        Assert.Equal(1, channel.DisposeCount);
+    }
+
+    /// <summary>
+    ///     Proves a turn that ended on its own is never aborted: not when it completed, and not when
+    ///     the runtime had already reported the session idle before the run was canceled.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_Completed_DoesNotAbort()
+    {
+        // Arrange: one run that completes, and one canceled after the session reported idle
+        var completed = new FakeCopilotRuntime(_ => [Answered("done")]);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idle = new FakeCopilotRuntime(_ => [RunningUntilCanceled(started, CopilotEvents.Idle())]);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        await MakeAgent(completed).RunAsync("q", cancellationToken: TestContext.Current.CancellationToken);
+        var run = MakeAgent(idle).RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+        // Assert
+        Assert.Equal(0, Assert.Single(completed.Channels).AbortCount);
+        Assert.Equal(0, Assert.Single(idle.Channels).AbortCount);
+        Assert.Equal(1, idle.Channels[0].DisposeCount);
+    }
+
+    /// <summary>
+    ///     Proves only the root agent's idle ends the turn: a sub-agent going idle does not stop a
+    ///     canceled run from aborting.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding()
+    {
+        // Arrange
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ => [RunningUntilCanceled(started, CopilotEvents.Idle(agentId: "sub-1"))]);
+        var agent = MakeAgent(runtime);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+        // Assert
+        Assert.Equal(1, Assert.Single(runtime.Channels).AbortCount);
+    }
+
+    /// <summary>
+    ///     Proves an abort the runtime refuses is logged and does not delay or replace anything: the
+    ///     session is still released and the cancellation still surfaces.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation()
+    {
+        // Arrange: an abort that throws, with the default bound, which a wait would exceed by far
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+            [RunningUntilCanceled(started, onAbort: _ => throw new InvalidOperationException("abort refused"))]);
+        var logger = new CapturingLogger();
+        var agent = MakeAgent(runtime, logger: logger);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Equal(1, Assert.Single(runtime.Channels).DisposeCount);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal("CopilotTurnAbortFailed", entry.EventId.Name);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Equal("abort refused", entry.Exception?.Message);
+    }
+
+    /// <summary>
+    ///     Proves a turn that never goes idle after the abort is waited for only up to the bound,
+    ///     logged, and then the session is released.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases()
+    {
+        // Arrange: an abort the runtime accepts but never follows with an idle, and a short bound
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+            [RunningUntilCanceled(started, onAbort: _ => Task.CompletedTask)]);
+        var logger = new CapturingLogger();
+        var agent = MakeAgent(runtime, abortTimeout: TimeSpan.FromMilliseconds(50), logger: logger);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        Assert.Equal(1, Assert.Single(runtime.Channels).DisposeCount);
+        var entry = Assert.Single(logger.Entries);
+        Assert.Equal("CopilotTurnNotIdleAfterAbort", entry.EventId.Name);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+    }
+
+    /// <summary>
+    ///     Proves a send that never returns, not even when canceled, cannot hold up the abort or the
+    ///     release: both happen, and the run ends, within the bound.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound()
+    {
+        // Arrange: a send that ignores its cancellation and never completes, an abort that goes
+        // idle as usual, and a bound far shorter than the test's own deadline
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn(
+                [],
+                During: _ =>
+                {
+                    started.TrySetResult();
+                    return never.Task;
+                }),
+        ]);
+        var agent = MakeAgent(runtime, abortTimeout: TimeSpan.FromMilliseconds(200));
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert: the run ends within the bound rather than waiting on the send, after the abort
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.True(channel.OpenAtAbort);
+        Assert.Equal(1, channel.DisposeCount);
+
+        // The abandoned send's eventual failure is observed, not thrown anywhere
+        never.SetException(new InvalidOperationException("late failure"));
+    }
+
+    /// <summary>
+    ///     Proves an abort call that never returns, not even when canceled, is given up on at the
+    ///     bound, so the release still happens.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases()
+    {
+        // Arrange: an abort that ignores its token and never completes, and a short bound
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hung = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+            [RunningUntilCanceled(started, onAbort: _ => hung.Task)]);
+        var logger = new CapturingLogger();
+        var agent = MakeAgent(runtime, abortTimeout: TimeSpan.FromMilliseconds(200), logger: logger);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert: the run ends within the bound, with one abort made and one release
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.Equal(1, channel.DisposeCount);
+        Assert.Equal("CopilotTurnNotIdleAfterAbort", Assert.Single(logger.Entries).EventId.Name);
+
+        // The abandoned abort's eventual failure is observed, not thrown anywhere
+        hung.SetException(new InvalidOperationException("late failure"));
+    }
+
+    /// <summary>
+    ///     Proves the model's reasoning deltas are streamed as reasoning content.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent()
+    {
+        // Arrange: two reasoning deltas and an empty one
+        SessionEvent[] events =
+        [
+            CopilotEvents.ReasoningDelta("Let me "),
+            CopilotEvents.ReasoningDelta(string.Empty),
+            CopilotEvents.ReasoningDelta("think."),
+        ];
+        var runtime = new FakeCopilotRuntime(_ => [new ScriptedTurn(events)]);
+        var agent = MakeAgent(runtime);
+
+        // Act
+        var updates = await Collect(agent, "q");
+
+        // Assert: each non-empty delta is its own reasoning update, not text, carrying its own event
+        Assert.Equal(2, updates.Count);
+        var reasoning = updates.SelectMany(update => update.Contents).OfType<TextReasoningContent>().ToList();
+        Assert.Equal(["Let me ", "think."], reasoning.Select(r => r.Text));
+        Assert.Same(events[0], reasoning[0].RawRepresentation);
+        Assert.Same(events[2], reasoning[1].RawRepresentation);
+        Assert.All(updates, update => Assert.IsType<TextReasoningContent>(Assert.Single(update.Contents)));
+    }
+
+    /// <summary>
+    ///     Proves tool-call argument deltas, response-size ticks, intent changes and tool progress are
+    ///     each forwarded raw as their own update, in order, and never merged.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced()
+    {
+        // Arrange: two deltas of one call, which must stay two updates, among the other kinds
+        SessionEvent[] events =
+        [
+            CopilotEvents.ToolCallDelta("call-1", "{\"pa"),
+            CopilotEvents.ToolCallDelta("call-1", "th\":1}"),
+            CopilotEvents.StreamingDelta(4096),
+            CopilotEvents.Intent("Reading the notes"),
+            CopilotEvents.ToolProgress("call-1", "50%"),
+        ];
+        var runtime = new FakeCopilotRuntime(_ => [new ScriptedTurn(events)]);
+        var agent = MakeAgent(runtime);
+
+        // Act
+        var updates = await Collect(agent, "q");
+
+        // Assert: one update per event, the raw event attached, nothing but a bare content item
+        Assert.Equal(events.Length, updates.Count);
+        for (var index = 0; index < events.Length; index++)
+        {
+            var content = Assert.Single(updates[index].Contents);
+            Assert.Equal(typeof(AIContent), content.GetType());
+            Assert.Same(events[index], content.RawRepresentation);
+            Assert.Same(events[index], updates[index].RawRepresentation);
+            Assert.Equal(ChatRole.Assistant, updates[index].Role);
+            Assert.Equal(agent.Id, updates[index].AgentId);
+        }
+    }
+
+    /// <summary>
+    ///     Proves progress and reasoning events a sub-agent produced are not forwarded.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_RunStreaming_NestedProgressEvents_AreNotForwarded()
+    {
+        // Arrange
+        var runtime = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn(
+            [
+                CopilotEvents.ToolCallDelta("nested-1", "{}", agentId: "sub-1"),
+                WithAgent(CopilotEvents.StreamingDelta(10), "sub-1"),
+                WithAgent(CopilotEvents.Intent("nested intent"), "sub-1"),
+                WithAgent(CopilotEvents.ToolProgress("nested-1", "50%"), "sub-1"),
+                WithAgent(CopilotEvents.ReasoningDelta("nested thought"), "sub-1"),
+            ]),
+        ]);
+        var agent = MakeAgent(runtime);
+
+        // Act
+        var updates = await Collect(agent, "q");
+
+        // Assert
+        Assert.Empty(updates);
+    }
+
+    /// <summary>
+    ///     Proves the non-streaming run's answer and message structure are the same with progress
+    ///     events interleaved as without them: the forwarded raw items add content, never text or
+    ///     messages.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_ProgressEvents_LeaveTheResponseTextUnchanged()
+    {
+        // Arrange: the same answer streamed plain, and with every progress kind between its deltas
+        var plain = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn(
+            [
+                CopilotEvents.Delta("The notes ", "m1"),
+                CopilotEvents.Delta("say hello.", "m1"),
+                CopilotEvents.Assistant("The notes say hello.", messageId: "m1"),
+            ]),
+        ]);
+        var busy = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn(
+            [
+                CopilotEvents.Intent("Reading"),
+                CopilotEvents.ToolCallDelta("call-1", "{}"),
+                CopilotEvents.Delta("The notes ", "m1"),
+                CopilotEvents.StreamingDelta(10),
+                CopilotEvents.ReasoningDelta("thinking"),
+                CopilotEvents.Delta("say hello.", "m1"),
+                CopilotEvents.ToolProgress("call-1", "50%"),
+                CopilotEvents.Assistant("The notes say hello.", messageId: "m1"),
+            ]),
+        ]);
+
+        // Act
+        var expected = await MakeAgent(plain).RunAsync("q", cancellationToken: TestContext.Current.CancellationToken);
+        var actual = await MakeAgent(busy).RunAsync("q", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the text is identical, and so are the messages that carry it
+        Assert.Equal("The notes say hello.", actual.Text);
+        Assert.Equal(expected.Messages.Select(message => (message.Role, message.Text)), actual.Messages.Select(message => (message.Role, message.Text)));
+    }
+
+    /// <summary>
+    ///     Proves an agent with no tools forwards progress events and runs like any other.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_RunStreaming_NoToolsAgent_ForwardsProgressEventsAndRuns()
+    {
+        // Arrange
+        var message = CopilotEvents.Assistant("plain answer");
+        var runtime = new FakeCopilotRuntime(_ =>
+            [new ScriptedTurn([CopilotEvents.Intent("Answering"), CopilotEvents.StreamingDelta(5), message], message)]);
+        var agent = MakeAgent(runtime, tools: []);
+
+        // Act
+        var updates = await Collect(agent, "q");
+
+        // Assert
+        Assert.Equal(2, updates.SelectMany(update => update.Contents).Count(content => content.GetType() == typeof(AIContent) && content.RawRepresentation is not AssistantMessageEvent));
+        Assert.Equal("plain answer", Assert.Single(updates.SelectMany(update => update.Contents).OfType<TextContent>()).Text);
         Assert.Equal(1, Assert.Single(runtime.Channels).DisposeCount);
     }
 
@@ -713,15 +1098,24 @@ public class CopilotAgentTests
     }
 
     /// <summary>
-    ///     Builds an agent over a scripted runtime, confined to one tool.
+    ///     Builds an agent over a scripted runtime, confined to one tool by default.
     /// </summary>
     /// <param name="runtime">The scripted runtime.</param>
     /// <param name="name">The agent's name.</param>
     /// <param name="signIn">The runtime's sign-in, whose tokens a failure is redacted of, or <see langword="null"/>.</param>
+    /// <param name="tools">The tools the agent may call, or <see langword="null"/> for one.</param>
+    /// <param name="abortTimeout">The abort bound, or <see langword="null"/> for the default.</param>
+    /// <param name="logger">Where a failed abort is logged, or <see langword="null"/>.</param>
     /// <returns>The agent.</returns>
-    private static CopilotAgent MakeAgent(FakeCopilotRuntime runtime, string? name = "test-agent", CopilotSignInPlan? signIn = null) =>
+    private static CopilotAgent MakeAgent(
+        FakeCopilotRuntime runtime,
+        string? name = "test-agent",
+        CopilotSignInPlan? signIn = null,
+        IList<AIFunction>? tools = null,
+        TimeSpan? abortTimeout = null,
+        ILogger? logger = null) =>
         CopilotAgentFactory.CreateAgent(
-            [AIFunctionFactory.Create(() => "ok", "doc_read")],
+            tools ?? [AIFunctionFactory.Create(() => "ok", "doc_read")],
             instructions: null,
             onPermissionRequest: null,
             name,
@@ -729,7 +1123,38 @@ public class CopilotAgentTests
             workingDirectory: null,
             runtime.Opener,
             runtime.Resumer,
-            signIn: signIn);
+            signIn: signIn,
+            logger: logger,
+            abortTimeout: abortTimeout);
+
+    /// <summary>
+    ///     Builds a scripted turn that signals when it is running and then runs until it is canceled.
+    /// </summary>
+    /// <param name="started">Completed once the turn is running.</param>
+    /// <param name="events">The events dispatched before it waits.</param>
+    /// <returns>The scripted turn.</returns>
+    private static ScriptedTurn RunningUntilCanceled(TaskCompletionSource started, params SessionEvent[] events) =>
+        RunningUntilCanceled(started, onAbort: null, events);
+
+    /// <summary>
+    ///     Builds a scripted turn that signals when it is running and then runs until it is canceled.
+    /// </summary>
+    /// <param name="started">Completed once the turn is running.</param>
+    /// <param name="onAbort">What the runtime does when asked to abort the turn, or <see langword="null"/> for the usual idle.</param>
+    /// <param name="events">The events dispatched before it waits.</param>
+    /// <returns>The scripted turn.</returns>
+    private static ScriptedTurn RunningUntilCanceled(
+        TaskCompletionSource started,
+        Func<CancellationToken, Task>? onAbort,
+        params SessionEvent[] events) =>
+        new(
+            events,
+            During: async token =>
+            {
+                started.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+            },
+            OnAbort: onAbort);
 
     /// <summary>
     ///     Builds a scripted turn whose only event is a complete assistant message.

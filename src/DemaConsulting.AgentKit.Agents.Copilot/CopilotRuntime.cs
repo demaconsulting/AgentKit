@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Frozen;
 using Microsoft.Copilot;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot;
 
@@ -224,13 +225,18 @@ public sealed class CopilotRuntime : IAsyncDisposable
     /// <param name="status">The started runtime's status, or <see langword="null"/> when it was not read.</param>
     /// <param name="signIn">The sign-in plan the runtime started with, or <see langword="null"/> when there was none.</param>
     /// <param name="authentication">The started runtime's authentication status, or <see langword="null"/> when it was not read.</param>
+    /// <param name="logger">
+    ///     The host's logger, already wrapped to redact the sign-in's secrets, or <see langword="null"/>
+    ///     when the host gave none.
+    /// </param>
     internal CopilotRuntime(
         CopilotClient client,
         string dataDirectory,
         CopilotRuntimeLaunch? launch = null,
         GetStatusResponse? status = null,
         CopilotSignInPlan? signIn = null,
-        GetAuthStatusResponse? authentication = null)
+        GetAuthStatusResponse? authentication = null,
+        ILogger? logger = null)
     {
         _client = client;
         DataDirectory = dataDirectory;
@@ -243,6 +249,7 @@ public sealed class CopilotRuntime : IAsyncDisposable
         GitHubHost = authentication?.Host;
         GitHubLogin = authentication?.Login;
         SignIn = signIn;
+        Logger = logger;
         _sessionTokenProvider = signIn?.Provider is { } provider ? CopilotSignIn.CreateSessionTokenProvider(provider, signIn.Secrets) : null;
     }
 
@@ -254,6 +261,16 @@ public sealed class CopilotRuntime : IAsyncDisposable
     ///     the host's provider has returned from text AgentKit quotes, such as a failed reconnect's.
     /// </remarks>
     internal CopilotSignInPlan? SignIn { get; }
+
+    /// <summary>
+    ///     Gets the logger AgentKit reports its own diagnostics to, such as a canceled run's failed
+    ///     abort, or <see langword="null"/> when the host gave none.
+    /// </summary>
+    /// <remarks>
+    ///     The host's logger wrapped to redact the sign-in's secrets, the same one the SDK's client
+    ///     logs through, so nothing AgentKit logs can carry a token.
+    /// </remarks>
+    internal ILogger? Logger { get; }
 
     /// <summary>
     ///     Gets the names of the <c>COPILOT_</c> variables that pass from the host's environment to the
@@ -509,7 +526,7 @@ public sealed class CopilotRuntime : IAsyncDisposable
             created => created.DisposeAsync(),
             cancellationToken).ConfigureAwait(false);
 
-        var runtime = new CopilotRuntime(client, dataDirectory, launch, status, signIn, authentication);
+        var runtime = new CopilotRuntime(client, dataDirectory, launch, status, signIn, authentication, clientOptions.Observability.Logger);
         CopilotSignIn.Report(options.Logger, signIn, runtime.SignInSource, authentication!);
         return runtime;
     }

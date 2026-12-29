@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using Microsoft.Agents.AI;
 using Microsoft.Copilot;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot;
 
@@ -38,9 +39,21 @@ namespace DemaConsulting.AgentKit.Agents.Copilot;
 ///     delta arrived for it. Tool starts and completions become <see cref="FunctionCallContent"/> and
 ///     <see cref="FunctionResultContent"/>; the runtime's per-request usage becomes
 ///     <see cref="UsageContent"/>; a session error fails the run, its text redacted of every token
-///     the runtime's sign-in knows. Events a sub-agent produced, and every other kind of event, are
+///     the runtime's sign-in knows. Reasoning deltas become <see cref="TextReasoningContent"/>. The
+///     runtime's progress events — a tool call's argument deltas, response-size ticks, intent
+///     changes and a running tool's progress — are each forwarded as their own update carrying a
+///     bare <see cref="AIContent"/> whose <see cref="AIContent.RawRepresentation"/> is the runtime's
+///     event; they are never coalesced or throttled, so a host that does not want every tick
+///     throttles them itself. Events a sub-agent produced, and every other kind of event, are
 ///     not streamed. Tool results and the SDK's own exceptions are passed on as the runtime
 ///     produced them: the model already received the former, and AgentKit wraps neither.
+///     </para>
+///     <para>
+///     <b>Cancellation stops the runtime's turn.</b> When a run is canceled — by the caller's token,
+///     an abandoned enumeration or a failed stream — while its turn has not ended, the agent asks the
+///     runtime to abort the turn and waits for the session to go idle before it releases the
+///     session, for at most <see cref="DefaultAbortTimeout"/>. A failure to abort, or an idle that
+///     does not arrive within that bound, is logged and never replaces the run's own outcome.
 ///     </para>
 ///     <para>
 ///     <b>Input.</b> The text of every input message is joined with a newline into one prompt, and
@@ -72,6 +85,35 @@ internal sealed class CopilotAgent : AIAgent
     ///     The result a failed tool call reports when the runtime gave no reason.
     /// </summary>
     private const string ToolFailedMessage = "Tool execution failed";
+
+    /// <summary>
+    ///     How long a canceled run waits for the runtime to abort its turn and go idle before it
+    ///     releases the session anyway.
+    /// </summary>
+    /// <remarks>
+    ///     Not abandoning a turn cost about thirty-seven seconds in the field, while an abort stops
+    ///     generation quickly. A tool handler already running cannot be interrupted, so the wait needs
+    ///     a bound; and the run's session gate and the host's stop both wait on it, so it is seconds.
+    /// </remarks>
+    internal static readonly TimeSpan DefaultAbortTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    ///     Logs an abort the runtime refused or the connection failed.
+    /// </summary>
+    private static readonly Action<ILogger, Exception?> AbortFailed =
+        LoggerMessage.Define(
+            LogLevel.Warning,
+            new EventId(5, "CopilotTurnAbortFailed"),
+            "A canceled Copilot run could not abort the runtime's turn; the session is released without waiting for it.");
+
+    /// <summary>
+    ///     Logs a turn that did not go idle within the abort bound.
+    /// </summary>
+    private static readonly Action<ILogger, double, Exception?> AbortNotIdle =
+        LoggerMessage.Define<double>(
+            LogLevel.Warning,
+            new EventId(6, "CopilotTurnNotIdleAfterAbort"),
+            "The Copilot runtime's turn did not go idle within {Seconds} seconds of the abort; the session is released anyway.");
 
     /// <summary>
     ///     Builds the confined configuration a first run creates its runtime session from.
@@ -110,6 +152,17 @@ internal sealed class CopilotAgent : AIAgent
     private readonly CopilotSignInPlan? _signIn;
 
     /// <summary>
+    ///     How long a canceled run waits for its turn to abort and go idle.
+    /// </summary>
+    private readonly TimeSpan _abortTimeout;
+
+    /// <summary>
+    ///     Receives what a canceled run could not do, or <see langword="null"/> to say nothing. The
+    ///     runtime's own redacting logger, so nothing it is handed leaks a token.
+    /// </summary>
+    private readonly ILogger? _logger;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="CopilotAgent"/> class.
     /// </summary>
     /// <remarks>
@@ -130,6 +183,14 @@ internal sealed class CopilotAgent : AIAgent
     ///     The sign-in of the runtime the sessions run on, whose tokens are redacted from a session
     ///     error, or <see langword="null"/> to redact the process environment's secrets and token-shaped text only.
     /// </param>
+    /// <param name="abortTimeout">
+    ///     How long a canceled run waits for its turn to abort and go idle, or <see langword="null"/>
+    ///     for <see cref="DefaultAbortTimeout"/>. Not a host setting: a test shortens it.
+    /// </param>
+    /// <param name="logger">
+    ///     Where a failed or unfinished abort is logged, already redacting, or <see langword="null"/>
+    ///     to log nothing.
+    /// </param>
     /// <exception cref="ArgumentNullException">Any delegate is <see langword="null"/>.</exception>
     internal CopilotAgent(
         Func<CreateSessionOptions> createOptions,
@@ -138,7 +199,9 @@ internal sealed class CopilotAgent : AIAgent
         CopilotChannelOpener ephemeralOpener,
         CopilotChannelResumer resumer,
         string? name,
-        CopilotSignInPlan? signIn = null)
+        CopilotSignInPlan? signIn = null,
+        TimeSpan? abortTimeout = null,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(createOptions);
         ArgumentNullException.ThrowIfNull(resumeOptions);
@@ -153,6 +216,8 @@ internal sealed class CopilotAgent : AIAgent
         _resumer = resumer;
         _name = string.IsNullOrWhiteSpace(name) ? null : name;
         _signIn = signIn;
+        _abortTimeout = abortTimeout ?? DefaultAbortTimeout;
+        _logger = logger;
     }
 
     /// <inheritdoc/>
@@ -273,7 +338,7 @@ internal sealed class CopilotAgent : AIAgent
             }
             finally
             {
-                await FinishAsync(send, runCancellation).ConfigureAwait(false);
+                await FinishAsync(send, runCancellation, channel, mapper).ConfigureAwait(false);
 
                 // Released on every path: kept for a conversation, which continues on the next run,
                 // and deleted for a run made without one. The channel's release does not throw, so it
@@ -375,16 +440,35 @@ internal sealed class CopilotAgent : AIAgent
     ///     Brings a run's turn to rest before its channel is released.
     /// </summary>
     /// <remarks>
+    ///     <para>
     ///     A reader that stops early — an abandoned enumeration, a failure surfaced through the
     ///     stream — can leave the turn still in flight. It is canceled and awaited here so the
     ///     channel is never released underneath a turn, and its outcome is observed without being
     ///     rethrown: whatever went wrong already reached the caller through the stream, or the caller
     ///     stopped listening.
+    ///     </para>
+    ///     <para>
+    ///     Canceling the local send only stops waiting for the runtime; the runtime keeps working the
+    ///     turn. So when the run was canceled and the turn has not ended — it neither completed nor
+    ///     reported the session idle — the runtime is asked to abort it and the session is awaited
+    ///     going idle, so the channel is released from an idle session and the next message does not
+    ///     queue behind the abandoned turn. The abort does not wait for the local send, and the abort,
+    ///     the wait for idle and the wait for the send share one bound, so a send that never returns
+    ///     cannot hold the release: it is given up on, its eventual failure observed. Nothing here
+    ///     throws: an abort that fails, or an idle that does not come in time, is logged and the
+    ///     release goes ahead.
+    ///     </para>
     /// </remarks>
     /// <param name="send">The turn, or <see langword="null"/> when none was started.</param>
     /// <param name="runCancellation">The run's own cancellation.</param>
-    /// <returns>A task that completes when the turn has ended.</returns>
-    private static async Task FinishAsync(Task? send, CancellationTokenSource runCancellation)
+    /// <param name="channel">The channel the turn runs on.</param>
+    /// <param name="mapper">The run's event mapper, which knows whether the session went idle.</param>
+    /// <returns>A task that completes when the turn has ended or been given up on.</returns>
+    private async Task FinishAsync(
+        Task? send,
+        CancellationTokenSource runCancellation,
+        ICopilotTurnChannel channel,
+        UpdateMapper mapper)
     {
         if (send is null)
         {
@@ -396,13 +480,80 @@ internal sealed class CopilotAgent : AIAgent
             await runCancellation.CancelAsync().ConfigureAwait(false);
         }
 
+        // One bound covers the whole release: the abort, the wait for idle and the wait for the
+        // local send to wind down. The abort goes first and does not depend on the send, so a send
+        // that never returns cannot hold the abort or the channel's release.
+        using var bound = new CancellationTokenSource(_abortTimeout);
+        if (runCancellation.IsCancellationRequested && !send.IsCompletedSuccessfully && !mapper.Idle.IsCompleted)
+        {
+            await AbortAsync(channel, mapper, bound.Token).ConfigureAwait(false);
+        }
+
         try
         {
-            await send.ConfigureAwait(false);
+            await send.WaitAsync(bound.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {
             // Intentionally observed and not rethrown: see the remarks.
+        }
+
+        ObserveLateFailure(send);
+    }
+
+    /// <summary>
+    ///     Makes sure a task given up on cannot fail unobserved.
+    /// </summary>
+    /// <remarks>
+    ///     The continuation is attached whether or not the task has finished, so there is no window
+    ///     in which a late fault is missed; on a task that already ended it runs at once.
+    /// </remarks>
+    /// <param name="task">The task that was given up on.</param>
+    private static void ObserveLateFailure(Task task) =>
+        _ = task.ContinueWith(
+            static finished => _ = finished.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+    /// <summary>
+    ///     Asks the runtime to abort the turn in flight and waits for its session to go idle.
+    /// </summary>
+    /// <param name="channel">The channel the turn runs on.</param>
+    /// <param name="mapper">The run's event mapper, which reports the idle.</param>
+    /// <param name="bound">The release's single bound of <see cref="DefaultAbortTimeout"/>.</param>
+    /// <returns>A task that completes when the session is idle, or the abort was given up on.</returns>
+    private async Task AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper, CancellationToken bound)
+    {
+        Task? abort = null;
+        try
+        {
+            // The bound is enforced here as well as handed to the runtime call, so a call that
+            // ignores its token cannot hold the release.
+            abort = channel.AbortAsync(bound);
+            await abort.WaitAsync(bound).ConfigureAwait(false);
+            await mapper.Idle.WaitAsync(bound).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (bound.IsCancellationRequested)
+        {
+            if (_logger is { } logger)
+            {
+                AbortNotIdle(logger, _abortTimeout.TotalSeconds, null);
+            }
+        }
+        catch (Exception failure)
+        {
+            if (_logger is { } logger)
+            {
+                AbortFailed(logger, failure);
+            }
+        }
+        finally
+        {
+            if (abort is not null)
+            {
+                ObserveLateFailure(abort);
+            }
         }
     }
 
@@ -479,11 +630,17 @@ internal sealed class CopilotAgent : AIAgent
     /// </summary>
     /// <remarks>
     ///     One instance per run, because it remembers which assistant messages were already streamed
-    ///     as deltas. Its handler runs on the runtime's dispatch thread, serially; it never throws,
+    ///     as deltas and whether the runtime has reported the session idle. Its handler runs on the
+    ///     runtime's dispatch thread, serially; it never throws,
     ///     because an exception there would be attributed to the SDK rather than to this agent.
     /// </remarks>
     private sealed class UpdateMapper
     {
+        /// <summary>
+        ///     Completed when the runtime reports the root agent's session idle.
+        /// </summary>
+        private readonly TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         /// <summary>
         ///     The agent's identifier, stamped on every update.
         /// </summary>
@@ -526,6 +683,12 @@ internal sealed class CopilotAgent : AIAgent
         }
 
         /// <summary>
+        ///     Gets a task that completes when the runtime reports the root agent's session idle,
+        ///     which is how a turn that ended, or was aborted, announces it.
+        /// </summary>
+        internal Task Idle => _idle.Task;
+
+        /// <summary>
         ///     Handles one session event.
         /// </summary>
         /// <remarks>
@@ -533,7 +696,8 @@ internal sealed class CopilotAgent : AIAgent
         ///     it rather than ending as though the turn had succeeded. The runtime's error text is
         ///     quoted redacted: every token the runtime's sign-in knows, and any text shaped like a
         ///     GitHub token, is removed, and no cause is attached. Events a sub-agent produced are
-        ///     skipped: they were never part of this conversation.
+        ///     skipped: they were never part of this conversation. The root agent's idle report is
+        ///     recorded, not streamed.
         /// </remarks>
         /// <param name="sessionEvent">The event the runtime dispatched.</param>
         internal void OnEvent(SessionEvent sessionEvent)
@@ -546,6 +710,12 @@ internal sealed class CopilotAgent : AIAgent
             if (sessionEvent is SessionErrorEvent { Data: { } error })
             {
                 _writer.TryComplete(new InvalidOperationException($"Session error: {CopilotSignIn.Redact(_signIn, error.Message)}"));
+                return;
+            }
+
+            if (sessionEvent is SessionIdleEvent)
+            {
+                _idle.TrySetResult();
                 return;
             }
 
@@ -611,6 +781,22 @@ internal sealed class CopilotAgent : AIAgent
                         sessionEvent,
                         ChatRole.Assistant,
                         new UsageContent(ToUsageDetails(usage)) { RawRepresentation = sessionEvent },
+                        messageId: null);
+
+                case AssistantReasoningDeltaEvent { Data: { DeltaContent: { Length: > 0 } reasoning } }:
+                    return Update(
+                        sessionEvent,
+                        ChatRole.Assistant,
+                        new TextReasoningContent(reasoning) { RawRepresentation = sessionEvent },
+                        messageId: null);
+
+                // Progress the runtime reports while a turn runs: each is forwarded as its own raw
+                // item, never merged or throttled, for the host to read from the event.
+                case AssistantToolCallDeltaEvent or AssistantStreamingDeltaEvent or AssistantIntentEvent or ToolExecutionProgressEvent:
+                    return Update(
+                        sessionEvent,
+                        ChatRole.Assistant,
+                        new AIContent { RawRepresentation = sessionEvent },
                         messageId: null);
 
                 default:

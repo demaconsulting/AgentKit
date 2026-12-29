@@ -3,6 +3,7 @@ using Microsoft.Agents.AI;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 using ModelSelection = DemaConsulting.AgentKit.Core.ModelSelection;
 
 namespace DemaConsulting.AgentKit.Agents.Copilot;
@@ -365,7 +366,8 @@ public static class CopilotAgentFactory
             CopilotSessionChannel.Resume(runtime),
             CopilotSessionChannel.Open(runtime),
             selection: selection,
-            signIn: runtime.SignIn);
+            signIn: runtime.SignIn,
+            logger: runtime.Logger);
     }
 
     /// <summary>
@@ -404,6 +406,14 @@ public static class CopilotAgentFactory
     ///     The sign-in of the runtime the sessions run on, whose tokens are redacted from a session
     ///     error, or <see langword="null"/> to redact the process environment's secrets and token-shaped text only.
     /// </param>
+    /// <param name="logger">
+    ///     Where a canceled run's failed abort is logged, already redacting, or <see langword="null"/>
+    ///     to log nothing.
+    /// </param>
+    /// <param name="abortTimeout">
+    ///     How long a canceled run waits for its turn to abort, or <see langword="null"/> for the
+    ///     agent's default. A test seam; hosts cannot set it.
+    /// </param>
     /// <returns>The agent.</returns>
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="tools"/> is <see langword="null"/>, or contains a <see langword="null"/> entry.
@@ -423,7 +433,9 @@ public static class CopilotAgentFactory
         CopilotChannelResumer resumer,
         CopilotChannelOpener? ephemeralOpener = null,
         ModelSelection? selection = null,
-        CopilotSignInPlan? signIn = null)
+        CopilotSignInPlan? signIn = null,
+        ILogger? logger = null,
+        TimeSpan? abortTimeout = null)
     {
         ValidateTools(tools);
         RefuseHandlerWithoutTools(tools, onPermissionRequest);
@@ -439,7 +451,9 @@ public static class CopilotAgentFactory
             ephemeralOpener ?? opener,
             resumer,
             name,
-            signIn);
+            signIn,
+            abortTimeout,
+            logger);
     }
 
     /// <summary>

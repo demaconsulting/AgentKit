@@ -281,8 +281,9 @@ sections:
         title: >-
           The library's agent shall run a conversation on the Copilot runtime that continues across
           runs and across agent instances given the serialized conversation, confined identically on
-          every run, streaming what the runtime produces, delivering inline data the caller attaches,
-          and releasing every runtime session it opens without disposing the runtime.
+          every run, streaming what the runtime produces, including its progress, delivering inline
+          data the caller attaches, stopping the runtime's turn when a run is canceled, and
+          releasing every runtime session it opens without disposing the runtime.
         justification: |
           The Copilot SDK ships no Agent Framework agent, and the adapter that once supplied one does
           not support the current SDK, so the library supplies the agent itself. An application that
@@ -290,13 +291,17 @@ sections:
           later run must remember an earlier one, a conversation must survive a restart through the
           Agent Framework's own session serialization, and every run must be confined exactly as the
           first was, because the runtime applies each resumption's configuration afresh. A caller
-          reading a run as it happens needs the text, the tool traffic and the usage streamed. Agent
+          reading a run as it happens needs the text, the reasoning, the tool traffic, the usage and
+          the progress of a long generation streamed. A stopped run must stop the runtime's work
+          too, or the next message waits behind it. Agent
           sessions are not disposable, so the runtime session a run opens is released when the run
           ends — kept rather than deleted, so the conversation stays resumable.
         children:
           - AgentKitAgentsCopilot-CopilotAgent-OpensOrResumesPerRun
           - AgentKitAgentsCopilot-CopilotAgent-ReleasesAfterEveryRun
+          - AgentKitAgentsCopilot-CopilotAgent-AbortsACanceledTurn
           - AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates
+          - AgentKitAgentsCopilot-CopilotAgent-StreamsProgressEvents
           - AgentKitAgentsCopilot-CopilotAgent-ReturnsTheStreamAsOneResponse
           - AgentKitAgentsCopilot-CopilotAgent-DeliversDataContentAsAttachments
           - AgentKitAgentsCopilot-CopilotAgent-SerializesTheSession
@@ -305,6 +310,7 @@ sections:
           - AgentKitAgentsCopilot-CopilotAgent-RejectsForeignSessions
           - AgentKitAgentsCopilot-CopilotTurnChannel-RetainsAgentSessions
           - AgentKitAgentsCopilot-CopilotTurnChannel-ResumesARecordedSession
+          - AgentKitAgentsCopilot-CopilotTurnChannel-AbortsTheTurn
           - AgentKitAgentsCopilot-CopilotAgentFactory-ConfinesResumedSessions
           - AgentKitAgentsCopilot-CopilotAgentFactory-EnablesStreamingOnTheAgentPath
         tests:

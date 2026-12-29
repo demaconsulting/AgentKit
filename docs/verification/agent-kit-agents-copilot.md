@@ -601,8 +601,8 @@ leaves the TRX in `artifacts/live/` too, and the log beside it when
 
 ### Live Scenarios
 
-Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-six tests cover
-twenty-four scenarios; the image-delivery scenario, L8, is two tests, the agent scenario, L10, is three, the
+Every test name carries the prefix `AgentKitAgentsCopilotLive_`, omitted in the table. Thirty-eight tests cover
+twenty-four scenarios; the image-delivery scenario, L8, is two tests, the agent scenario, L10, is five, the
 ambient-server scenario, L12, is four, and the MCP-source scenario, L14, is six. L16 to L18 are in
 `CopilotModelCatalogLiveTests`, L-S1 to L-S5 in `CopilotSignInLiveTests`, and T1 to T5 (nine tests: T1, T1b, T2, the
 hermetic `ZeroTurnProbe_Classification_NeedsRuntimeEvidenceToHonor` theory that needs no opt-in, T3,
@@ -624,6 +624,8 @@ T3b, T3c, T4 and T5) in `CopilotToolFreeLiveTests`.
 | L10a | `Agent_Streams_TextDeltas` | Pass |
 | L10b | `Agent_SerializedSession_ResumesOnANewAgent` | Pass |
 | L10c | `Agent_ImageAttachment_ReachesTheModel` | Pass |
+| L10d | `Agent_Streams_ProgressEvents` | Not run (compile-only) |
+| L10e | `Agent_CanceledRun_AbortsTheTurn` | Not run (compile-only) |
 | L11 | `Runtime_AmbientCopilotEnvironment_DoesNotReachTheRuntime` | Pass |
 | L12a | `Confinement_AmbientMcpServerOnACodingAgentClient_IsDisabled` | Pass |
 | L12b | `Confinement_AmbientMcpServerWithoutTheChannel_IsEnabled` | Pass |
@@ -698,6 +700,14 @@ few that rest on the model's prose are marked.
   runtime session and recalls a fact from before the serialization (prose).
 - **L10c**: an image passed to the agent as inline data reaches the model as an attachment; the answer
   names blue and yellow (prose).
+- **L10d**: a tool-using streamed run delivers at least one of the runtime's progress events — a tool-call
+  argument delta, a response-size tick, an intent change or a tool progress report — as a raw update beside the
+  function call, and logs how many of each kind arrived, which records what this runtime version emits.
+- **L10e**: after a first run established the conversation, a streamed run asked for a very long answer is
+  canceled at its first update; the run ends with the cancellation within fifteen seconds, which covers the
+  ten-second abort bound, and the next message on the same conversation, which resumes the runtime session,
+  answers within thirty seconds with `PONG` (prose). A runtime that did not stop the abandoned generation would
+  hold the next message behind it. The timings are logged.
 - **L11**: with a bogus `COPILOT_CLI_PATH` and `COPILOT_ALLOW_ALL` set in the process environment,
   the control — an in-process Empty client, the SDK's default, which inherits the environment — fails
   to start with an error naming the bogus folder, while a second `CopilotRuntime` started under the

@@ -165,7 +165,8 @@ client the host built, because none of the runtime's guarantees could hold on on
    an agent that held the client would bring a runtime the host had disposed back to life. Once the
    runtime is disposed, every run fails with `ObjectDisposedException` and nothing is started. The
    runtime's sign-in (`runtime.SignIn`) is passed too, so a session error's text is redacted of
-   every token the runtime knows.
+   every token the runtime knows, and so is its redacting logger (`runtime.Logger`), where a canceled
+   run's failed or unfinished abort is logged (see *CopilotAgent Unit Design*).
 3. Return the agent as an `AIAgent`.
 
 **Throws:** `ArgumentNullException` when `runtime` or `tools` is null, or a tool is null;
@@ -201,7 +202,7 @@ which would forfeit the confinement. It is not validated here: the runtime resol
 session is created. It grants nothing: what the agent may read or write is decided by the tools' own
 path policy.
 
-#### CreateAgent(tools, instructions, onPermissionRequest, name, model, workingDirectory, opener, resumer, ephemeralOpener, selection, signIn)
+#### CreateAgent(tools, instructions, onPermissionRequest, name, model, workingDirectory, opener, resumer, ephemeralOpener, selection, signIn, logger, abortTimeout)
 
 Internal seam behind `Create`: production passes channels over the runtime, a test passes a
 scripted runtime, and everything else is shared.
@@ -217,7 +218,8 @@ scripted runtime, and everything else is shared.
 3. Construct a `CopilotAgent` with two builder delegates — one calling `BuildSessionConfig`, one
    calling `BuildResumeSessionConfig`, both over the snapshot and the host's settings — together with
    the opener, the ephemeral opener (the opener itself when none is supplied, as a test may), the
-   resumer, the name and the optional sign-in, whose tokens a session error is redacted of.
+   resumer, the name, the optional sign-in, whose tokens a session error is redacted of, the optional
+   logger for a canceled run's abort, and the optional abort bound, which only a test sets.
 
 The agent calls a builder on every run, so each run receives a **fresh** options object. The SDK
 mutates the options it is handed when it applies its mode defaults, and its clone is shallow, so an

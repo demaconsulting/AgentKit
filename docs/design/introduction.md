@@ -227,8 +227,10 @@ software items, specifically:
   runtime; the single place a Copilot session's options are built, created or resumed
 - **CopilotAgent (Unit)** — AgentKit's own `AIAgent` over confined Copilot sessions, with the public
   `CopilotAgentSession` naming one conversation: creates a runtime session on the first run and
-  resumes it on every later one, streams the runtime's events as agent updates, sends inline data as
-  in-memory attachments, and releases a conversation's session without deleting it after every run
+  resumes it on every later one, streams the runtime's events as agent updates (including reasoning and the progress
+  of a long generation), sends inline data as
+  in-memory attachments, aborts the runtime's turn when a run is canceled, and releases a conversation's session
+  without deleting it after every run
   (a run made without a conversation deletes its session)
 - **CopilotRuntime (Unit)** — The Copilot runtime AgentKit starts, confines and owns: Empty mode,
   the installed Copilot CLI by default (version-checked) or the SDK's bundled runtime on request,

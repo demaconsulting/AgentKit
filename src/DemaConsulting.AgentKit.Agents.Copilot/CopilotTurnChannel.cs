@@ -69,6 +69,20 @@ internal interface ICopilotTurnChannel : IAsyncDisposable
     /// </returns>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Asks the runtime to stop the turn in flight.
+    /// </summary>
+    /// <remarks>
+    ///     Canceling the token of <see cref="SendAndWaitAsync"/> only stops the caller waiting; the
+    ///     runtime keeps working the turn. This asks it to stop. The session stays usable and then
+    ///     goes idle, which is reported through the session's event handler, not returned here, so
+    ///     this returns once the runtime has accepted the request.
+    /// </remarks>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>A task that completes when the runtime has accepted the abort.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
+    Task AbortAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -265,6 +279,10 @@ internal sealed class CopilotSessionChannel : ICopilotTurnChannel
     /// </remarks>
     public Task<AssistantMessageEvent?> SendAndWaitAsync(MessageOptions message, CancellationToken cancellationToken) =>
         _session.SendAndWaitAsync(message, Timeout.InfiniteTimeSpan, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task AbortAsync(CancellationToken cancellationToken) =>
+        _session.AbortAsync(cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>

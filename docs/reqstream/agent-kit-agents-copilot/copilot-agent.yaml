@@ -38,12 +38,43 @@ sections:
               conversation resumable. A run made without a conversation has nothing that could ever
               resume its session, so keeping that one would only accumulate persisted state under the
               client's data directory; it is deleted instead. A failed or canceled run still leaves a
-              session on the runtime, so release happens on those paths too.
+              session on the runtime, so release happens on those paths too. A canceled run whose
+              turn has not ended first asks the runtime to abort it, so the session is released from
+              an idle runtime rather than from underneath a turn that keeps generating.
             tests:
               - CopilotAgent_Run_AfterEveryRun_ReleasesTheSessionAndKeepsItResumable
               - CopilotAgent_Run_WithoutASession_UsesASessionDeletedAfterTheRun
               - CopilotAgent_Run_OnFailure_ReleasesTheSession
               - CopilotAgent_Run_OnCancellation_ReleasesTheSession
+              - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
+
+          - id: AgentKitAgentsCopilot-CopilotAgent-AbortsACanceledTurn
+            title: >-
+              The agent shall, when a run is canceled — by its token, an abandoned enumeration or a
+              failed stream — while the runtime's turn has not ended, ask the runtime to abort the
+              turn and wait for the session to go idle, for at most ten seconds, before releasing the
+              session; shall not abort a turn that ended on its own; and shall log, never throw, an
+              abort that fails or does not finish in time.
+            justification: |
+              Canceling the local wait does not stop the runtime, which keeps generating and holds
+              the session busy, so the next message on the conversation queues behind the abandoned
+              turn; a stopped run was observed costing about thirty-seven seconds that way. Asking
+              the runtime to abort stops the generation, and waiting for the idle it then reports
+              lets the session be released from rest. A turn that already ended has nothing to
+              abort. A tool handler already running cannot be interrupted, so the wait is bounded —
+              the run's gate and the host's stop both wait on it — and an abort that fails or does
+              not finish is logged and never replaces the cancellation the caller asked for.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle
+            tests:
+              - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
+              - CopilotAgent_RunStreaming_AbandonedEnumeration_AbortsTheTurn
+              - CopilotAgent_Run_Completed_DoesNotAbort
+              - CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding
+              - CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation
+              - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
+              - CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
+              - CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases
 
           - id: AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates
             title: >-
@@ -66,6 +97,31 @@ sections:
               - CopilotAgent_RunStreaming_ToolFailure_StreamsTheErrorAsTheResult
               - CopilotAgent_RunStreaming_NestedAgentEvents_AreNotStreamed
               - CopilotAgent_RunStreaming_AssistantUsage_IsStreamedAsUsageContent
+
+          - id: AgentKitAgentsCopilot-CopilotAgent-StreamsProgressEvents
+            title: >-
+              The agent shall stream the root agent's reasoning deltas as reasoning content, and shall
+              forward each of the runtime's tool-call argument deltas, response-size ticks, intent
+              changes and tool progress reports as its own raw update, never coalesced, without forwarding
+              any event a sub-agent produced and without changing the text or the messages of a
+              non-streaming response.
+            justification: |
+              A host that shows a long generation needs to see it progress — the reasoning, a large
+              tool call's arguments as they are written, what the model says it is doing, a running
+              tool's progress — rather than a silence until the tool starts. The details are on the
+              raw event each update carries, and the agent neither merges nor throttles them, because
+              how much to show is the host's decision. A sub-agent's traffic is not part of this
+              conversation. The non-streaming run gathers the same stream, so its answer and its
+              messages must stay what they were. The agent holds no tool state for this, so an agent
+              with no tools streams them like any other.
+            children:
+              - AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
+            tests:
+              - CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent
+              - CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced
+              - CopilotAgent_RunStreaming_NestedProgressEvents_AreNotForwarded
+              - CopilotAgent_Run_ProgressEvents_LeaveTheResponseTextUnchanged
+              - CopilotAgent_RunStreaming_NoToolsAgent_ForwardsProgressEventsAndRuns
 
           - id: AgentKitAgentsCopilot-CopilotAgent-ReturnsTheStreamAsOneResponse
             title: >-
