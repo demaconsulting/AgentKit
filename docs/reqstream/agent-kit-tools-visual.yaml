@@ -179,32 +179,58 @@ sections:
         title: >-
           The library shall confine every file a rendered document references — an embedded
           picture, an included file, a data file — to what the access policy permits the agent to
-          read, judging the rendered file itself by the same read decision before it is opened,
-          refusing a reference that escapes the policy's locations by a parent-folder step, an
-          absolute path, a file URI or a link, applying the policy's deny patterns to referenced
-          files, and never fetching anything from the network.
+          read at the policy's security level, judging the rendered file itself by the same read
+          decision before it is opened, refusing a reference that escapes the policy's locations by
+          a parent-folder step, an absolute path, a file URI or a link the level does not follow,
+          applying the policy's deny patterns to referenced files, and never fetching anything from
+          the network.
         tags: [system, security]
         justification: |
           A document names other files, and the rendering library opens those itself and reads any
           local file by default. Without confinement, a model that may read one folder could write
           an SVG embedding a picture from anywhere on the host, or a diagram including any text
           file, and have its content drawn back to it — a read of a file the policy refuses, by
-          another route. The library therefore hands the rendering library a file-access policy
-          mapped from the access policy, and judges the input itself, which the rendering library
-          never judges. Network references are refused as well, because a render must not become
-          a way to reach other hosts or to leak a document's content in a request. A picture that
-          was refused fails the render rather than leaving a gap the model cannot see the reason
-          for.
+          another route. The library therefore hands the rendering library a resolver built from the
+          access policy, so a reference is held to the same grants, the same security level and the
+          same denied patterns as a direct read: level 3 refuses a link, level 2 follows one only to
+          a granted location, level 1 follows it. The rendered file itself is judged the same way
+          before it is opened. Network references are refused as well, because a render must not
+          become a way to reach other hosts or to leak a document's content in a request. A picture
+          that was refused fails the render rather than leaving a gap the model cannot see the reason
+          for. The file-system behavior this relies on is an off-the-shelf library's; its OTS
+          requirement is linked here, see OTS Integration Design (docs/design/ots.md).
         children:
           - AgentKitToolsVisual-Rendering-ReferencesConfined
           - AgentKitToolsVisual-Image-ViewTool-InputCheckedBeforeRead
+          - AgentKitToolsVisual-Image-ViewTool-ReferencesFollowTheLevel
           - AgentKitToolsVisual-Diagram-RenderTool-InlineReferencesConfined
+          - AgentKitToolsVisual-Diagram-RenderTool-ReferencesFollowTheLevel
           - AgentKit-OTS-CanvasNet-FileAccessPolicy
           - AgentKit-OTS-CanvasNet-NoNetwork
+          - AgentKit-OTS-FileScope-ResolverReferences
         tests:
           - AgentKitToolsVisual_ReferencedFiles_OutsideTheGrants_AreNeverDrawn
           - AgentKitToolsVisual_ReferencedFiles_InlineDiagramOutsideTheGrants_IsNeverDrawn
           - AgentKitToolsVisual_Rendering_NetworkReferences_AreNeverFetched
+
+      - id: AgentKitToolsVisual-ImageInputs-LinkConfinement
+        title: >-
+          The library's tools that read an image or a document file - view, read, crop and
+          auto-crop - shall read the input file only when it lies under a granted location at the
+          access policy's security level, refusing a link that level does not follow and a
+          hard-linked file the policy does not allow, and stating in a refusal how it is resolved
+          without a host absolute path.
+        tags: [system, security]
+        justification: |
+          Granting a location is only a boundary if a path that reads as inside it cannot lead out,
+          and a model that can create files can create a link. One level, chosen once for the whole
+          policy, answers "can this agent read through a link?" for the picture tools exactly as it
+          does for the text tools, so an operator reasons about one setting. A tool that returns
+          part of a file, or a picture of it, escapes none of that threat, so the region tools are
+          confined as the read tool is. The destinations the tools write are not yet confined this
+          way.
+        children:
+          - AgentKitToolsVisual-Image-LinkConfinement
 
       - id: AgentKitToolsVisual-RenderingBounded
         title: >-

@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Core;
 
@@ -37,9 +38,7 @@ public enum AccessLevel
 
 /// <summary>
 ///     One access grant: a location an agent is permitted to reach, carrying the
-///     <see cref="AccessLevel"/> that permission grants and its own set of denied patterns. A
-///     grant may instead be unrestricted, permitting every location its access level allows
-///     except those its patterns exclude.
+///     <see cref="AccessLevel"/> that permission grants and its own set of denied patterns.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -48,7 +47,9 @@ public enum AccessLevel
 ///     location does not make it the anchor a bare relative name resolves against, and being that
 ///     anchor grants nothing. That anchor is <see cref="PathPolicy.WorkingDirectory"/>, and the
 ///     separation is deliberate — a policy may grant several locations while anchoring relative
-///     paths at exactly one, or anchor at a location it grants nothing.
+///     paths at exactly one, or anchor at a location it grants nothing. Nor does a grant carry how
+///     links are treated: that is the one <see cref="PathSecurity"/> level of the whole policy.
+///     "May read anything" is a level-1 policy (<see cref="PathPolicy.Unrestricted"/>), not a grant.
 ///     </para>
 ///     <para>
 ///     Grants are independent of one another. A policy may hold a read-only grant over one
@@ -59,8 +60,8 @@ public enum AccessLevel
 ///     from a wide read grant without affecting what a separate write grant permits.
 ///     </para>
 ///     <para>
-///     A grant is constructed only through <see cref="ReadOnly"/>, <see cref="ReadWrite"/> or
-///     <see cref="Unrestricted"/>, so a partially-configured grant cannot exist. Instances are
+///     A grant is constructed only through <see cref="ReadOnly"/> or <see cref="ReadWrite"/>, so a
+///     partially-configured grant cannot exist. Instances are
 ///     immutable after construction and are safe for concurrent use.
 ///     </para>
 /// </remarks>
@@ -151,8 +152,8 @@ public sealed class PathRule
     ///     Initializes a new instance of the <see cref="PathRule"/> class.
     /// </summary>
     /// <remarks>
-    ///     Private so that <see cref="ReadOnly"/>, <see cref="ReadWrite"/> and
-    ///     <see cref="Unrestricted"/> are the only construction paths; this keeps the access
+    ///     Private so that <see cref="ReadOnly"/>, <see cref="ReadWrite"/> and the policy-internal
+    ///     unrestricted rule are the only construction paths; this keeps the access
     ///     level and the "rooted or unrestricted" choice explicit at every call site instead of
     ///     hiding either behind a nullable or defaulted constructor argument.
     /// </remarks>
@@ -226,19 +227,16 @@ public sealed class PathRule
     public IReadOnlyList<string> DenyPatterns => _denyPatterns;
 
     /// <summary>
-    ///     Creates an unrestricted grant of the given access level, permitting any location
-    ///     except those matching its denied patterns.
+    ///     Creates the unrestricted rule a level-1 policy holds, permitting any location except those
+    ///     matching its denied patterns.
     /// </summary>
     /// <remarks>
-    ///     An unrestricted grant is how "may read anything on this machine" — or, less commonly,
-    ///     "may read and write anything" — is expressed. The access level is explicit because an
-    ///     unrestricted grant carries the same permission-only meaning as a rooted one: an
-    ///     unrestricted <see cref="AccessLevel.ReadOnly"/> grant permits reads everywhere and
-    ///     writes nowhere. An unrestricted grant is deliberately still able to carry denied
-    ///     patterns, because the common case for wide read access is nevertheless to exclude
-    ///     credential material.
+    ///     Not public: "may read anything on this machine" is a property of the whole policy (level 1),
+    ///     created with <see cref="PathPolicy.Unrestricted"/>, not a grant a host can mix with rooted
+    ///     ones. The rule carries the policy's access level and deny patterns, so the dialect rules,
+    ///     the denial map and <see cref="PathPolicy.AnyLocationIsWritable"/> keep working unchanged.
     /// </remarks>
-    /// <param name="access">The permission the grant carries.</param>
+    /// <param name="access">The permission the rule carries.</param>
     /// <param name="denyPatterns">
     ///     Patterns denying any path whose file name or enclosing directory name matches.
     ///     May be <see langword="null"/> or empty; individual entries must be non-null and non-empty.
@@ -247,7 +245,7 @@ public sealed class PathRule
     /// <exception cref="ArgumentException">
     ///     Thrown when any entry of <paramref name="denyPatterns"/> is <see langword="null"/> or empty.
     /// </exception>
-    public static PathRule Unrestricted(AccessLevel access, IEnumerable<string>? denyPatterns = null)
+    internal static PathRule Unrestricted(AccessLevel access, IEnumerable<string>? denyPatterns = null)
     {
         return new PathRule(null, access, ValidatePatterns(denyPatterns));
     }
@@ -426,6 +424,35 @@ public sealed class PathRule
 
         return segments.Any(segment => _denyPatterns.Any(
             pattern => FileSystemName.MatchesSimpleExpression(pattern, segment, IgnoreCase)));
+    }
+
+    /// <summary>
+    ///     Determines whether this rule permits the real path of an opened file: the file lies under
+    ///     the rule's real root, and no denied pattern matches a name below that root.
+    /// </summary>
+    /// <remarks>
+    ///     Containment itself is the file system's decision; this judges only the denied patterns, on
+    ///     the names below the real root so a name above the grant is not held against it. An
+    ///     unrestricted rule has no root and matches on the whole real path.
+    /// </remarks>
+    /// <param name="realRoot">The real location of this rule's root, or <see langword="null"/> when unrestricted.</param>
+    /// <param name="realPath">The real path of the file.</param>
+    /// <returns><see langword="true"/> when this rule permits the real path.</returns>
+    internal bool PermitsRealPath(string? realRoot, string realPath)
+    {
+        if (realRoot is null)
+        {
+            return !MatchesDenyPattern(realPath);
+        }
+
+        if (string.Equals(realPath, realRoot, PathIdentity.Comparison))
+        {
+            return true;
+        }
+
+        var prefix = Path.TrimEndingDirectorySeparator(realRoot) + Path.DirectorySeparatorChar;
+        return realPath.StartsWith(prefix, PathIdentity.Comparison)
+               && !MatchesDenyPattern(realPath[prefix.Length..]);
     }
 
     /// <summary>

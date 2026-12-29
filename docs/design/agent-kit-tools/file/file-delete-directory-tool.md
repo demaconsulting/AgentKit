@@ -158,19 +158,17 @@ resolved target up to the grant root and refuses if any component is a link, usi
 tree rather than a single entry. The rest of the library still resolves lexically, which is what
 `RealPathResolver` and the README document; that wider question is untouched here.
 
-**The grant root itself is not classified, and neither is anything above it.** An application author
-who roots a grant at a link, or beneath one, has made that choice deliberately, and refusing it would
-make the whole grant unusable. A link *inside* the grant has been vetted by nobody, which is exactly
-the difference the walk draws. Where a policy carries nested read-write grants the boundary is the
-*deepest* one containing the target, so a grant an author deliberately rooted beyond a link stays
-usable. **A grant only counts as the boundary if it actually permits the target**, not merely if it
-encloses it: a deeper grant whose denied patterns reject the path authorized nothing, so it is no
-statement about that location, and treating it as the boundary anyway stopped the walk *below* a
-link and reopened the escape by a second route — the request in truth stands on a shallower grant
-above that link, whose interior is what the walk exists to cover. An unrestricted read-write grant
-permitting the target has no boundary at all — there is no outside to escape to — so nothing is
-classified under one; an unrestricted grant whose denied patterns reject the target permits no
-writing there, so it does not suppress the walk either.
+**The grant root itself is not classified, and neither is anything above it.** An application author who roots a grant
+at a link, or beneath one, has made that choice deliberately, and refusing it would make the whole grant unusable. A
+link *inside* the grant has been vetted by nobody, which is exactly the difference the walk draws. Where a policy
+carries nested read-write grants the boundary is the *deepest* one containing the target, so a grant an author
+deliberately rooted beyond a link stays usable. **A grant only counts as the boundary if it actually permits the
+target**, not merely if it encloses it: a deeper grant whose denied patterns reject the path authorized nothing, so it
+is no statement about that location, and treating it as the boundary anyway stopped the walk *below* a link and reopened
+the escape by a second route — the request in truth stands on a shallower grant above that link, whose interior is what
+the walk exists to cover. A level-1 read-write policy (`PathPolicy.Unrestricted`) permitting the target has no boundary
+at all — there is no outside to escape to — so nothing is classified under one; a level-1 policy whose denied patterns
+reject the target permits no writing there, so it does not suppress the walk either.
 
 **What the link rules guarantee, and what they do not.** Both are *pre-flight* checks over paths.
 The path the caller **names** is classified before anything is touched, and the planning walk
@@ -208,7 +206,7 @@ directories is ever accumulated. On top of that, once the running count passes `
 this unit stops appending paths to the plan and only keeps counting, since a plan past the ceiling
 can never be approved. The exact figure is therefore still reported while what a refused request
 holds is bounded by how deep the tree is, whatever its breadth. Under
-`PathRule.Unrestricted(AccessLevel.ReadWrite)` — a supported configuration — that is the
+`PathPolicy.Unrestricted(workingDirectory, AccessLevel.ReadWrite)` — a supported configuration — that is the
 difference between a refusal and a refusal that first materializes every path on the volume.
 
 *An earlier wording claimed only the second half of that*, and the claim was overstated while the

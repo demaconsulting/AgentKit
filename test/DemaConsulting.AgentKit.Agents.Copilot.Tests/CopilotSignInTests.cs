@@ -2,6 +2,8 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using DemaConsulting.AgentKit.Tests.Shared;
+using DemaConsulting.FileScope;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
 using Microsoft.Extensions.Logging;
@@ -828,6 +830,231 @@ public sealed class CopilotSignInTests : IDisposable
 
         // Act
         var lookup = CopilotSignIn.LookUpCopilotCliAccount(new Hashtable { ["COPILOT_HOME"] = DataDirectory }, Profile, DataDirectory);
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+        Assert.Contains("holds no Copilot CLI sign-in", lookup.Problem, StringComparison.Ordinal);
+        Assert.Contains($"'{DataDirectory}'", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that is a link to AgentKit's data directory is the data
+    ///     directory: the comparison is by file identity, not by spelling.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_LinkToDataDirectoryAsHome_IsNotRead()
+    {
+        // Arrange: a link whose target holds a valid configuration
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("data/config.json", UserConfiguration);
+        var link = LinkFixture.CreateFolderLink(scratch, "home-link", "data");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = link },
+            Profile,
+            scratch.PathOf("data"));
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+        Assert.Contains($"'{link}'", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> spelled with different case is the data directory where the
+    ///     file system's identity rule ignores case.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_DifferentlyCasedDataDirectoryAsHome_IsNotRead()
+    {
+        // Arrange
+        Assert.SkipUnless(
+            PathIdentity.Comparison == StringComparison.OrdinalIgnoreCase,
+            "This platform's path identity is case-sensitive, so a differently cased folder is another folder.");
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("data/config.json", UserConfiguration);
+        var upperCased = Path.Join(scratch.Path, "DATA");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = upperCased },
+            Profile,
+            scratch.PathOf("data"));
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> with a trailing separator is the data directory.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryWithTrailingSeparatorAsHome_IsNotRead()
+    {
+        // Arrange
+        File.WriteAllText(Path.Join(DataDirectory, "config.json"), UserConfiguration);
+        var home = DataDirectory + Path.DirectorySeparatorChar;
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(new Hashtable { ["COPILOT_HOME"] = home }, Profile, DataDirectory);
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that is a different folder than the data directory is read
+    ///     normally, even when the data directory's own name is a prefix of its name.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_UnrelatedFolderAsHome_IsRead()
+    {
+        // Arrange: a sibling whose name starts with the data directory's, holding an account
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.CreateFolder("data");
+        scratch.WriteText("data-copilot/config.json", UserConfiguration);
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = scratch.PathOf("data-copilot") },
+            Profile,
+            scratch.PathOf("data"));
+
+        // Assert
+        Assert.Equal(new CopilotCliAccount(AccountHost, AccountLogin), lookup.Account);
+        Assert.Null(lookup.Problem);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that does not exist is not the data directory: the lookup
+    ///     reports that there is no configuration.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_MissingHome_ReportsNoConfiguration()
+    {
+        // Arrange
+        var missing = Path.Join(_root, "no-such-home");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(new Hashtable { ["COPILOT_HOME"] = missing }, Profile, DataDirectory);
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("no Copilot CLI configuration", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that does not exist, named through a link, is the data
+    ///     directory when the data directory does not exist either and both resolve to one location.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkToMissingDataDirectory_IsNotRead()
+    {
+        // Arrange: neither folder exists, but the home is spelled through a link to their parent
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.CreateFolder("real");
+        var link = LinkFixture.CreateFolderLink(scratch, "via-link", "real");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = Path.Join(link, "data") },
+            Profile,
+            scratch.PathOf("real/data"));
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("AgentKit's own data directory", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that does not exist, named through a link to a parent other than
+    ///     the data directory's, is not the data directory.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkElsewhere_ReportsNoConfiguration()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.CreateFolder("elsewhere");
+        var link = LinkFixture.CreateFolderLink(scratch, "via-link", "elsewhere");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = Path.Join(link, "data") },
+            Profile,
+            DataDirectory);
+
+        // Assert
+        Assert.Null(lookup.Account);
+        Assert.Contains("no Copilot CLI configuration", lookup.Problem, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a <c>COPILOT_HOME</c> that is a link to a different folder holding a valid
+    ///     configuration is followed and its account is read.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("cli/config.json", UserConfiguration);
+        var link = LinkFixture.CreateFolderLink(scratch, "home-link", "cli");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(new Hashtable { ["COPILOT_HOME"] = link }, Profile, DataDirectory);
+
+        // Assert
+        Assert.Equal(new CopilotCliAccount(AccountHost, AccountLogin), lookup.Account);
+        Assert.Null(lookup.Problem);
+    }
+
+    /// <summary>
+    ///     Proves a <c>config.json</c> that is a link to a file in a different folder is followed and
+    ///     its account is read.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkToOtherFolder_ReadsTheAccount()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("cli/config.json", UserConfiguration);
+        scratch.CreateFolder("home");
+        LinkFixture.CreateFileLink(scratch, "home/config.json", "cli/config.json");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = scratch.PathOf("home") },
+            Profile,
+            DataDirectory);
+
+        // Assert
+        Assert.Equal(new CopilotCliAccount(AccountHost, AccountLogin), lookup.Account);
+        Assert.Null(lookup.Problem);
+    }
+
+    /// <summary>
+    ///     Proves a <c>config.json</c> that is a link to a file in AgentKit's data directory is not
+    ///     read, although the home itself is another folder.
+    /// </summary>
+    [Fact]
+    public void CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkIntoDataDirectory_IsNotRead()
+    {
+        // Arrange
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("data/config.json", UserConfiguration);
+        scratch.CreateFolder("home");
+        LinkFixture.CreateFileLink(scratch, "home/config.json", "data/config.json");
+
+        // Act
+        var lookup = CopilotSignIn.LookUpCopilotCliAccount(
+            new Hashtable { ["COPILOT_HOME"] = scratch.PathOf("home") },
+            Profile,
+            scratch.PathOf("data"));
 
         // Assert
         Assert.Null(lookup.Account);

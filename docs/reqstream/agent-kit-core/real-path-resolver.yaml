@@ -27,7 +27,9 @@ sections:
               spellings and redundant parent segments. Containment can only be decided between two
               locations expressed the same way, so every reported location must be absolute and
               free of relative segments, and a parent segment must not survive into the value the
-              decision is made from.
+              decision is made from. The location is lexical: a link is not followed here, because
+              the boundary a link cannot cross is the file system's decision on the file actually
+              opened, made by the read access under the policy's security level.
             tests:
               - RealPathResolver_Resolve_RelativeSegments_ReturnsNormalizedAbsolutePath
               - RealPathResolver_Resolve_NormalizedPath_ReturnsSamePath

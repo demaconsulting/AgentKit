@@ -15,10 +15,19 @@ it actually holds. This matches the documented contract — `Allows` takes a loc
 been resolved — and keeps the tests independent of how the host's temporary directory is spelled.
 
 The suite also verifies the permission-only part of the model. A `PathRule` carries an
-`AccessLevel` of `ReadOnly` or `ReadWrite`, created through the `ReadOnly`, `ReadWrite`, and
-`Unrestricted(AccessLevel, ...)` factories. That level never changes containment; it is surfaced so
+`AccessLevel` of `ReadOnly` or `ReadWrite`, created through the `ReadOnly` and `ReadWrite` factories
+and, for the single rootless grant of level 1, through the internal `Unrestricted(AccessLevel, ...)`
+factory. That factory is no longer public: a host creates a level-1 policy with
+`PathPolicy.Unrestricted`, and the rule is the policy's internal representation of it, so the
+unrestricted scenarios below verify what the policy relies on, not an API a host calls. That level never
+changes containment; it is surfaced so
 `PathPolicy` can decide whether a grant authorizes a read only or both a read and a write, and so a
 denial can describe a grant as read-only or read-write.
+
+`PathRule` holds no security level and never touches the file system beyond resolving its own root
+at construction: grants carry access only, and whether a link is followed is a property of the
+policy (see *PathSecurity Unit Verification Design*). Containment here is lexical, and a link inside
+a root is verified at the file system in *PathAccess Unit Verification Design*.
 
 Unit tests reside in `PathRuleTests.cs` within the `DemaConsulting.AgentKit.Core.Tests` project.
 
@@ -28,6 +37,7 @@ Unit tests reside in `PathRuleTests.cs` within the `DemaConsulting.AgentKit.Core
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
 - **File system**: A temporary directory tree created per test through `TempDirectoryFixture`
 - **Mocking**: None; `RealPathResolver` is exercised as a real dependency
+- **Internals**: The test project sees the internal `Unrestricted` factory through the library's `InternalsVisibleTo`
 - **Isolation**: Each test constructs its own grant and its own fixture; no state is shared
 
 ### Acceptance Criteria

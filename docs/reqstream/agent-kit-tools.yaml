@@ -330,6 +330,29 @@ sections:
           - AgentKitTools_SystemComposition_WithToolOutputSpill_OversizedBuiltInResultsAreRetained
           - AgentKitTools_SystemComposition_DelegatedAgentOversizedAnswer_IsRetainedByTheParent
 
+      - id: AgentKitTools-ReadTools-LinkConfinement
+        title: >-
+          The library's tools that read a file - the text file search, read and copy-lines tools,
+          the markdown outline tool and the file list tool - shall read only files that lie under a
+          granted location at the security level of the access policy, refusing a link that level
+          does not follow, a hard-linked file the policy does not allow and a file whose real name
+          carries a denied pattern, shall state in a refusal how it is resolved, and shall give a
+          delegated agent a level no looser than its parent's.
+        tags: [system, security]
+        justification: |
+          Granting a location is only a boundary if a path that reads as inside it cannot lead out,
+          and a model that can create files can create a link. One level, chosen once for the whole
+          policy, answers "can this agent read through a link?" for every read tool the library
+          provides and every agent it delegates to, so an operator reasons about one setting and
+          never about a tool that happens to read more widely than the others. A delegated agent may
+          only be stricter than its parent, so delegation cannot be a way around the setting. The
+          tools that change the file system are not yet confined this way.
+        children:
+          - AgentKitTools-TextFile-LinkConfinement
+          - AgentKitTools-File-LinkConfinement
+          - AgentKitTools-Markdown-LinkConfinement
+          - AgentKitTools-Agent-PolicyNarrowingOnly
+
       - id: AgentKitTools-PathDenials-NoHostAbsolutePath
         title: >-
           The library's path-taking tools shall refuse a location the access policy does not permit

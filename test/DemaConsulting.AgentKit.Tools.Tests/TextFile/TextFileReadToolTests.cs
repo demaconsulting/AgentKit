@@ -57,7 +57,7 @@ public class TextFileReadToolTests
     [Fact]
     public void TextFileReadTool_Create_ConstructedTool_CarriesTheToolNameAndADescription()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tool = TextFileReadTool.Create(policy);
 
         Assert.Equal(TextFileReadTool.ToolName, tool.Name);
@@ -245,7 +245,7 @@ public class TextFileReadToolTests
     [Fact]
     public async Task TextFileReadTool_Read_MissingPathArgument_ReturnsDenialWithoutThrowing()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tool = TextFileReadTool.Create(policy);
 
         var result = await tool.InvokeAsync(

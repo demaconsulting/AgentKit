@@ -98,6 +98,7 @@ reviews:
       - "test/DemaConsulting.AgentKit.Core.Tests/CompletionTestDoubles.cs"  # recording provider-session doubles
       - "test/DemaConsulting.AgentKit.Core.Tests/SessionTestData.cs"  # exact-size transcript builders
       - "test/Shared/XmlDocExampleVerifier.cs"                          # shared documented-example compile verifier
+      - "test/Shared/LinkFixture.cs"                                    # shared link-creation fixture (junction, symbolic link, hard link)
       - "test/DemaConsulting.AgentKit.Core.Tests/XmlDocExampleTests.cs"  # documented-example compile tests
 
   # AgentKitCore-Design Review (one per system)
@@ -159,6 +160,20 @@ reviews:
       - "test/DemaConsulting.AgentKit.Core.Tests/ImagePromotingChatClientTests.cs"
       - "test/DemaConsulting.AgentKit.Core.Tests/ScriptedChatClient.cs"  # scripted chat client test fake
 
+  # AgentKitCore-PathAccess Review (one per unit)
+  - id: AgentKitCore-PathAccess
+    title: Review that AgentKitCore PathAccess Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+    paths:
+      - "docs/reqstream/agent-kit-core/path-access.yaml"           # unit requirements
+      - "docs/design/agent-kit-core/path-access.md"                # unit design
+      - "docs/verification/agent-kit-core/path-access.md"          # unit verification
+      - "src/DemaConsulting.AgentKit.Core/PathAccess.cs"            # unit source (with PathFile, PathRefusal, PathRefusalKind)
+      - "test/DemaConsulting.AgentKit.Core.Tests/PathAccessTests.cs"  # unit tests
+      - "test/Shared/LinkFixture.cs"                                # shared link-creation fixture
+
   # AgentKitCore-PathPolicy Review (one per unit)
   - id: AgentKitCore-PathPolicy
     title: Review that AgentKitCore PathPolicy Implementation is Correct
@@ -184,6 +199,19 @@ reviews:
       - "docs/verification/agent-kit-core/path-rule.md"            # unit verification
       - "src/DemaConsulting.AgentKit.Core/PathRule.cs"              # unit source
       - "test/DemaConsulting.AgentKit.Core.Tests/PathRuleTests.cs"   # unit tests
+
+  # AgentKitCore-PathSecurity Review (one per unit)
+  - id: AgentKitCore-PathSecurity
+    title: Review that AgentKitCore PathSecurity Implementation is Correct
+    context:
+      - "docs/design/agent-kit-core.md"
+      - "docs/reqstream/agent-kit-core.yaml"
+    paths:
+      - "docs/reqstream/agent-kit-core/path-security.yaml"         # unit requirements
+      - "docs/design/agent-kit-core/path-security.md"              # unit design
+      - "docs/verification/agent-kit-core/path-security.md"        # unit verification
+      - "src/DemaConsulting.AgentKit.Core/PathSecurity.cs"          # unit source
+      - "test/DemaConsulting.AgentKit.Core.Tests/PathSecurityTests.cs"  # unit tests
 
   # AgentKitCore-RealPathResolver Review (one per unit)
   - id: AgentKitCore-RealPathResolver
@@ -656,6 +684,7 @@ reviews:
       - "docs/verification/agent-kit-tools.md"                       # system verification
       - "test/DemaConsulting.AgentKit.Tools.Tests/AgentKitToolsTests.cs"  # integration tests
       - "test/DemaConsulting.AgentKit.Tools.Tests/XmlDocExampleTests.cs"  # documented-example compile tests
+      - "test/Shared/LinkFixture.cs"                                       # shared link-creation fixture (junction, symbolic link, hard link)
 
   # AgentKitTools-Design Review (one per system)
   - id: AgentKitTools-Design
@@ -704,6 +733,7 @@ reviews:
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileTests.cs"        # subsystem tests
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextLinesTests.cs"       # shared line model helper tests
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TempDirectoryFixture.cs"  # temporary-directory test fixture
+      - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/LinkConfinement.cs"      # shared link-confinement scenarios for the read tools
 
   # AgentKitTools-TextFile-TextFileSearchTool Review (one per unit)
   - id: AgentKitTools-TextFile-TextFileSearchTool
@@ -719,6 +749,7 @@ reviews:
       - "docs/verification/agent-kit-tools/text-file/text-file-search-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/TextFile/TextFileSearchTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileSearchToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileSearchToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-TextFile-TextFileReadTool Review (one per unit)
   - id: AgentKitTools-TextFile-TextFileReadTool
@@ -734,6 +765,7 @@ reviews:
       - "docs/verification/agent-kit-tools/text-file/text-file-read-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/TextFile/TextFileReadTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileReadToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileReadToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-TextFile-TextFileCreateTool Review (one per unit)
   - id: AgentKitTools-TextFile-TextFileCreateTool
@@ -809,6 +841,7 @@ reviews:
       - "docs/verification/agent-kit-tools/text-file/text-file-copy-lines-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/TextFile/TextFileCopyLinesTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileCopyLinesToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileCopyLinesToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-TextFile-TextFilePasteLinesTool Review (one per unit)
   - id: AgentKitTools-TextFile-TextFilePasteLinesTool
@@ -884,6 +917,7 @@ reviews:
       - "docs/verification/agent-kit-tools/file/file-list-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/File/FileListTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/File/FileListToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/File/FileListToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-File-FileCopyTool Review (one per unit)
   - id: AgentKitTools-File-FileCopyTool
@@ -1017,6 +1051,7 @@ reviews:
       - "docs/verification/agent-kit-tools/markdown/markdown-outline-tool.md"   # unit verification
       - "src/DemaConsulting.AgentKit.Tools/Markdown/MarkdownOutlineTool.cs"        # unit source
       - "test/DemaConsulting.AgentKit.Tools.Tests/Markdown/MarkdownOutlineToolTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Tools.Tests/Markdown/MarkdownOutlineToolLinkTests.cs"  # link-confinement tests
 
   # AgentKitTools-Markdown-MarkdownPack Review (one per unit)
   - id: AgentKitTools-Markdown-MarkdownPack
@@ -1327,6 +1362,8 @@ reviews:
       - "docs/verification/introduction.md"                        # verification introduction
       - "docs/verification/agent-kit-tools-visual.md"              # system verification
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/AgentKitToolsVisualTests.cs"  # integration tests
+      - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/VisualLinkConfinement.cs"  # shared link-confinement scenarios for the visual inputs and references
+      - "test/Shared/LinkFixture.cs"                               # shared link-creation fixture (junction, symbolic link, hard link)
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/XmlDocExampleTests.cs"  # documented-example compile tests
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/TempDirectoryFixture.cs"  # temporary-directory test fixture
 
@@ -1372,6 +1409,7 @@ reviews:
       - "docs/design/agent-kit-tools-visual/image.md"                     # subsystem design
       - "docs/verification/agent-kit-tools-visual/image.md"               # subsystem verification
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Image/ImageTests.cs"         # subsystem tests
+      - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Image/ImageInputLinkTests.cs"  # input link-confinement tests
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Image/RecordingToolPack.cs"  # capability-gate decorator
       - "src/DemaConsulting.AgentKit.Tools.Visual/Image/ImageProbe.cs"                # shared header-probe helper
       - "src/DemaConsulting.AgentKit.Tools.Visual/Image/ImageAdmission.cs"            # shared admission helper
@@ -1553,27 +1591,13 @@ reviews:
       - "docs/design/agent-kit-tools-visual/rendering.md"                     # subsystem design
       - "docs/verification/agent-kit-tools-visual/rendering.md"               # subsystem verification
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Rendering/RenderingTests.cs"        # subsystem tests
+      - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Rendering/ReferenceConfinementTests.cs"  # reference link-confinement tests
       - "src/DemaConsulting.AgentKit.Tools.Visual/Rendering/RenderRequest.cs"                # supporting type
       - "src/DemaConsulting.AgentKit.Tools.Visual/Rendering/RenderOutcome.cs"                # supporting type
       - "src/DemaConsulting.AgentKit.Tools.Visual/Rendering/RenderFailure.cs"                # supporting type
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Rendering/RenderSamples.cs"         # shared render samples
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Rendering/CountingListener.cs"      # network-hit counting listener
       - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/DirectoryLink.cs"                   # directory-link fixture
-
-  # AgentKitToolsVisual-Rendering-VisualAccess Review (one per unit)
-  - id: AgentKitToolsVisual-Rendering-VisualAccess
-    title: Review that AgentKitToolsVisual Rendering VisualAccess Implementation is Correct
-    context:
-      - "docs/design/agent-kit-tools-visual.md"
-      - "docs/reqstream/agent-kit-tools-visual.yaml"
-      - "docs/design/agent-kit-tools-visual/rendering.md"
-      - "docs/reqstream/agent-kit-tools-visual/rendering.yaml"
-    paths:
-      - "docs/reqstream/agent-kit-tools-visual/rendering/visual-access.yaml"    # unit requirements
-      - "docs/design/agent-kit-tools-visual/rendering/visual-access.md"         # unit design
-      - "docs/verification/agent-kit-tools-visual/rendering/visual-access.md"   # unit verification
-      - "src/DemaConsulting.AgentKit.Tools.Visual/Rendering/VisualAccess.cs"      # unit source
-      - "test/DemaConsulting.AgentKit.Tools.Visual.Tests/Rendering/VisualAccessTests.cs"  # unit tests
 
   # AgentKitToolsVisual-Rendering-VisualRenderer Review (one per unit)
   - id: AgentKitToolsVisual-Rendering-VisualRenderer
@@ -1807,6 +1831,7 @@ reviews:
       - "docs/verification/introduction.md"                                     # verification introduction
       - "docs/verification/agent-kit-agents-copilot.md"                     # system verification
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/AgentKitAgentsCopilotTests.cs"  # integration tests
+      - "test/Shared/LinkFixture.cs"                               # shared link-creation fixture (junction, symbolic link, hard link)
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/CopilotPublicSurfaceTests.cs"  # public-surface check
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/SecretAssert.cs"  # shared secret assertion
       - "test/DemaConsulting.AgentKit.Agents.Copilot.Tests/FakeCopilotCliMachine.cs"  # fake CLI machine
@@ -2216,6 +2241,14 @@ reviews:
       - "docs/reqstream/ots/canvasnet.yaml"                                 # OTS requirements
       - "docs/design/ots/canvasnet.md"                                      # OTS integration design
       - "docs/verification/ots/canvasnet.md"                               # OTS verification
+
+  # OTS-FileScope Review (one per OTS item)
+  - id: OTS-FileScope
+    title: Review that FileScope Provides Required Functionality
+    paths:
+      - "docs/reqstream/ots/filescope.yaml"                                 # OTS requirements
+      - "docs/design/ots/filescope.md"                                      # OTS integration design
+      - "docs/verification/ots/filescope.md"                               # OTS verification
 
   # OTS-HelpCards Review (one per OTS item)
   - id: OTS-HelpCards

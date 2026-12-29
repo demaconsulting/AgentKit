@@ -68,5 +68,6 @@ package AgentKitAgentsCopilot {
         part microsoftAgentsAIAbstractions : MicrosoftAgentsAIAbstractions;
         part microsoftCopilotSDK : MicrosoftCopilotSDK;
         part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
+        part fileScope : FileScope;
     }
 }

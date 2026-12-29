@@ -17,10 +17,11 @@ values expressed the same way. A model supplies a bare name, a relative name, or
 containment logic never has to think about spelling, and the normalization has a single place
 where its behavior can be reviewed and tested.
 
-**Links are out of scope.** Symbolic links, directory junctions and other reparse points are
-neither followed nor detected. A path that leaves a granted location through a link is judged on
-the location it is spelled as, so a link is not a protection boundary; this is stated for users
-in the README.
+**Links are out of scope here, and this is not the boundary.** Symbolic links, directory junctions and other reparse
+points are neither followed nor detected: this unit is the lexical step. A path that leaves a granted location through a
+link is judged by this step on the location it is spelled as. The boundary a link cannot cross is the file system's
+decision on the file actually opened, made by `PathAccess` under the policy's `PathSecurity` level (see *PathAccess Unit
+Design*); the real path of that file comes from the file scope, not from this unit.
 
 The class is static and stateless and is therefore safe for concurrent use. Resolution is lexical
 and reads nothing from the file system.

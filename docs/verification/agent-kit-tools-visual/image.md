@@ -27,6 +27,14 @@ moment its `CreateTools` were called — a distinction an empty tool list alone 
 pack that was consulted and returned nothing and a pack that was never consulted both yield an empty
 list.
 
+The input file of every image tool is opened through a per-call `PathAccess`, so a link is judged by the file system
+and the policy's security level, and the same access resolves the files a viewed document references. The family-level
+scenarios below run under real policies; the link, hard-link and protected-name scenarios under all three levels are
+verified once for the four image tools in `Image/ImageInputLinkTests.cs` and the reference scenarios for every
+reference format in `Rendering/ReferenceConfinementTests.cs`, which the unit verification designs
+(*ImageReadTool*, *ImageViewTool*, *ImageCropTool* and *ImageAutoCropTool Unit Verification Design*) name. The
+destinations the crop tools write to are the write side and are still decided lexically.
+
 Subsystem tests reside in `Image/ImageTests.cs`, with the capability-gate recording decorator in
 `Image/RecordingToolPack.cs`, the shared fixture builder in `Image/ImageTestImages.cs` and the
 shared temporary-directory test fixture in `TempDirectoryFixture.cs`, all within the

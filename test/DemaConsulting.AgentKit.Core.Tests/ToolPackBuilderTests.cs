@@ -12,7 +12,7 @@ public class ToolPackBuilderTests
     /// </summary>
     /// <returns>The policy.</returns>
     private static PathPolicy AnyPolicy() =>
-        new(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
     /// <summary>
     ///     Proves that a builder cannot exist without an access policy.
@@ -494,10 +494,10 @@ public class ToolPackBuilderTests
     public async Task ToolPackBuilder_WithToolOutputSpill_CalledTwice_TheLastOptionsWin()
     {
         // Arrange: a policy at the minimum result ceiling and a tool exceeding it
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
         var big = GuardedToolFactory.Create(
             (Func<object>)(() => ToolResult.Text(new string('x', 5_000))),
             "text_file_read",
@@ -523,10 +523,10 @@ public class ToolPackBuilderTests
     public void ToolPackBuilder_WithToolOutputSpill_ResultCeilingBelowMinimum_ThrowsInvalidOperationException()
     {
         // Arrange: a ceiling one below the minimum, and a pack that records whether it was asked
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters - 1));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters - 1));
         var pack = new StubToolPack("notes", tools: [StubToolPack.Tool("notes_read")]);
         var builder = new ToolPackBuilder(policy).Add(pack).WithToolOutputSpill();
 
@@ -547,10 +547,10 @@ public class ToolPackBuilderTests
     public void ToolPackBuilder_Build_WithoutToolOutputSpill_SmallResultCeiling_IsAccepted()
     {
         // Arrange: a zero result ceiling, with retention never chosen
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: 0));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: 0));
         var builder = new ToolPackBuilder(policy)
             .Add(new StubToolPack("notes", tools: [StubToolPack.Tool("notes_read")]));
 

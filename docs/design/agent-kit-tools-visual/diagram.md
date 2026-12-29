@@ -66,9 +66,10 @@ observably, and is covered by this subsystem's review-set.
 **Source is inline, never a path.** A model drawing a diagram is writing its source anyway, and
 taking it inline lets one call draw and the next call redraw without a file write in between. A
 source file already in the workspace is drawn by `image_view`. Inline source has no folder of its
-own, so its relative references resolve against the working directory when the policy permits
-reading it, and against no folder otherwise; every referenced file is judged by the file-access
-policy `VisualAccess` maps from the access policy.
+own, so its relative references resolve against the working directory, and every referenced file is
+read through the resolver of the call's `PathAccess`, so the policy's security level and grants decide each one
+(a link refused at level 3, followed only to a granted location at level 2, a reference outside the grants
+refused at any contained level).
 
 **The preview mode follows the host.** Image preview returns the picture and requires the Vision
 capability; text preview returns a description — the size, the notes, the features the library
@@ -107,6 +108,6 @@ The pinned rendering library's known behaviors are recorded in *AgentKitToolsVis
   which the pack does not expose (only the OpenSCAD triangle limit is set through `VisualOptions`);
   a source beyond one fails as `budget-exceeded`, and the pixel budget, the binary ceiling, the
   largest side and the timeout still bound every drawing.
-- An unresolvable relative reference — for example in inline source when the working directory may
-  not be read — is left out of the picture with a note rather than failing the render; only a
-  reference the file-access policy refused fails it.
+- An unresolvable relative reference — for example in inline source when the working directory is not a
+  granted location — is left out of the picture with a note rather than failing the render; only a
+  reference the resolver refused fails it.

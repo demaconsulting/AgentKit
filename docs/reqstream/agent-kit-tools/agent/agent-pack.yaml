@@ -134,8 +134,8 @@ sections:
                 title: >-
                   The agent pack shall reject at composition a profile whose grants would
                   widen the parent's policy — a location the parent cannot reach, a write
-                  where the parent holds only a read, an unrestricted grant under a rooted
-                  parent, or a deny pattern the parent imposes and the profile drops.
+                  where the parent holds only a read, or a deny pattern the parent imposes
+                  and the profile drops.
                 tags: [security]
                 justification: |
                   Delegation is not a route by which an agent acquires reach its operator
@@ -145,12 +145,59 @@ sections:
                   the mistake to the developer who wrote it rather than to a model at run
                   time. The deny-pattern check matters because a child grant over the same
                   root with the parent's exclusions dropped is a strictly wider grant wearing
-                  a narrower shape.
+                  a narrower shape. How a child's security level may differ is stated
+                  separately (see AgentKitTools-Agent-Pack-StricterSecurityOnly).
                 tests:
                   - AgentPack_CreateTools_ProfileGrantingAnUnreachableLocation_Throws
                   - AgentPack_CreateTools_ProfileRaisingTheAccessLevel_Throws
-                  - AgentPack_CreateTools_ProfileGrantingUnrestrictedReach_Throws
                   - AgentPack_CreateTools_ProfileDroppingAParentExclusion_Throws
+
+              - id: AgentKitTools-Agent-Pack-StricterSecurityOnly
+                title: >-
+                  The agent pack shall give a child the security level of its parent's policy unless
+                  the profile states one, shall reject at composition a profile whose security level
+                  is looser than the parent's - following a link the parent refuses, allowing
+                  hard-linked files the parent refuses, or accepting reduced guarantees the parent
+                  refuses - and shall let a profile state a stricter level over the parent's own
+                  grants.
+                tags: [security]
+                justification: |
+                  Delegation must never widen what an agent can reach, and how links are treated is
+                  part of what it can reach: a child that followed links its parent refuses would read
+                  through a link the operator closed. A child therefore inherits its parent's level
+                  and may only be stricter, in the level and in each opt-in. A profile that states a
+                  stricter level over no grants of its own confines the child to the parent's grants
+                  at that level, the common way to narrow how a child reads without naming where.
+                  The looser case is a programming error in the application's configuration, reported
+                  at composition to the developer who wrote it rather than to a model at run time.
+                tests:
+                  - AgentPack_CreateTools_ProfileWithoutSecurity_InheritsTheParentSecurity
+                  - AgentPack_CreateTools_WithinParentWithBlockProfile_ChildBlocksOverTheParentGrants
+                  - AgentPack_CreateTools_BlockParentWithFollowProfile_Throws
+                  - AgentPack_CreateTools_BlockParentWithWithinProfile_Throws
+                  - AgentPack_CreateTools_AllowHardLinks_IsStricterOnly
+                  - AgentPack_CreateTools_AcceptReducedGuarantees_IsStricterOnly
+
+              - id: AgentKitTools-Agent-Pack-UnrestrictedParentChildren
+                title: >-
+                  Under a parent policy that follows links and has no granted locations (level 1),
+                  the agent pack shall accept a profile that states grants together with a stricter
+                  security level, or states neither, and shall reject at composition a profile that
+                  states grants without a stricter level, or a stricter level without grants, naming
+                  the fix.
+                tags: [security]
+                justification: |
+                  A parent with no granted locations has no boundary a child could inherit, so a child
+                  that is to be confined needs both the locations it is confined to and a level that
+                  confines it: grants without a stricter level would state a boundary that does not
+                  apply, and a stricter level without grants would confine the child to nothing. The
+                  mistake is reported at composition, with the way to fix it, rather than producing a
+                  child that is quietly unrestricted or quietly unable to read.
+                tests:
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndStricterSecurity_ChildIsRooted
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndNoSecurity_Throws
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndFollowSecurity_Throws
+                  - AgentPack_CreateTools_FollowParentWithStricterSecurityAndNoGrants_Throws
 
               - id: AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach
                 title: >-
@@ -182,7 +229,8 @@ sections:
                 title: >-
                   The agent pack shall accept a profile whose grants narrow the parent's
                   policy, reaching the child as its own policy, and shall leave the child on
-                  the parent's policy unchanged when the profile states no grants.
+                  the parent's policy unchanged when the profile states no grants and no
+                  security level.
                 justification: |
                   Most children differ from their parent in what they are told and which
                   tools they hold, not in where they may work, so a profile stating no

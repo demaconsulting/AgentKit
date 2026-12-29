@@ -30,6 +30,15 @@ keeping a task list separate from its parent's spans the Agent and Todo subsyste
 verified from inside either one without making one subsystem's tests depend on the other's units.
 It is therefore verified here.
 
+The read tools of the TextFile, Markdown and File families confine what they open through the policy's security level,
+so that a link is judged by the file system and not by the text of the path. That property belongs to each read tool's
+own unit verification (the `...LinkConfinement` scenarios and the link tests that name the real test methods), and the
+family-level scenarios show only that the composed tool list reaches it; see *TextFileReadTool Unit Verification
+Design*, *TextFileSearchTool Unit Verification Design*, *TextFileCopyLinesTool Unit Verification Design*,
+*MarkdownOutlineTool Unit Verification Design* and *FileListTool Unit Verification Design*, and, for how a
+sub-agent's security level may only be stricter than its parent's, *AgentPack Unit Verification Design*. The write
+tools are decided lexically in this release.
+
 System tests reside in `AgentKitToolsTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Tests` project.
 
@@ -58,8 +67,8 @@ system would prove only that the simulation was written consistently.
 **Test**: `AgentKitTools_SystemComposition_EmptyBuilder_ContributesNoTools`
 
 Verifies that the package composes through the AgentKitCore pack contract and that a composition to
-which no family has been attached contributes no tools. Constructs a real access policy from one
-unrestricted rule, builds a `ToolPackBuilder` governed by that policy without adding any family,
+which no family has been attached contributes no tools. Constructs a real access policy from
+`PathPolicy.Unrestricted`, builds a `ToolPackBuilder` governed by that policy without adding any family,
 and asserts the resulting tool list is empty. Confirms the integration surface is well defined
 before any family is added and that the package is a peer composed like any other AgentKit pack.
 

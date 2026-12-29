@@ -38,34 +38,39 @@ on the end of the name because one supported extension, `.vl.json`, has two part
 ##### The view, in order
 
 1. A missing path, a page below 1 or a width below 1 is refused as `InvalidRequest`.
-2. `PathPolicy.TryResolveRead(path)`: the rendering library never judges the file it is asked to
-   draw, so this is the input's only judgment, and it is taken before anything is learned about the
-   file. The policy's refusal is returned unchanged as `PathNotPermitted`, identical whether or not
-   the file exists. The decision is lexical: a symbolic link or junction inside a grant can lead the
-   input outside the grants, the same as for `text_file_read`; see *AgentKitToolsVisual System
-   Design*, *Known Limitations*.
-3. A directory is refused as `InvalidRequest`.
+2. `PathPolicy.TryResolveRead(path)`: the lexical decision, taken first so the file's own folder can
+   anchor the references it makes, and before anything is learned about the file. Its refusal is
+   returned unchanged as `PathNotPermitted`, identical whether or not the file exists. The rendering
+   library never judges the file it is asked to draw, so this and the open below are the input's
+   judgment.
+3. `policy.Open(folder)` creates the call's `PathAccess` with the file's own folder as its base, and
+   `ImageAdmission.TryOpenInput` opens the input through it, so the file system confines the file
+   actually opened at the policy's security level: a link or hard link the level refuses is
+   `PathNotPermitted` with a message that says how to resolve it. A directory is refused as `InvalidRequest`
+   and a missing file as `TargetNotFound`, with the family's plain wording.
 4. A name `IsViewable` rejects is refused through `ImageMediaTypes.DenyUnsupportedType`, so the
-   family answers "what is this file" in one voice.
-5. A missing file is refused as `TargetNotFound`.
-6. The file is opened once; its length, read from that handle, must not exceed the lower of the
+   family answers "what is this file" in one voice; the type is judged from the name, so a missing file
+   of an unsupported type is reported as the type, as it always was.
+5. The file's length, taken from the open handle, must not exceed the lower of the
    binary ceiling and the largest content the library accepts (16 MiB), or it is refused as
-   `ResourceTooLarge` naming the ceiling; then exactly that many bytes are read. An unreadable file
-   is `InvalidRequest`.
-7. Those bytes, never the path, are drawn by `VisualRenderer` with the file's name, the file's own
-   folder as the base for references, the file-access policy `VisualAccess` maps from the access
-   policy, the policy's limits, the requested width and the requested page. Giving the library
+   `ResourceTooLarge` naming the ceiling; then exactly that many bytes are read from the same handle. An
+   unreadable file is `InvalidRequest`.
+6. Those bytes, never the path, are drawn by `VisualRenderer` with the file's name, the access's resolver
+   (`PathAccess.Resources`) through which every file the document references is read at the same level
+   and grants, the policy's limits, the requested width and the requested page. Giving the library
    bytes keeps the bytes judged and the bytes drawn the same, and keeps the input's absolute path
-   out of every message the library composes.
-8. A failure is returned as `ToolResult.Text` of the text `RenderErrorShaper` composes, quoting the
+   out of every message the library composes. Relative references resolve against the input's own
+   folder, and a reference outside the grants, or through a link the level refuses, is refused.
+7. A failure is returned as `ToolResult.Text` of the text `RenderErrorShaper` composes, quoting the
    offending line when the file is a text format no larger than the read ceiling, and naming no help
    topic — this family has no help catalog. A failure is text rather than a denial because the model
    can fix what it wrote; path, permission and size problems remain denials.
-9. A drawn picture larger than the binary ceiling is refused as `ResourceTooLarge`: it is content
+8. A drawn picture larger than the binary ceiling is refused as `ResourceTooLarge`: it is content
    returned to the provider, and the guarded construction path does not enforce that ceiling.
-10. Otherwise `ToolResult.Image(png, "image/png", caption)`, the caption being
-    `Rendered <format>[ page P of N] as PNG, WxH pixels.[ Notes: …]` — the page part only for a
-    document with more than one page — with host paths scrubbed.
+9. Otherwise `ToolResult.Image(png, "image/png", caption)`, the caption being
+   `Rendered <format>[ page P of N] as PNG, WxH pixels.[ Notes: …]` — the page part only for a
+   document with more than one page — with host paths scrubbed, and ending with the fixed
+   reduced-guarantees note when the input was read with reduced guarantees.
 
 #### Error Handling
 
@@ -74,9 +79,9 @@ provoke is a returned result; only the caller's own cancellation is thrown.
 
 #### Dependencies
 
-`PathPolicy`, `GuardedToolFactory` and `ToolResult` from AgentKitCore; `ImageMediaTypes` for the
-unsupported-type refusal; the Rendering subsystem's `VisualRenderer`, `VisualAccess` and
-`RenderErrorShaper`; `CanvasNetViewer.Extensions` from the CanvasNet Viewer.
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `Resources`), `GuardedToolFactory` and `ToolResult` from
+AgentKitCore; `ImageMediaTypes` for the unsupported-type refusal; `ImageAdmission` for the shared input open; the
+Rendering subsystem's `VisualRenderer` and `RenderErrorShaper`; `CanvasNetViewer.Extensions` from the CanvasNet Viewer.
 
 #### Callers
 

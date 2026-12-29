@@ -49,7 +49,7 @@ public class ImageReadToolTests
     public void ImageReadTool_Create_ConstructedTool_CarriesTheToolNameAndADescription()
     {
         // Arrange: a policy governing an otherwise irrelevant location
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: construct the tool
         var tool = ImageReadTool.Create(policy);
@@ -291,7 +291,7 @@ public class ImageReadToolTests
     {
         // Arrange: a tool governed by an unrestricted policy, so only the request is at fault
         var tool = ImageReadTool.Create(
-            new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite));
 
         // Act: invoke with an empty path, as a confused model would
         var result = await InvokeAsync(tool, string.Empty);
@@ -310,7 +310,7 @@ public class ImageReadToolTests
     {
         // Arrange: a tool governed by an unrestricted policy
         var tool = ImageReadTool.Create(
-            new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite));
 
         // Act: invoke with a path consisting only of whitespace
         var result = await InvokeAsync(tool, "   ");

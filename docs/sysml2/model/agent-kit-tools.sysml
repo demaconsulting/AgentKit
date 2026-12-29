@@ -34,5 +34,6 @@ package AgentKitTools {
         part memory : Memory;
         part agent : Agent;
         part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
+        part fileScope : FileScope;
     }
 }

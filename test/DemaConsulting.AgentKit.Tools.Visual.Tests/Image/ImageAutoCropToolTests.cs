@@ -83,7 +83,7 @@ public class ImageAutoCropToolTests
     public void ImageAutoCropTool_Create_ConstructedTool_CarriesTheToolNameAndADescription()
     {
         // Arrange: a policy governing an otherwise irrelevant location
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: construct the tool
         var tool = ImageAutoCropTool.Create(policy);
@@ -1917,7 +1917,7 @@ public class ImageAutoCropToolTests
     {
         // Arrange: a tool governed by an unrestricted policy, so only the request is at fault
         var tool = ImageAutoCropTool.Create(
-            new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite));
 
         // Act: invoke with a path that names nothing
         var result = await InvokeAsync(tool, path);

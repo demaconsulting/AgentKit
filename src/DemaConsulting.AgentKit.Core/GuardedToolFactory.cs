@@ -97,10 +97,14 @@ namespace DemaConsulting.AgentKit.Core;
 ///         if (PathPolicy.IsDiscoveryRequest(path))
 ///             return ToolResult.Structured(new { inspectableLocations = policy.DiscoveryRoots() });
 ///
-///         if (!policy.TryResolveRead(path!, out var realPath, out var denialMessage))
-///             return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
+///         // A read goes through the per-call access: the policy's lexical decision, then the
+///         // file system's confinement of the file actually opened, at the policy's security level.
+///         using var access = policy.Open();
+///         if (!access.TryOpenRead(path!, out var file, out var refusal))
+///             return refusal.ToResult();
 ///
-///         return ToolResult.Structured(new { path = policy.EmitRelative(realPath, path) });
+///         using (file)
+///             return ToolResult.Structured(new { path = policy.EmitRelative(file.Path, path) });
 ///     };
 ///
 ///     var docstats = GuardedToolFactory.Create(

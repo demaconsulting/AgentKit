@@ -75,6 +75,14 @@ the argument to the invocation only when one was supplied — so an omitted dest
 unit as a genuinely absent argument, and the unchanged scenarios are themselves the demonstration
 that the inline outcome is exactly the behavior that shipped before.
 
+**The input file is confined by the file system, not by the text of its path.** The tool opens its input through a
+per-call `PathAccess`, so the policy's security level decides whether a link may be followed. That confinement is
+shared by the four tools that open an image and is verified once for all of them in `Image/ImageInputLinkTests.cs`,
+where each scenario is a theory over the published tool name and runs against this tool as one row (the tool is given
+a region inside the test picture and no destination, so only the input side is exercised), using
+`VisualLinkConfinement.cs` and `Shared/LinkFixture.cs`. The destination side is unchanged and still decided
+lexically; the scenarios above verify it.
+
 #### Test Environment
 
 - **Framework**: xUnit v3 running under the .NET SDK
@@ -82,6 +90,9 @@ that the inline outcome is exactly the behavior that shipped before.
 - **Dependencies**: No external services or network access required
 - **File system**: Each scenario creates and deletes its own temporary tree containing a permitted
   root and a sibling directory outside it, writing image files directly
+- **Links**: The link scenarios create a junction (Windows) or a symbolic link (elsewhere), a file symbolic link and a
+  hard link through `Shared/LinkFixture.cs`; a link kind the machine cannot create skips the test unless
+  `FILESCOPE_REQUIRE_LINKS=1`, which CI sets, in which case it fails
 - **Isolation**: Each test constructs its own policy, tool and tree; no state is shared
 
 #### Acceptance Criteria
@@ -99,6 +110,9 @@ wording, a non-croppable
 type refused with a sibling tool named, an exception or framework error raised at a malformed or
 omitted request, or a policy refusal that omits the request, permitted location or access level
 each constitute a failure.
+
+The input-confinement scenario adds these failures: a link followed that the security level forbids or refused that
+it permits, and a link refusal without the level's remedy or naming a host path.
 
 The destination scenarios add these failures: a destination accepted under a read-only grant; a
 file left behind after a refused destination; an existing file replaced; a non-PNG destination
@@ -609,3 +623,24 @@ model and the resulting transcript leaves the process, so nothing about the host
 composed into one. The success confirmation is governed by the opposite rule and is covered by the
 dialect scenarios above. The fifth, the unwritable-destination refusal, is a fixed string with
 nothing interpolated into it and is asserted to name no host path by the scenario above.
+
+##### AgentKitToolsVisual-Image-CropTool-LinkConfinement: The Input File Is Confined Under Each Level
+
+**Test**: `ImageInput_Open_PlainPath_IsReadAtEveryLevel`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1`
+
+**Test**: `ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2`
+
+**Test**: `ImageInput_Open_FileSymlink_IsRefusedAtLevel3`
+
+**Test**: `ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed`
+
+Each is a theory over the four image tools, and the `image_crop` rows are this unit's evidence. A plain picture is
+cropped at all three levels; a link to an outside location is refused at levels 3 and 2 with the level's remedy and no
+host path and followed at level 1; a link to another granted location is refused at level 3 and followed at level 2; a
+file symbolic link is refused at level 3; and a hard-linked picture is refused by default and cropped when the policy
+allows hard links. These scenarios shared with the other image tools are not counted among this document's own
+scenarios of `ImageCropToolTests.cs`.

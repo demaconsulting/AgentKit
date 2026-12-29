@@ -211,6 +211,21 @@ sections:
             tests:
               - File_Family_PathOutsideRoot_IsNeverReachableByAnyTool
 
+          - id: AgentKitTools-File-LinkConfinement
+            title: >-
+              The file family's list tool shall list a directory only when it lies under a granted
+              location at the access policy's security level, treating a link, a hard-linked file
+              and a file whose real name carries a denied pattern as that level decides.
+            tags: [security]
+            justification: |
+              A listing is how a model learns what to ask for, so a link out of a granted location
+              must not carry it, or the names it learns, outside what the operator granted. The
+              list tool asks the file system for each directory under one level chosen for the whole
+              policy, so the answer to "can the agent see through a link?" is the one the reading
+              tools give. The tools that change the file system are not yet confined this way.
+            children:
+              - AgentKitTools-File-ListTool-LinkConfinement
+
           - id: AgentKitTools-File-DenialsAreResults
             title: >-
               The file family shall report every refusal as a returned result that names its reason

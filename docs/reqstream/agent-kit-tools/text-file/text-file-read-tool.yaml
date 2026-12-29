@@ -153,3 +153,30 @@ sections:
                   would hand the model a silently incomplete document.
                 tests:
                   - TextFileReadTool_Read_TextBeyondTheResultCeiling_ReturnsDenialRatherThanTruncated
+
+              - id: AgentKitTools-TextFile-ReadTool-LinkConfinement
+                title: >-
+                  The read tool shall read a file only when it lies under a granted location at the
+                  policy's security level, refusing a link that level does not follow, a hard-linked
+                  file unless the policy allows it, and a file whose real name carries a denied
+                  pattern, and reading an ordinary file at every level unchanged.
+                tags: [security]
+                justification: |
+                  A link inside a granted location can lead anywhere, and a model that can create
+                  files can make one, so judging the path as written cannot keep the read inside
+                  what the operator granted. The tool reads only what the file system opened under
+                  the policy's level: level 3 refuses every link, level 2 follows a link only to
+                  another granted location, level 1 follows it, and a hard-linked file is refused
+                  unless the host allowed it. A link that gives a protected file a second name is
+                  refused as the file it is. The refusal states how to resolve it and discloses no
+                  host path.
+                tests:
+                  - TextFileReadTool_Read_PlainPath_ReadsAtEveryLevel
+                  - TextFileReadTool_Read_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - TextFileReadTool_Read_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - TextFileReadTool_Read_FolderLinkToAGrantedLocation_IsRefusedAtLevel3
+                  - TextFileReadTool_Read_FolderLinkToAGrantedLocation_IsFollowedAtLevel2
+                  - TextFileReadTool_Read_FileSymbolicLink_IsRefusedAtLevel3
+                  - TextFileReadTool_Read_HardLinkedFile_IsRefusedByDefaultAtLevels2And3
+                  - TextFileReadTool_Read_HardLinkedFile_IsReadWhenHardLinksAreAllowed
+                  - TextFileReadTool_Read_LinkToADeniedRealName_IsRefusedAtLevel2

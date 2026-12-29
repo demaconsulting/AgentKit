@@ -40,7 +40,7 @@ public class FileListToolTests
     [Fact]
     public void FileListTool_Create_ConstructedTool_CarriesTheToolNameAndADescription()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tool = FileListTool.Create(policy);
 
         Assert.Equal(FileListTool.ToolName, tool.Name);

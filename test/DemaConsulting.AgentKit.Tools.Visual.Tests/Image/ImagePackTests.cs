@@ -82,7 +82,7 @@ public class ImagePackTests
     {
         // Arrange: a pack and a policy to govern its tools
         var pack = new ImagePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: create the family's tools
         var tools = pack.CreateTools(policy).ToList();
@@ -113,7 +113,7 @@ public class ImagePackTests
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
         var pack = new ImagePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: create the family's tools under that policy
         var tools = pack.CreateTools(policy).ToList();
@@ -132,7 +132,7 @@ public class ImagePackTests
     {
         // Arrange: a pack and a policy to govern its tools
         var pack = new ImagePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: create the family's tools
         var tools = pack.CreateTools(policy).ToList();
@@ -150,7 +150,7 @@ public class ImagePackTests
     {
         // Arrange: a pack and a policy to govern its tools
         var pack = new ImagePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: create the family's tools
         var tools = pack.CreateTools(policy).ToList();

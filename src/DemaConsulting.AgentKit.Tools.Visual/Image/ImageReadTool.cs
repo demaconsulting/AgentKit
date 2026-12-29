@@ -106,26 +106,6 @@ public static class ImageReadTool
         + "for example 'diagram.png'.";
 
     /// <summary>
-    ///     The refusal used when the request names a directory rather than a file.
-    /// </summary>
-    /// <remarks>
-    ///     The refusal states the fact and stops. A denial that prescribes another course of action
-    ///     was measured pushing a model into a workaround the user had forbidden, so a denial in
-    ///     this library says what is so and leaves the choice of what to do next to the model.
-    /// </remarks>
-    private const string PathIsDirectory =
-        "The requested path is a directory, not a file.";
-
-    /// <summary>
-    ///     The refusal used when the requested file does not exist.
-    /// </summary>
-    /// <remarks>
-    ///     States the fact and stops, for the same reason as <see cref="PathIsDirectory"/>.
-    /// </remarks>
-    private const string FileNotFound =
-        "The requested file does not exist.";
-
-    /// <summary>
     ///     The refusal used when the file exists and is permitted but cannot be read.
     /// </summary>
     private const string FileUnreadable = "The requested file could not be read.";
@@ -195,84 +175,62 @@ public static class ImageReadTool
             return ToolResult.Denied(DenialReason.InvalidRequest, PathRequired);
         }
 
-        // The single read decision. Resolution and containment both happen inside the policy, so a
-        // path outside the permitted location, or one a deny pattern excludes, is refused here
-        // without this tool making any path judgment of its own.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // The single read decision. The policy's lexical check, then the file system's confinement
+        // of the file actually opened (links, hard links, protected names), so this tool makes no
+        // path judgment of its own. A directory has no visual content to return, and this family
+        // has no listing tool to redirect to, so that refusal simply names the mistake. The type
+        // is decided from the extension before any content is read: an unsupported type is refused
+        // — stating what the file is, which for an .svg means naming image_view, the tool that
+        // draws vector content — rather than a file being read only to be discarded.
+        using var access = policy.Open();
+        if (!ImageAdmission.TryOpenInput(
+                policy,
+                access,
+                path,
+                name => ImageMediaTypes.TryResolveMediaType(name, out _) ? null : ImageMediaTypes.DenyUnsupportedType(name),
+                out var file,
+                out var denial))
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
+            return denial;
         }
 
-        // A directory has no visual content to return, and this family has no listing tool to
-        // redirect to, so the refusal simply names the mistake.
-        if (Directory.Exists(realPath))
+        using (file)
         {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
+            ImageMediaTypes.TryResolveMediaType(file.Path, out var mediaType);
+            return await ReadPermittedFileAsync(policy, file, mediaType!, cancellationToken)
+                .ConfigureAwait(false);
         }
-
-        // The type is decided from the extension before the file system is consulted for size or
-        // content. An unsupported type is refused — stating what the file is, which for an .svg
-        // means naming image_view, the tool that draws vector content — rather
-        // than a file being read only to be discarded.
-        if (!ImageMediaTypes.TryResolveMediaType(realPath, out var mediaType))
-        {
-            return ImageMediaTypes.DenyUnsupportedType(realPath);
-        }
-
-        // A missing file is refused as such; there is no listing tool in this family to name.
-        // System.IO.File is qualified because the sibling File tool family occupies the unqualified
-        // 'File' name within this assembly.
-        if (!System.IO.File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        return await ReadPermittedFileAsync(policy, realPath, mediaType, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Reads a file already known to exist, to be permitted, and to carry a supported type,
+    ///     Reads a file already opened under the policy and known to carry a supported type,
     ///     observing the policy's binary ceiling.
     /// </summary>
     /// <remarks>
     ///     The binary ceiling is the single budget that applies to content this tool returns:
     ///     unlike text, an image is not charged against the context window by the same route, so
-    ///     a byte ceiling is the right control. The file is opened once and its size is read from
-    ///     that open handle, so the ceiling is bound to the very bytes the read then takes: an
+    ///     a byte ceiling is the right control. The size is read from the open handle the bytes
+    ///     are read from, so the ceiling is bound to the very bytes the read then takes: an
     ///     oversized file is still never read into memory merely to discover it was oversized,
     ///     and a file that grows or is replaced after the size was taken cannot enlarge what is
     ///     handed to a provider.
     /// </remarks>
     /// <param name="policy">The access policy whose ceiling applies.</param>
-    /// <param name="realPath">The real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="mediaType">The media type the file's extension resolved to.</param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
     /// <returns>The file's content, or a refusal naming the ceiling it exceeded.</returns>
     private static async Task<object> ReadPermittedFileAsync(
         PathPolicy policy,
-        string realPath,
+        PathFile file,
         string mediaType,
         CancellationToken cancellationToken)
     {
         try
         {
-            // The file is opened once, and the size the ceiling is judged against is read from
-            // that same open handle rather than from a separate directory lookup. Judging a size
-            // and then reopening the path to read it would leave a window in which the file could
-            // grow or be replaced, and the larger content would reach the provider despite the
-            // ceiling.
-            await using var stream = new FileStream(
-                realPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 4096,
-                useAsync: true);
-
             // Nothing is allocated before the ceiling has passed, so an oversized file is still
             // never read into memory merely to discover it was oversized.
-            var length = stream.Length;
+            var length = file.Length;
             if (length > policy.Limits.MaxBinaryBytes)
             {
                 return ToolResult.Denied(
@@ -287,9 +245,10 @@ public static class ImageReadTool
             // which surfaces as an EndOfStreamException — an IOException, and therefore already
             // an access failure by the classification below.
             var data = new byte[length];
-            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+            await file.Stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
 
-            var caption = ComposeCaption(data, mediaType);
+            var caption = ComposeCaption(data, mediaType)
+                + (file.ReducedGuarantees ? " " + PathFile.ReducedGuaranteesNote : string.Empty);
 
             // A PDF is not an image/ media type, so it is returned through Binary, whose guard
             // accepts any media type; the image types are returned through Image, whose guard

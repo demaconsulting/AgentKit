@@ -273,6 +273,26 @@ sections:
               - Image_Family_PathOutsideRoot_IsRefused
               - Image_Family_RelativePathFromAModel_IsResolvedAgainstTheWorkspace
 
+          - id: AgentKitToolsVisual-Image-LinkConfinement
+            title: >-
+              The image family shall read the input file of its view, read, crop and auto-crop tools
+              only when it lies under a granted location at the access policy's security level,
+              refusing a link that level does not follow and a hard-linked file the policy does not
+              allow, and shall state in a refusal how it is resolved.
+            tags: [security]
+            justification: |
+              A link inside a granted location can lead anywhere, and a tool that returns a picture,
+              a region of one or a drawing of a document discloses a file the operator never granted
+              as surely as a text read does. Every tool of the family opens its input under the one
+              level the policy states, the one the text tools read under, so an operator's answer to
+              "can the agent read through a link?" is the same for every file the agent can look at.
+              The destinations the family writes are not yet confined this way.
+            children:
+              - AgentKitToolsVisual-Image-ViewTool-LinkConfinement
+              - AgentKitToolsVisual-Image-ReadTool-LinkConfinement
+              - AgentKitToolsVisual-Image-CropTool-LinkConfinement
+              - AgentKitToolsVisual-Image-AutoCropTool-LinkConfinement
+
           - id: AgentKitToolsVisual-Image-DenialsAreResults
             title: >-
               The image family shall report every refusal as a returned result that names its
@@ -348,6 +368,7 @@ sections:
             children:
               - AgentKitToolsVisual-Image-ViewTool-GuardedConstruction
               - AgentKitToolsVisual-Image-ViewTool-InputCheckedBeforeRead
+              - AgentKitToolsVisual-Image-ViewTool-ReferencesFollowTheLevel
               - AgentKitToolsVisual-Image-ViewTool-DrawsEachFormat
               - AgentKitToolsVisual-Image-ViewTool-PageSelection
               - AgentKitToolsVisual-Image-ViewTool-WidthApplied

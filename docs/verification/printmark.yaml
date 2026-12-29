@@ -20,6 +20,8 @@ parts:
       - agent-kit-core/image-promoting-chat-client.md
       - agent-kit-core/path-policy.md
       - agent-kit-core/path-rule.md
+      - agent-kit-core/path-security.md
+      - agent-kit-core/path-access.md
       - agent-kit-core/real-path-resolver.md
       - agent-kit-core/tool-limits.md
       - agent-kit-core/tool-name.md
@@ -112,7 +114,6 @@ parts:
       - agent-kit-tools-visual/rendering.md
       - agent-kit-tools-visual/rendering/render-destination.md
       - agent-kit-tools-visual/rendering/render-error-shaper.md
-      - agent-kit-tools-visual/rendering/visual-access.md
       - agent-kit-tools-visual/rendering/visual-renderer.md
       - agent-kit-tools-visual/visual-options.md
       - agent-kit-agents-chat-client.md
@@ -141,6 +142,7 @@ parts:
       - agent-kit-agents-ollama/ollama-model-catalog.md
       - ots.md
       - ots/canvasnet.md
+      - ots/filescope.md
       - ots/helpcards.md
       - ots/microsoft-agents-ai.md
       - ots/microsoft-agents-ai-abstractions.md

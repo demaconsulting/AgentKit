@@ -35,10 +35,11 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Diagram;
 ///     <para>
 ///     <b>References are confined.</b> A relative reference in inline source — an SVG picture, a
 ///     PlantUML include, a Vega-Lite data file, an OpenSCAD include — resolves against the working
-///     directory when the access policy permits reading it, and fails closed otherwise. Every
-///     referenced file is judged by the file-access policy <see cref="VisualAccess"/> maps from the
-///     access policy, a picture whose embedded image was refused fails the render, and nothing is
-///     fetched from the network.
+///     directory, and every referenced file is read through <see cref="PathAccess.Resources"/>, which
+///     holds it to the policy's security level and grants: a link is refused at level 3, followed
+///     only to a granted location at level 2, and a reference outside the grants is refused at any
+///     level that has roots. A picture whose embedded image was refused fails the render, and
+///     nothing is fetched from the network.
 ///     </para>
 ///     <para>
 ///     <b>A failed render is a result the model can act on.</b> The text names the code, the line
@@ -256,15 +257,15 @@ public static class DiagramRenderTool
         }
 
         // Inline source has no folder of its own: its references resolve against the working
-        // directory when it may be read, and otherwise fail closed.
+        // directory, and the policy's security level and grants decide each one.
         var fileName = DiagramFormats.FileName(canonical);
+        using var access = policy.Open();
         var outcome = await context.Renderer.RenderAsync(
                 new RenderRequest
                 {
                     Content = bytes,
                     FileName = fileName,
-                    Folder = VisualAccess.InlineBaseFolder(policy),
-                    Access = VisualAccess.ToFileAccess(policy),
+                    Resources = access.Resources,
                     Limits = policy.Limits,
                     Width = width,
                     Describe = context.Preview == DiagramPreview.Text

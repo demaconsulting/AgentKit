@@ -233,21 +233,6 @@ public static class ImageAutoCropTool
         + "Supply zero for the tight content region.";
 
     /// <summary>
-    ///     The refusal used when the request names a directory rather than a file.
-    /// </summary>
-    /// <remarks>
-    ///     States the fact and stops, for the same reason <see cref="ImageReadTool"/>'s does.
-    /// </remarks>
-    private const string PathIsDirectory =
-        "The requested path is a directory, not a file.";
-
-    /// <summary>
-    ///     The refusal used when the requested file does not exist.
-    /// </summary>
-    private const string FileNotFound =
-        "The requested file does not exist.";
-
-    /// <summary>
     ///     The refusal used when a permitted destination cannot be written.
     /// </summary>
     /// <remarks>
@@ -377,56 +362,48 @@ public static class ImageAutoCropTool
             return ToolResult.Denied(DenialReason.InvalidRequest, ImageDestination.MustBePng);
         }
 
-        // The single read decision. Resolution and containment both happen inside the policy, so
-        // a path outside the permitted location is refused here without this tool making any path
-        // judgment of its own.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
-        {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
-        }
-
-        // A directory has no image content to trim.
-        if (Directory.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
-        }
-
-        // The type is decided from the extension before the file system is consulted for size or
-        // content, matching the family's documented order. Trimming means decoding, so the set is
+        // The single read decision. The policy's lexical check, then the file system's confinement
+        // of the file actually opened, so this tool makes no path judgment of its own. A directory
+        // has no image content to trim. The type is decided from the extension before any content
+        // is read, matching the family's documented order. Trimming means decoding, so the set is
         // the family's croppable set and the refusal is the family's own.
-        if (!ImageMediaTypes.TryResolveCroppableMediaType(realPath, out var mediaType))
-        {
-            return ImageMediaTypes.DenyNonCroppableType(realPath);
-        }
-
-        // A missing file is refused as such. System.IO.File is qualified because the sibling File
-        // tool family occupies the unqualified 'File' name within this assembly.
-        if (!System.IO.File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        // The destination's own governance decision, taken only when one was named, and taken
-        // independently of the read that admitted the source.
-        ImageDestination.Destination? target = null;
-        if (destination is not null
-            && !ImageDestination.TryResolve(policy, destination, out target, out var destinationDenial))
-        {
-            return destinationDenial;
-        }
-
-        return await TrimPermittedFileAsync(
+        using var access = policy.Open();
+        if (!ImageAdmission.TryOpenInput(
                 policy,
-                realPath,
-                mediaType,
-                padding ?? DefaultPadding,
-                target,
-                cancellationToken)
-            .ConfigureAwait(false);
+                access,
+                path,
+                name => ImageMediaTypes.TryResolveCroppableMediaType(name, out _) ? null : ImageMediaTypes.DenyNonCroppableType(name),
+                out var file,
+                out var inputDenial))
+        {
+            return inputDenial;
+        }
+
+        using (file)
+        {
+            // The destination's own governance decision, taken only when one was named, and taken
+            // independently of the read that admitted the source.
+            ImageDestination.Destination? target = null;
+            if (destination is not null
+                && !ImageDestination.TryResolve(policy, destination, out target, out var destinationDenial))
+            {
+                return destinationDenial;
+            }
+
+            ImageMediaTypes.TryResolveCroppableMediaType(file.Path, out var mediaType);
+            return await TrimPermittedFileAsync(
+                    policy,
+                    file,
+                    mediaType!,
+                    padding ?? DefaultPadding,
+                    target,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    ///     Trims a file already known to exist, to be permitted, and to carry a type a region can
+    ///     Trims a file already opened under the policy and known to carry a type a region can
     ///     be taken from.
     /// </summary>
     /// <remarks>
@@ -441,7 +418,7 @@ public static class ImageAutoCropTool
     ///     </para>
     /// </remarks>
     /// <param name="policy">The access policy whose ceilings apply.</param>
-    /// <param name="realPath">The real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="mediaType">The media type the file's extension resolved to.</param>
     /// <param name="padding">The padding to expand the content region by, already in range.</param>
     /// <param name="destination">
@@ -452,7 +429,7 @@ public static class ImageAutoCropTool
     /// <returns>The region's content, a confirmation, or a refusal naming its reason.</returns>
     private static async Task<object> TrimPermittedFileAsync(
         PathPolicy policy,
-        string realPath,
+        PathFile file,
         string mediaType,
         int padding,
         ImageDestination.Destination? destination,
@@ -461,7 +438,7 @@ public static class ImageAutoCropTool
         // The shared admission step reads the file within the binary ceiling, returning either
         // the bytes or the refusal that stopped it.
         var read = await ImageAdmission
-            .ReadWithinCeilingAsync(policy, realPath, cancellationToken)
+            .ReadWithinCeilingAsync(policy, file, cancellationToken)
             .ConfigureAwait(false);
         if (read is not byte[] data)
         {

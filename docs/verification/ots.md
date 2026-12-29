@@ -12,8 +12,8 @@ it. `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.AI`, `Microsof
 real agents, session options, permission handlers, scripted runtime sessions and provider reports
 and observe that the required functionality behaves as required. `Microsoft.Copilot.SDK` is also
 exercised against the real Copilot runtime by the opt-in live Copilot suite, which is supplementary
-evidence outside the trace matrix. `CanvasNet` and `HelpCards` are runtime libraries verified the same way. Every
-OTS tool is a build-and-verify pipeline tool that never ships,
+evidence outside the trace matrix. `CanvasNet`, `HelpCards` and `FileScope` are runtime libraries verified the same way.
+Every OTS tool is a build-and-verify pipeline tool that never ships,
 verified through a combination of self-validation CLI flags (where the tool provides a `--validate`
 or equivalent self-test mode) and pipeline-evidence-based verification (where a passing CI pipeline
 run, having produced and validated the expected output at each stage, constitutes proof that the
@@ -26,6 +26,7 @@ tool executed correctly). Each runtime item's verification document
 | OTS Item | Verification Approach |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
 | CanvasNet | AgentKit tests: images built in-test, read, cropped, drawn and compared |
+| FileScope | AgentKit tests: real files, links and hard links read through scopes; the sign-in identity of a home |
 | HelpCards | AgentKit tests reading the filtered drawing help through the diagram help tool |
 | Microsoft.Agents.AI | AgentKit integration tests building an agent from an IChatClient |
 | Microsoft.Agents.AI.Abstractions | AgentKit tests running, streaming and serializing the Copilot agent |

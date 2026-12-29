@@ -39,7 +39,7 @@ public class AgentKitCoreTests
     /// <remarks>
     ///     This scenario states the containment boundary of a listing only. The narrower guarantee
     ///     — that a file inside the permitted location which a read would refuse is also excluded —
-    ///     is pinned by <c>PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed</c>, because a
+    ///     is pinned by <c>PathAccess_EnumerateFiles_DeniedPatternFile_IsNotListed</c>, because a
     ///     sibling directory is never walked and so cannot exercise the per-candidate decision.
     /// </remarks>
     [Fact]
@@ -52,7 +52,8 @@ public class AgentKitCoreTests
         var policy = CreateRootedPolicy(fixture.Root);
 
         // Act: list the permitted location through the public API
-        var listed = policy
+        using var access = policy.Open();
+        var listed = access
             .EnumerateFiles(policy.WorkingDirectory, "*")
             .Select(Path.GetFileName)
             .ToArray();
@@ -68,12 +69,12 @@ public class AgentKitCoreTests
     [Fact]
     public void AgentKitCore_SystemPathPolicy_ReadWideWriteNarrow_AllowsReadDeniesWrite()
     {
-        // Arrange: an unrestricted read grant paired with a read-write grant confined to one place
+        // Arrange: a read-only grant over the whole fixture paired with a read-write grant confined to one place
         using var fixture = new TempDirectoryFixture();
         var target = TempDirectoryFixture.WriteFile(fixture.Outside, "reference.txt", "content");
         var policy = new PathPolicy(
             fixture.Root,
-            [PathRule.Unrestricted(AccessLevel.ReadOnly), PathRule.ReadWrite(fixture.Root)]);
+            [PathRule.ReadOnly(Path.GetDirectoryName(fixture.Root)!), PathRule.ReadWrite(fixture.Root)]);
 
         // Act: read and then attempt to write the same location
         var readPermitted = policy.TryResolveRead(target, out _, out _);
@@ -309,7 +310,7 @@ public class AgentKitCoreTests
         // Act & Assert: the anchor is required, and a null grant entry is a programming error
         using var fixture = new TempDirectoryFixture();
         Assert.ThrowsAny<ArgumentException>(
-            () => new PathPolicy(null!, [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            () => PathPolicy.Unrestricted(null!, AccessLevel.ReadWrite));
         Assert.Throws<ArgumentNullException>(
             () => new PathPolicy(fixture.Root, [null!]));
     }
@@ -950,6 +951,6 @@ public class AgentKitCoreTests
     /// <returns>An unrestricted read-write policy anchored at the temporary directory.</returns>
     private static PathPolicy CreateUnrestrictedPolicy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
     }
 }

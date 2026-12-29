@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.TextFile;
 using Microsoft.Extensions.AI;
@@ -41,8 +42,8 @@ namespace DemaConsulting.AgentKit.Tools.Markdown;
 ///     <b>A large document is outlined by streaming its headings, not refused.</b> The file is
 ///     read line by line so only the small heading list and a running line count are held, never
 ///     the whole document; <see cref="ToolLimits.MaxReadBytes"/> therefore does not gate this
-///     tool, so a document far larger than the read ceiling is still navigable. The tool consults
-///     <see cref="PathPolicy.TryResolveRead"/> and bounds only the serialized outline by
+///     tool, so a document far larger than the read ceiling is still navigable. The tool opens the
+///     file through <see cref="PathAccess.TryOpenRead"/> and bounds only the serialized outline by
 ///     <see cref="ToolLimits.MaxResultCharacters"/>, refusing an oversized outline with the
 ///     ceiling named rather than truncating it — or, when the composition retains large outputs
 ///     (see <see cref="ToolOutputSpill"/>), retaining the outline whole, indented so it can be
@@ -161,30 +162,21 @@ public static class MarkdownOutlineTool
                 "The maxDepth must be between 1 and 6, or omitted to report every level.");
         }
 
-        // The single read decision. Resolution and containment both happen inside the policy, so a
-        // path outside the permitted location, or one a deny pattern excludes, is refused here
-        // without this tool making any path judgment of its own.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // The single read decision. The policy's lexical check, then the file system's confinement
+        // of the file actually opened (links, hard links, protected names), so this tool makes no
+        // path judgment of its own. A refusal states how to resolve it.
+        using var access = policy.Open();
+        if (!access.TryOpenRead(path, out var file, out var refusal))
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
-        }
-
-        // A directory is not a Markdown file; a missing file is reported rather than assumed.
-        if (Directory.Exists(realPath))
-        {
-            return ToolResult.Denied(
-                DenialReason.InvalidRequest,
+            return refusal.ToResult(
+                "The requested Markdown file does not exist.",
                 "The requested path is a directory, not a Markdown file.");
         }
 
-        if (!System.IO.File.Exists(realPath))
+        using (file)
         {
-            return ToolResult.Denied(
-                DenialReason.TargetNotFound,
-                "The requested Markdown file does not exist.");
+            return ReadOutline(policy, path, file, maxDepth);
         }
-
-        return ReadOutline(policy, path, realPath, maxDepth);
     }
 
     /// <summary>
@@ -192,15 +184,16 @@ public static class MarkdownOutlineTool
     /// </summary>
     /// <param name="policy">The access policy whose result ceiling and dialect apply.</param>
     /// <param name="requested">The path the model requested, used to mirror its dialect.</param>
-    /// <param name="realPath">The resolved real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="maxDepth">The greatest heading level to report, or null for every level.</param>
     /// <returns>The structured outline, or a refusal naming the ceiling it exceeded.</returns>
     private static object ReadOutline(
         PathPolicy policy,
         string requested,
-        string realPath,
+        PathFile file,
         int? maxDepth)
     {
+        var realPath = file.Path;
         List<Heading> headings;
         int totalLines;
         try
@@ -209,9 +202,10 @@ public static class MarkdownOutlineTool
             // outlined: only the heading list and a running line count are held, never the whole
             // file. MaxReadBytes therefore does not gate this tool.
             using var reader = new StreamReader(
-                new FileStream(realPath, FileMode.Open, FileAccess.Read, FileShare.Read),
+                file.Stream,
                 Encoding.UTF8,
-                detectEncodingFromByteOrderMarks: true);
+                detectEncodingFromByteOrderMarks: true,
+                leaveOpen: true);
             headings = ParseHeadings(reader, out totalLines);
         }
         catch (Exception exception) when (IsAccessFailure(exception))
@@ -227,11 +221,14 @@ public static class MarkdownOutlineTool
             ? ToForwardSlash(Path.GetRelativePath(policy.WorkingDirectory, realPath))
             : ToForwardSlash(realPath);
 
-        var result = new
+        var result = new OutlineResult
         {
-            path = reportedPath,
-            sectionCount = sections.Count,
-            sections = sections
+            Path = reportedPath,
+
+            // Present only when the file was read with reduced guarantees.
+            ReducedGuarantees = file.ReducedGuarantees ? true : null,
+            SectionCount = sections.Count,
+            Sections = sections
                 .Select(section => new
                 {
                     level = section.Level,
@@ -239,7 +236,7 @@ public static class MarkdownOutlineTool
                     startLine = section.StartLine,
                     endLine = section.EndLine,
                 })
-                .ToList(),
+                .ToList<object>(),
         };
 
         // The result ceiling bounds an outline exactly as it bounds a file's text, measured on the
@@ -439,4 +436,37 @@ public static class MarkdownOutlineTool
     /// <param name="StartLine">The 1-based line the section's heading is on.</param>
     /// <param name="EndLine">The 1-based last line of the section.</param>
     private readonly record struct Section(int Level, string Title, int StartLine, int EndLine);
+
+    /// <summary>
+    ///     The structured outline returned to the model; the reduced-guarantees marker is written
+    ///     only when present, so an ordinary result keeps its shape.
+    /// </summary>
+    private sealed class OutlineResult
+    {
+        /// <summary>
+        ///     Gets the reported path of the outlined file.
+        /// </summary>
+        [JsonPropertyName("path")]
+        public required string Path { get; init; }
+
+        /// <summary>
+        ///     Gets <see langword="true"/> when the file was read with reduced guarantees, otherwise
+        ///     <see langword="null"/>.
+        /// </summary>
+        [JsonPropertyName("reducedGuarantees")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ReducedGuarantees { get; init; }
+
+        /// <summary>
+        ///     Gets the number of reported sections.
+        /// </summary>
+        [JsonPropertyName("sectionCount")]
+        public required int SectionCount { get; init; }
+
+        /// <summary>
+        ///     Gets the reported sections.
+        /// </summary>
+        [JsonPropertyName("sections")]
+        public required List<object> Sections { get; init; }
+    }
 }

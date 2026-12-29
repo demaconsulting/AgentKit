@@ -35,12 +35,11 @@ The system contains three subsystems and one unit:
   returns a description of it in words, so a model that cannot see can still draw. `diagram_help`
   serves the rendering library's drawing help for the offered languages a topic at a time. See
   *Diagram Subsystem Design*.
-- The **Rendering** subsystem holds the internal pieces every tool that draws shares: the mapping
-  of the access policy onto the rendering library's file-access policy (`VisualAccess`), the
-  renderer that applies the bounds, the opaque background and the promotions (`VisualRenderer`), the
-  shaping of failures into text a model can act on (`RenderErrorShaper`), and the saving of a
-  picture under the write grant (`RenderDestination`). Nothing in it is public. See *Rendering
-  Subsystem Design*.
+- The **Rendering** subsystem holds the internal pieces every tool that draws shares: the renderer that applies the
+  bounds, the opaque background and the promotions (`VisualRenderer`), which reads every file a document references
+  through the resolver of the call's access (`PathAccess.Resources`), the shaping of failures into text a model can act
+  on (`RenderErrorShaper`), and the saving of a picture under the write grant (`RenderDestination`). Nothing in it is
+  public. See *Rendering Subsystem Design*.
 - **VisualOptions** is the public record of rendering bounds a host gives a pack: the render
   timeout, the largest render side, the smallest preview side, the triangle limit of a 3D model and
   the number of renders a pack runs at once. See *VisualOptions Unit Design*.
@@ -89,6 +88,11 @@ result constructors and the pack contract each family in this package is built o
 `Microsoft.Extensions.AI.Abstractions` — the package that defines the `AIFunction` a tool is —
 reaches this package transitively through Core rather than as a direct dependency; see *OTS
 Integration Design* (`docs/design/ots.md`) and *Microsoft.Extensions.AI.Abstractions Design*.
+`DemaConsulting.FileScope`, the library whose file scope confines every read, reaches it the same way,
+transitively through Core: each input is opened through Core's `PathAccess`, and the one type this package
+names from it is `IResourceResolver`, the resolver `PathAccess.Resources` hands the renderer. The Viewer
+below is driven through that resolver and reads no file of its own; see *FileScope Design* and *CanvasNet
+Design*.
 
 The one direct runtime NuGet dependency is `CanvasNet.Viewer`, which brings the CanvasNet core and
 its format libraries (SVG, PDF, PPTX, VSDX, Mermaid, PlantUML, Vega-Lite, OpenSCAD, MathML) transitively at
@@ -115,14 +119,18 @@ Integration Design* (`docs/design/ots.md`).
 ## Risk Control Measures
 
 This system relies on the path-containment controls AgentKitCore provides — path normalization,
-the working directory paired with read-only or read-write grants, the single containment decision
-and the disclosing returned denial — and composes through them unchanged by constructing its tools
+the working directory paired with read-only or read-write grants, the lexical decision, the file system's
+confinement of each file opened at the policy's security level (`PathAccess`) and the disclosing returned
+denial — and composes through them unchanged by constructing its tools
 through Core's guarded construction path and governing them with the one access policy the
 composing application supplies.
 
-For the Image family, the containment control is the `PathPolicy` read decision applied to each
-read and the write decision applied to each destination a crop names, judged independently of one
-another. The family adds two controls of its own:
+For the Image family, the containment control is the read access applied to each input — the lexical
+decision, then the file system's confinement of the file actually opened, so a link or hard link the
+policy's security level refuses is refused with a message that says how to resolve it — and the
+write decision applied to each destination a crop names, judged independently of one
+another. The write side is not yet confined by the file system: a crop destination and a `save_as` destination
+are still judged lexically until a following release. The family adds two controls of its own:
 
 - **Vision capability gate** — the family is withheld from a host that has not declared it can
   present visual content, by not asking the pack for its tools, so a model that cannot see an image
@@ -134,14 +142,16 @@ another. The family adds two controls of its own:
 Drawing a document or a diagram adds controls of its own, all held in the Rendering subsystem:
 
 - **The input is judged first** — the rendering library never judges the file it is asked to draw,
-  so `image_view` takes the read decision for it before anything is learned about it, and draws
+  so `image_view` opens it through the call's read access before anything is learned about it, and draws
   the bytes it read rather than handing the library a path. `diagram_render` takes no path at all:
   its source is given inline, bounded by the read ceiling, and its relative references resolve
-  against the working directory only when the agent may read it.
+  against the working directory, each judged by the same access.
 - **Referenced files are confined** — every picture, include and data file a document references
-  is judged by a file-access policy mapped from the access policy: the grant roots (path as written
-  and real path), no links below the starting folder, and AgentKit's own read decision, which
-  applies deny patterns. The library's allow-everything default is never used, and nothing is
+  is read through `PathAccess.Resources`, the file scope the access owns behind a decorator: it holds
+  each reference to the policy's security level and grants (a link is refused at level 3, followed only to a granted
+  location at level 2, and a reference outside every grant is refused at any level that has roots), applies the
+  deny patterns as written and on the real path, and rewrites a refusal into AgentKit's words that name no host path.
+  The library's allow-everything default is never used, and nothing is
   fetched from the network.
 - **Every render is bounded** — by the pixel budget, the binary ceiling, the largest render side,
   the triangle limit and the render timeout, which counts the wait for the render gate. The timeout
@@ -169,9 +179,10 @@ Drawing a document or a diagram adds controls of its own, all held in the Render
 **Drawing path:**
 
 1. **Input**: A path the model names, and optionally a page and a width
-2. **Read decision**: The access policy permits the file, or the policy's refusal is returned
-3. **Read**: The file is read once, within the binary ceiling
-4. **Render**: The renderer draws those bytes under the mapped file-access policy, with the file's
+2. **Read decision**: The call's read access opens the file under the policy's level, or its refusal is
+   returned
+3. **Read**: The opened file is read once, within the binary ceiling
+4. **Render**: The renderer draws those bytes through the access's resolver, with the file's
    own folder as the base its references resolve against, within every bound
 5. **Output**: An opaque PNG with a caption, or the shaped failure text, or a denial
 
@@ -181,8 +192,8 @@ Drawing a document or a diagram adds controls of its own, all held in the Render
 2. **Request checks**: The language must be offered, the source within the read ceiling, and a
    destination — required in text preview — permitted by the write decision, before anything is
    drawn
-3. **Render**: The renderer draws the source under the mapped file-access policy, with the working
-   directory, when readable, as the base its references resolve against, within every bound
+3. **Render**: The renderer draws the source through the access's resolver, with the working
+   directory as the base its references resolve against, within every bound
 4. **Save**: A destination is written atomically, replacing an earlier picture
 5. **Output**: In image preview an opaque PNG with a caption; in text preview a description of the
    picture; otherwise the shaped failure text naming a help topic, or a denial
@@ -231,15 +242,13 @@ this package uses it apply to `image_view` and `diagram_render` alike:
   `ScadMaxTriangles`, so those formats are drawn under the library's default limits (for example at
   most 2,000 Mermaid nodes), reported as `budget-exceeded` when exceeded; the pixel budget, the
   binary ceiling, the largest side and the timeout still bound every render.
-- **A platform that cannot report the real path of an opened file** (Linux without `/proc`) has
-  every referenced file refused, because the mapped policy needs the real path; it fails closed.
-
-Apart from the library, one limitation of the access policy applies to both tools. `PathPolicy`
-decides containment lexically, on a path as it is spelled, so a symbolic link or junction inside a
-grant can lead the file `image_view` is asked to draw, or the `save_as` destination of
-`diagram_render`, outside the grants; the same holds for `text_file_read` and `text_file_write`.
-Files referenced from inside a picture stay confined, because the mapped file-access policy checks
-their real path. Link-following confinement for all path tools is tracked as a follow-up change.
+Apart from the library, one limitation of the access policy applies to the destinations. The write side is
+still judged lexically, on a path as it is spelled, so a symbolic link or junction inside a
+grant can lead the `save_as` destination of `diagram_render`, or the `destination` of `image_crop` and
+`image_auto_crop`, outside the grants; the same holds for `text_file_write`. The input of `image_view`, `image_read`,
+`image_crop` and `image_auto_crop`, and every file referenced from inside a picture, is confined by the policy's
+security level (links are refused at level 3 and followed only to a granted location at level 2). Link-following
+confinement for the write paths is tracked as a follow-up change.
 
 ### Platform Support
 

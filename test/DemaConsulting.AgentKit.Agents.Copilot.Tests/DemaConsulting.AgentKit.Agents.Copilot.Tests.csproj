@@ -76,6 +76,7 @@
     <!-- Linked rather than referenced: a shared project reference would publish another assembly
          into this test project's output and change what the example verifier sees there. -->
     <Compile Include="..\Shared\XmlDocExampleVerifier.cs" Link="XmlDocExampleVerifier.cs" />
+    <Compile Include="..\Shared\LinkFixture.cs" Link="LinkFixture.cs" />
   </ItemGroup>
 
   <!-- Project References -->

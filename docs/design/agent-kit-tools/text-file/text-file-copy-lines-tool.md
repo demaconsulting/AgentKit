@@ -26,7 +26,7 @@ The class is static and holds no state. A constructed tool captures two immutabl
 | `ToolDescription` | `string` | Non-empty; explains the 1-based inclusive range |
 | `PathPolicy` | `PathPolicy` | Captured by the guarded delegate |
 | Buffer store | `TextFileLineBuffers` | Captured by the delegate; shared with cut and paste |
-| Denial messages | `string` | Tool-composed constants; policy denials come from policy |
+| Denial messages | `string` | Constants for a directory, a missing file; the rest come from the access |
 
 The model supplies `path`, `startLine`, `endLine`, and optional `name`. A missing or whitespace name
 uses `TextFileLineBuffers.DefaultSlot`.
@@ -52,19 +52,24 @@ its buffer with the cut and paste tools from the same `CreateTools` call.
 **Algorithm**, in this order:
 
 1. An absent, empty or whitespace `path` is refused as `InvalidRequest`.
-2. `policy.TryResolveRead(path, …)` is called — the read decision alone, the deliberate inverse of
-   cut's write decision. A refusal is returned as `PathNotPermitted`.
-3. A directory is refused as `InvalidRequest`.
-4. A missing file is refused as `TargetNotFound`.
-5. The buffer slot name is selected, using `default` when the caller supplies none.
-6. The file is read and split through `TextLines.Split`.
-7. A range with `startLine` less than one, `endLine` before `startLine`, or `startLine` beyond the
+2. `policy.Open()` creates the call's `PathAccess` and `TryOpenRead(path, …)` makes the read decision alone —
+   the policy's lexical check, then the file system's confinement of the file actually opened at the
+   policy's security level — the deliberate inverse of cut's write decision. A directory is refused as
+   `InvalidRequest` and a missing file as `TargetNotFound`, each with this tool's own plain statement; every
+   other refusal (outside the grants, a protected name, a link or hard link the level refuses) is returned as
+   `PathNotPermitted` carrying the access's message, which states how to resolve it.
+3. The buffer slot name is selected, using `default` when the caller supplies none.
+4. The open file is read through its stream and split through `TextLines.Split`.
+5. A range with `startLine` less than one, `endLine` before `startLine`, or `startLine` beyond the
    file's line count is refused. No text is captured and the file is unchanged.
-8. `endLine` is clamped to the file's last line.
-9. The exact raw slice from the first selected line through the terminator of the last selected line
+6. `endLine` is clamped to the file's last line.
+7. The exact raw slice from the first selected line through the terminator of the last selected line
    is captured into the slot. The source file is never written, so it stays byte-identical.
-10. The confirmation reports the count, states the source is unchanged, and names the first and last
-    captured line content, echoing the model-supplied path normalized to forward slashes.
+8. The confirmation reports the count, states the source is unchanged, and names the first and last
+   captured line content, echoing the model-supplied path normalized to forward slashes. Because that
+   confirmation echoes content read from the file, it ends with the fixed `PathFile.ReducedGuaranteesNote` line
+   when the file was opened with reduced guarantees under `PathSecurity.AcceptReducedGuarantees`, as the other
+   read tools do.
 
 #### Error Handling
 
@@ -81,11 +86,11 @@ validation changes neither the buffer nor the file.
 
 #### Dependencies
 
-`PathPolicy` for the read decision, `ToolResult` for results, `GuardedToolFactory` for construction,
-`TextFileLineBuffers` for named capture slots, and `TextLines` for splitting lines, finding raw
-offsets and normalizing the reported path. From the Base Class Library it uses `Directory`, `File`,
-and `Path`-based text I/O.
-`AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the constructed tool type.
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `PathRefusal`) for the read decision, `ToolResult` for
+results, `GuardedToolFactory` for construction, `TextFileLineBuffers` for named capture slots, and `TextLines` for
+splitting lines, finding raw offsets and normalizing the reported path. From the Base Class Library it uses
+`StreamReader` over the open stream. `AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the constructed tool
+type.
 
 #### Callers
 

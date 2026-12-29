@@ -177,3 +177,30 @@ sections:
                   within them.
                 tests:
                   - TextFileSearchTool_Search_ResultBeyondTheResultCeilingWithRetention_IsRetainedForPaging
+
+              - id: AgentKitTools-TextFile-SearchTool-LinkConfinement
+                title: >-
+                  The search tool shall search a file only when it lies under a granted location at
+                  the policy's security level, shall never enter a linked folder while enumerating
+                  or search a file whose real name carries a denied pattern, shall refuse a named
+                  link that level does not follow, and shall search a hard-linked file only when
+                  the policy allows it.
+                tags: [security]
+                justification: |
+                  A search reads every file under a directory, so a link inside it would carry the
+                  search, and the matches it reports, outside the granted locations. Enumeration
+                  never enters a linked folder and skips what the level refuses, so a result never
+                  names or quotes a file the model could not read directly; a path the model names
+                  that is a link is refused at the level that does not follow it, in the words of
+                  every read tool. A link that gives a protected file a second name is not searched.
+                tests:
+                  - TextFileSearchTool_Search_PlainPath_FindsTheMatchAtEveryLevel
+                  - TextFileSearchTool_Search_DirectoryHoldingAnOutsideLink_NeverEntersTheLink
+                  - TextFileSearchTool_Search_PathNamesAnOutsideLink_IsRefusedAtLevels3And2
+                  - TextFileSearchTool_Search_PathNamesAnOutsideLink_IsFollowedAtLevel1
+                  - TextFileSearchTool_Search_PathNamesALinkToAGrantedLocation_IsRefusedAtLevel3
+                  - TextFileSearchTool_Search_PathNamesALinkToAGrantedLocation_IsFollowedAtLevel2
+                  - TextFileSearchTool_Search_FileSymbolicLink_IsRefusedWhenNamedAndSkippedWhenEnumeratedAtLevel3
+                  - TextFileSearchTool_Search_HardLinkedFile_IsSkippedWhenEnumeratedAndRefusedWhenNamedByDefault
+                  - TextFileSearchTool_Search_HardLinkedFile_IsSearchedWhenHardLinksAreAllowed
+                  - TextFileSearchTool_Search_LinkToADeniedRealName_IsNotSearchedAtLevel2

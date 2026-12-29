@@ -83,16 +83,50 @@ sections:
               - id: AgentKitToolsVisual-Diagram-RenderTool-InlineReferencesConfined
                 title: >-
                   The render tool shall resolve relative references in inline source against the
-                  working directory only when the agent may read it, and shall fail a render whose
-                  referenced file lies outside what the agent may read.
+                  working directory, and shall fail a render whose referenced file lies outside what
+                  the agent may read, keeping the diagnostic code of the refusal and disclosing no
+                  host path.
                 tags: [security]
                 justification: |
                   Inline source has no folder of its own; resolving its references like any other
                   path a model states, under the same confinement, keeps a diagram from becoming a
-                  route to a file the policy refuses.
+                  route to a file the policy refuses. The working directory is the base whether or
+                  not it is readable: a reference the policy does not permit fails the render, and
+                  states the permitted locations, rather than resolving against nothing.
                 tests:
                   - DiagramRenderTool_Render_InlineReferenceInsideTheGrant_IsDrawn
                   - DiagramRenderTool_Render_InlineReferenceOutsideTheGrant_FailsTheRender
+                  - ReferenceConfinement_Render_ReferenceInsideTheGrant_IsDrawn
+                  - ReferenceConfinement_Render_ReferenceOutsideEveryGrant_IsRefused
+
+              - id: AgentKitToolsVisual-Diagram-RenderTool-ReferencesFollowTheLevel
+                title: >-
+                  The render tool shall hold the files inline source references - an embedded
+                  picture, an include, a data file, named as a path or a file URI - to the grants, the
+                  security level and the denied patterns of the policy, refusing a reference that
+                  reaches outside every grant through a link the level does not follow or that a
+                  denied pattern excludes, following a link to another grant at level 2 and any link
+                  at level 1, allowing a reference that climbs above the working directory and lands
+                  under another grant, and fetching nothing from the network.
+                tags: [security]
+                justification: |
+                  A diagram source can name other files: an image inside an SVG, an include in a
+                  PlantUML or OpenSCAD source, a data file of a Vega-Lite chart. The library that
+                  draws it opens them, so each is a read by the agent that no tool argument names.
+                  Holding them to the one level the policy states, the one every read tool uses,
+                  keeps a model from reaching through a diagram what it may not reach directly, and a
+                  link from being a way out of a grant. A network reference is never fetched, so a
+                  diagram cannot reach other hosts or leak its content in a request.
+                children:
+                  - AgentKit-OTS-FileScope-ResolverReferences
+                  - AgentKit-OTS-CanvasNet-NoNetwork
+                tests:
+                  - ReferenceConfinement_Render_LinkToOutsideTheGrant_IsRefusedAtLevels3And2AndFollowedAtLevel1
+                  - ReferenceConfinement_Render_LinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ReferenceConfinement_Render_AboveTheDocumentFolderUnderAnotherGrant_IsDrawn
+                  - ReferenceConfinement_Render_DenyPatternInsideTheGrant_IsRefused
+                  - ReferenceConfinement_Render_FileUri_IsJudgedLikeAPath
+                  - ReferenceConfinement_Render_NetworkReference_IsNeverFetched
 
               - id: AgentKitToolsVisual-Diagram-RenderTool-RefusesMalformedRequests
                 title: >-

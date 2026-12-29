@@ -27,7 +27,7 @@ public class MemoryTests
         StubEmbeddingGenerator generator,
         MemoryOptions? options = null)
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         return new ToolPackBuilder(policy).Add(new MemoryPack(generator, options)).Build();
     }
 

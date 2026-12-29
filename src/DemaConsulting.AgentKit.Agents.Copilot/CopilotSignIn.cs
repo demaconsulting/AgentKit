@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DemaConsulting.FileScope;
 using Microsoft.Copilot;
 using Microsoft.Copilot.Rpc;
 using Microsoft.Extensions.Logging;
@@ -636,9 +637,9 @@ internal static partial class CopilotSignIn
     /// <param name="hostEnvironment">The host's environment.</param>
     /// <param name="userProfile">The user's profile folder, or <see langword="null"/> when unknown.</param>
     /// <param name="dataDirectory">
-    ///     AgentKit's data directory. A home whose full path equals it is not read; the paths are
-    ///     compared as text and links are not resolved, a known limitation the link-confinement
-    ///     follow-up tracks.
+    ///     AgentKit's data directory. A home that is the same folder is not read, however it is
+    ///     spelled: the two are compared by file identity in a trusted scope, so a link or junction to
+    ///     the data directory, a differently cased spelling and a trailing separator all count.
     /// </param>
     /// <returns>
     ///     The account and where it came from, or why there is none — including a <c>COPILOT_HOME</c>
@@ -667,15 +668,63 @@ internal static partial class CopilotSignIn
             return new CopilotCliAccountLookup(null, null, "the user's Copilot CLI home could not be located (no COPILOT_HOME and no user profile).");
         }
 
-        // A home whose path is AgentKit's own data directory is not read. The paths are compared as
-        // text: a link to the data directory is not resolved (tracked in the link-confinement follow-up).
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (string.Equals(Path.TrimEndingDirectorySeparator(home), Path.TrimEndingDirectorySeparator(dataDirectory), comparison))
+        // The home and the data directory are the same folder when the file system says so: a trusted
+        // scope follows links, so the comparison is by identity, not by spelling.
+        using var scope = Scope.Trusted();
+        if (IsSameFolder(scope, home, dataDirectory))
         {
-            return new CopilotCliAccountLookup(null, null, $"COPILOT_HOME names AgentKit's own data directory '{home}', which holds no Copilot CLI sign-in.");
+            return OwnDataDirectory(home);
         }
 
-        return ReadCopilotCliAccount(Path.Join(home, "config.json"));
+        return ReadCopilotCliAccount(scope, Path.Join(home, "config.json"), dataDirectory);
+    }
+
+    /// <summary>
+    ///     Builds the lookup for a <c>COPILOT_HOME</c> that is AgentKit's own data directory.
+    /// </summary>
+    /// <param name="home">The home as the host named it.</param>
+    /// <returns>The lookup, with no account and the way to resolve it.</returns>
+    private static CopilotCliAccountLookup OwnDataDirectory(string home)
+    {
+        return new CopilotCliAccountLookup(
+            null,
+            null,
+            $"COPILOT_HOME names AgentKit's own data directory '{home}', which holds no Copilot CLI sign-in. Set COPILOT_HOME to the Copilot CLI's own folder, or unset it.");
+    }
+
+    /// <summary>
+    ///     Determines whether two folders are the same folder, by file identity when both exist.
+    /// </summary>
+    /// <remarks>
+    ///     When one of them does not exist they cannot be the same folder by identity, so their real
+    ///     locations are compared as far as they resolve (a folder that exists below a link resolves
+    ///     through it), with the file system's own identity rule for case.
+    /// </remarks>
+    /// <param name="scope">A trusted scope, which follows links.</param>
+    /// <param name="first">The first folder.</param>
+    /// <param name="second">The second folder.</param>
+    /// <returns><see langword="true"/> when both name the same folder.</returns>
+    private static bool IsSameFolder(Scope scope, string first, string second)
+    {
+        if (scope.TryIsSameFile(first, second, out var same, out _))
+        {
+            return same;
+        }
+
+        return PathIdentity.Comparer.Equals(RealOrFull(scope, first), RealOrFull(scope, second));
+    }
+
+    /// <summary>
+    ///     Resolves a folder to its real location when it exists, otherwise to its full path, without
+    ///     a trailing separator.
+    /// </summary>
+    /// <param name="scope">A trusted scope, which follows links.</param>
+    /// <param name="folder">The folder.</param>
+    /// <returns>The folder's real or full path.</returns>
+    private static string RealOrFull(Scope scope, string folder)
+    {
+        var resolved = scope.TryGetRealPath(folder, out var real, out _) ? real : Path.GetFullPath(folder);
+        return Path.TrimEndingDirectorySeparator(resolved);
     }
 
     /// <summary>
@@ -692,21 +741,51 @@ internal static partial class CopilotSignIn
     /// <returns>The account, or why there is none.</returns>
     internal static CopilotCliAccountLookup ReadCopilotCliAccount(string configurationPath)
     {
+        using var scope = Scope.Trusted();
+        return ReadCopilotCliAccount(scope, configurationPath, null);
+    }
+
+    /// <summary>
+    ///     Reads the account from a <c>config.json</c> opened through a trusted scope.
+    /// </summary>
+    /// <remarks>
+    ///     The size is the opened file's, and the folder of the file the scope actually opened (the
+    ///     real file, however the path reached it) is compared with the data directory, so a
+    ///     <c>config.json</c> that is a link into the data directory is not read either.
+    /// </remarks>
+    /// <param name="scope">A trusted scope, which follows links.</param>
+    /// <param name="configurationPath">The file's full path.</param>
+    /// <param name="dataDirectory">AgentKit's data directory, or <see langword="null"/> to skip that check.</param>
+    /// <returns>The account, or why there is none.</returns>
+    private static CopilotCliAccountLookup ReadCopilotCliAccount(Scope scope, string configurationPath, string? dataDirectory)
+    {
         byte[] content;
         try
         {
-            var info = new FileInfo(configurationPath);
-            if (!info.Exists)
+            if (!scope.TryOpenRead(configurationPath, out var file, out var decision))
             {
-                return new CopilotCliAccountLookup(null, configurationPath, $"no Copilot CLI configuration at '{configurationPath}' (the Copilot CLI is not signed in).");
+                return decision.Fault is PathFault.NotFound or PathFault.NotRegularFile
+                    ? new CopilotCliAccountLookup(null, configurationPath, $"no Copilot CLI configuration at '{configurationPath}' (the Copilot CLI is not signed in).")
+                    : new CopilotCliAccountLookup(null, configurationPath, $"'{configurationPath}' could not be read ({decision.Fault}).");
             }
 
-            if (info.Length > ConfigurationSizeLimit)
+            using (file)
             {
-                return new CopilotCliAccountLookup(null, configurationPath, $"'{configurationPath}' is larger than {ConfigurationSizeLimit} bytes, so AgentKit did not read it.");
-            }
+                if (dataDirectory is not null
+                    && Path.GetDirectoryName(file.FinalPath) is { } folder
+                    && IsSameFolder(scope, folder, dataDirectory))
+                {
+                    return OwnDataDirectory(Path.GetDirectoryName(configurationPath) ?? configurationPath);
+                }
 
-            content = File.ReadAllBytes(configurationPath);
+                if (file.Length > ConfigurationSizeLimit)
+                {
+                    return new CopilotCliAccountLookup(null, configurationPath, $"'{configurationPath}' is larger than {ConfigurationSizeLimit} bytes, so AgentKit did not read it.");
+                }
+
+                content = new byte[file.Length];
+                file.Stream.ReadExactly(content);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

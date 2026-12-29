@@ -308,21 +308,35 @@ internal static class RenderSamples
     }
 
     /// <summary>
-    ///     Builds a render request for an inline source.
+    ///     Builds a render request for an inline source that reads no referenced file.
     /// </summary>
     /// <param name="source">The source text.</param>
     /// <param name="fileName">The file name the source is drawn as.</param>
-    /// <param name="policy">The access policy whose mapping confines references.</param>
-    /// <param name="folder">The folder references resolve against, or null.</param>
+    /// <param name="policy">The access policy whose limits apply.</param>
     /// <returns>The request.</returns>
-    internal static RenderRequest Request(string source, string fileName, PathPolicy policy, string? folder = null)
+    internal static RenderRequest Request(string source, string fileName, PathPolicy policy)
+    {
+        return Request(source, fileName, policy, null);
+    }
+
+    /// <summary>
+    ///     Builds a render request for a source whose references are read through an access.
+    /// </summary>
+    /// <param name="source">The source text.</param>
+    /// <param name="fileName">The file name the source is drawn as.</param>
+    /// <param name="policy">The access policy whose limits apply.</param>
+    /// <param name="access">
+    ///     The access the references are read through, or null when no file may ever be read; the
+    ///     caller disposes it after the render.
+    /// </param>
+    /// <returns>The request.</returns>
+    internal static RenderRequest Request(string source, string fileName, PathPolicy policy, PathAccess? access)
     {
         return new RenderRequest
         {
             Content = Encoding.UTF8.GetBytes(source),
             FileName = fileName,
-            Folder = folder,
-            Access = VisualAccess.ToFileAccess(policy),
+            Resources = access?.Resources,
             Limits = policy.Limits
         };
     }

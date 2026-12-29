@@ -42,11 +42,15 @@ the languages and the catalog.
 3. In text preview a missing `save_as` is refused as `InvalidRequest`. A named `save_as` is resolved
    by `RenderDestination.TryResolve` — `.png`, the write decision alone, not a directory, an existing
    parent — and its refusal returned unchanged. All of this happens before anything is drawn.
-4. `VisualRenderer` draws the UTF-8 bytes as `DiagramFormats.FileName(format)` (for example
-   `diagram.mmd`), with `VisualAccess.InlineBaseFolder(policy)` as the base for relative references
-   (the working directory when readable, otherwise none, so they fail closed),
-   `VisualAccess.ToFileAccess(policy)`, the policy's limits, the requested width, and a description
-   of the picture's features and colors asked for in text preview.
+4. `policy.Open()` creates the call's `PathAccess`, with the working directory as the base of relative
+   references, and `VisualRenderer` draws the UTF-8 bytes as `DiagramFormats.FileName(format)` (for example
+   `diagram.mmd`) through the access's resolver (`PathAccess.Resources`), so every file the source references
+   (an SVG picture, a PlantUML include, a Vega-Lite data file, an OpenSCAD include) is held to the policy's
+   security level and grants: a link is refused at level 3, followed only to a granted location at level 2,
+   and a reference outside the grants is refused at any contained level. The render also takes the policy's
+   limits, the requested width, and a description
+   of the picture's features and colors asked for in text preview. The destination of `save_as` stays on the
+   write decision above, which is still lexical (a link inside a write grant is not yet confined).
 5. A failure is returned as `ToolResult.Text` of the text `RenderErrorShaper` composes with the
    source in hand and a `HelpReference` to `diagram_help`, the language's help tag and the pack's
    catalog, so the report names `<tag>/diagnostics` only when that topic is served. A failure is text
@@ -69,9 +73,9 @@ condition a model can provoke is a returned result; only the caller's own cancel
 
 #### Dependencies
 
-`PathPolicy`, `GuardedToolFactory` and `ToolResult` from AgentKitCore; `ImageMediaTypes.Png`; the
-Rendering subsystem's `VisualRenderer`, `VisualAccess`, `RenderErrorShaper` and `RenderDestination`;
-`DiagramHelpTool` and `DiagramFormats` in this subsystem; `HelpCatalog` from HelpCards.
+`PathPolicy` (through its per-call `PathAccess` and `Resources`), `GuardedToolFactory` and `ToolResult` from
+AgentKitCore; `ImageMediaTypes.Png`; the Rendering subsystem's `VisualRenderer`, `RenderErrorShaper` and
+`RenderDestination`; `DiagramHelpTool` and `DiagramFormats` in this subsystem; `HelpCatalog` from HelpCards.
 
 #### Callers
 

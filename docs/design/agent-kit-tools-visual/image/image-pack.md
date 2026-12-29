@@ -111,8 +111,8 @@ Asks the renderer to draw a small sample of every format the view tool draws fro
 Mermaid, PlantUML, Vega-Lite and OpenSCAD — and discard them. The first drawing of each format in a
 process pays for loading and initializing its library; a host that would rather pay that at
 start-up calls this once, off its hot path. The pack never calls it. The samples go through the
-render gate and timeout like any drawing, reference no file, and are drawn under a file-access
-policy that refuses every file; a sample that fails is ignored, because the first real drawing that
+render gate and timeout like any drawing, reference no file, and are drawn with no resolver, so
+no file is readable; a sample that fails is ignored, because the first real drawing that
 meets the same failure reports it. The caller's cancellation is thrown.
 
 #### Error Handling

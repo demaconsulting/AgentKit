@@ -1,5 +1,5 @@
 using DemaConsulting.AgentKit.Core;
-using DemaConsulting.CanvasNet.Files;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Rendering;
 
@@ -33,15 +33,15 @@ internal sealed record RenderRequest
     public required string FileName { get; init; }
 
     /// <summary>
-    ///     Gets the folder relative references are resolved against, or <see langword="null"/>
-    ///     when every relative reference must fail closed.
+    ///     Gets the resolver every referenced file is read through, or <see langword="null"/> when
+    ///     every reference must fail closed (no file is ever read).
     /// </summary>
-    public string? Folder { get; init; }
-
-    /// <summary>
-    ///     Gets the file-access policy every referenced file is judged by.
-    /// </summary>
-    public required FileAccessPolicy Access { get; init; }
+    /// <remarks>
+    ///     A relative reference resolves against the folder of <see cref="FileName"/>, which is the
+    ///     base folder of the <see cref="PathAccess"/> the resolver came from; the resolver applies
+    ///     the policy's security level and grants to each reference.
+    /// </remarks>
+    public IResourceResolver? Resources { get; init; }
 
     /// <summary>
     ///     Gets the policy limits the render observes: the pixel budget and the binary ceiling.

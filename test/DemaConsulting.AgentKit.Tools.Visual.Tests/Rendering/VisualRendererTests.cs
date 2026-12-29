@@ -1,10 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.Visual.Rendering;
 using DemaConsulting.AgentKit.Tools.Visual.Tests.Image;
 using DemaConsulting.CanvasNet.Canvas;
-using DemaConsulting.CanvasNet.Files;
 using DemaConsulting.CanvasNet.Viewer;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Tests.Rendering;
 
@@ -144,7 +145,6 @@ public class VisualRendererTests
         {
             Content = ImageTestImages.Png(400, 200),
             FileName = "photo.png",
-            Access = VisualAccess.ToFileAccess(RenderSamples.Policy(fixture.Root)),
             Limits = ToolLimits.Default
         };
 
@@ -220,9 +220,9 @@ public class VisualRendererTests
         TempDirectoryFixture.WriteBytes(fixture.Root, "ok.png", ImageTestImages.Png(20, 20));
         using var blocker = new Blocker();
         var renderer = new VisualRenderer(new VisualOptions { RenderTimeout = TimeSpan.FromSeconds(3) });
-        var held = RenderSamples.Request(RenderSamples.SvgWithImage("ok.png"), "figure.svg", RenderSamples.Policy(fixture.Root), fixture.Root)
+        var held = RenderSamples.Request(RenderSamples.SvgWithImage("ok.png"), "figure.svg", RenderSamples.Policy(fixture.Root))
             with
-        { Access = blocker.Policy };
+        { Resources = blocker };
         var light = RenderSamples.Request(RenderSamples.Svg, "figure.svg", RenderSamples.Policy(fixture.Root));
 
         // Act: hold the first render inside the library; a second render cannot get a place; the
@@ -298,10 +298,12 @@ public class VisualRendererTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Outside, "secret.png", ImageTestImages.Png(20, 20));
         var renderer = new VisualRenderer(VisualOptions.Default);
+        var policy = RenderSamples.Policy(fixture.Root);
+        using var access = policy.Open(fixture.Root);
 
         // Act: draw it
         var outcome = await renderer.RenderAsync(
-            RenderSamples.Request(RenderSamples.SvgWithImage("../outside/secret.png"), "figure.svg", RenderSamples.Policy(fixture.Root), fixture.Root),
+            RenderSamples.Request(RenderSamples.SvgWithImage("../outside/secret.png"), "figure.svg", policy, access),
             TestContext.Current.CancellationToken);
 
         // Assert: a file-access failure, carrying the note that reported the refusal
@@ -387,7 +389,6 @@ public class VisualRendererTests
         {
             Content = ImageTestImages.UniformPng(50, 50, new Rgba32(255, 255, 255, 255)),
             FileName = "blank.png",
-            Access = VisualAccess.ToFileAccess(RenderSamples.Policy(fixture.Root)),
             Limits = ToolLimits.Default
         };
 
@@ -413,7 +414,6 @@ public class VisualRendererTests
         {
             Content = RenderSamples.Pdf(2),
             FileName = "report.pdf",
-            Access = VisualAccess.ToFileAccess(RenderSamples.Policy(fixture.Root)),
             Limits = ToolLimits.Default
         };
 
@@ -492,10 +492,10 @@ public class VisualRendererTests
     }
 
     /// <summary>
-    ///     A file-access policy that holds the render inside the library until released, ignoring
+    ///     A resource resolver that holds the render inside the library until released, ignoring
     ///     the render's cancellation, so a test can hold a render in progress deterministically.
     /// </summary>
-    private sealed class Blocker : IDisposable
+    private sealed class Blocker : IResourceResolver, IDisposable
     {
         /// <summary>
         ///     Released by the test.
@@ -513,29 +513,24 @@ public class VisualRendererTests
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>
-        ///     Initializes a new instance of the <see cref="Blocker"/> class.
-        /// </summary>
-        public Blocker()
-        {
-            Policy = FileAccessPolicy.FromDelegate("blocker", _ =>
-            {
-                _entered.TrySetResult();
-                _release.Wait();
-                _exited.TrySetResult();
-                return FileAccessDecision.Allow;
-            });
-        }
-
-        /// <summary>
-        ///     Gets the policy that holds the render.
-        /// </summary>
-        public FileAccessPolicy Policy { get; }
-
-        /// <summary>
         ///     Gets a value indicating whether the held check has returned.
         /// </summary>
         public bool Exited => _exited.Task.IsCompleted;
 
+        /// <inheritdoc />
+        public bool TryOpen(
+            string reference,
+            ContentLocation referrer,
+            [NotNullWhen(true)] out Resource? resource,
+            out PathDecision decision)
+        {
+            _entered.TrySetResult();
+            _release.Wait();
+            _exited.TrySetResult();
+            resource = null;
+            decision = new PathDecision(false, PathFault.Denied, reference, "released", null);
+            return false;
+        }
         /// <summary>
         ///     Lets the held render continue.
         /// </summary>

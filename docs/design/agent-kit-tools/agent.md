@@ -76,13 +76,16 @@ produces a child with no such tool, silently and by construction. A profile with
 list is a legitimate profile — a child that can only think and answer — and is not treated as a
 mistake.
 
-**A profile's grants may only narrow.** A profile that omits grants gives the child the parent's
-policy unchanged; a profile that states them is checked against the parent's policy in
-`AgentPack.CreateTools`, and a grant reaching outside what the parent holds — a location the
-parent cannot reach, a write where the parent has only a read, an unrestricted grant under a
-rooted parent, or a deny pattern the parent imposes and the profile drops — throws an
-`InvalidOperationException`. Checking at composition rather than at run time reports the mistake
-to the developer who wrote it rather than to a model that has no way to correct it.
+**A profile's grants and security level may only narrow.** A profile that omits both gives the child the parent's policy
+unchanged; a profile that states them is checked against the parent's policy in `AgentPack.CreateTools`, and a grant
+reaching outside what the parent holds — a location the parent cannot reach, a write where the parent has only a read,
+or a deny pattern the parent imposes and the profile drops — throws an `InvalidOperationException`, as does a security
+level looser than the parent's. The level a child reads under is the profile's `Security` or, when it states none, the
+parent's own: level 3 may follow level 2 or 1 and level 2 may follow level 1, never the reverse, and a hard-link or
+reduced-guarantee opt-in the parent did not set cannot be set. A profile can no longer state an unrestricted grant,
+because that grant is not public; under a level-1 parent, which has no roots, a profile states grants and a contained
+level together or neither. Checking at composition rather than at run time reports the mistake to the developer who
+wrote it rather than to a model that has no way to correct it.
 
 **The rule is about the application's own composition, not about a child's.** A child holds a
 narrower policy by design, so a sibling profile whose grants that narrower policy no longer covers

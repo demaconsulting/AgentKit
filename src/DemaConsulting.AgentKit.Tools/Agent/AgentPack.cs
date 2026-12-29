@@ -1,5 +1,6 @@
 using System.Globalization;
 using DemaConsulting.AgentKit.Core;
+using DemaConsulting.FileScope;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Agent;
@@ -558,13 +559,25 @@ public sealed class AgentPack : IToolPack
     /// <returns>The child's policy.</returns>
     private static PathPolicy BuildChildPolicy(PathPolicy policy, AgentProfile profile)
     {
-        return profile.Grants.Count == 0
-            ? policy
-            : new PathPolicy(policy.WorkingDirectory, profile.Grants, policy.Limits);
+        var security = profile.Security ?? policy.Security;
+
+        // Nothing stated, or nothing that differs: the parent's own policy, unchanged.
+        if (profile.Grants.Count == 0 && security.Equals(policy.Security))
+        {
+            return policy;
+        }
+
+        // A stricter level over the parent's own grants, or the profile's grants at the child's level.
+        return new PathPolicy(
+            policy.WorkingDirectory,
+            profile.Grants.Count == 0 ? policy.Grants : profile.Grants,
+            policy.Limits,
+            security);
     }
 
     /// <summary>
-    ///     Rejects a profile whose grants would give a child more reach than its parent has.
+    ///     Rejects a profile whose grants or security level would give a child more reach than its
+    ///     parent has.
     /// </summary>
     /// <remarks>
     ///     Every grant the profile states must be covered by some grant the parent holds. Being
@@ -572,41 +585,60 @@ public sealed class AgentPack : IToolPack
     ///     level is no higher than the parent's, and every deny pattern the covering parent grant
     ///     imposes is carried by the child's grant too. The third is easy to overlook and is the
     ///     one that matters most — a child grant over the same root with the parent's exclusions
-    ///     dropped is a strictly wider grant wearing a narrower shape.
+    ///     dropped is a strictly wider grant wearing a narrower shape. The security level the
+    ///     child reads under may only be at least as strict as the parent's.
     /// </remarks>
     /// <param name="policy">The parent composition's policy.</param>
     /// <param name="profile">The profile to check.</param>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when any grant the profile states is not covered by a grant the policy holds.
+    ///     Thrown when any grant the profile states is not covered by a grant the policy holds, or
+    ///     its security level is looser than the policy's, or the two do not fit together under a
+    ///     parent with no roots.
     /// </exception>
     private static void ValidateNarrowing(PathPolicy policy, AgentProfile profile)
     {
         if (!Narrows(policy, profile))
         {
             throw new InvalidOperationException(
-                "The '" + profile.Name + "' profile states a grant that this composition's "
-                + "policy does not cover, so delegating to it would give a child more reach "
-                + "than the agent that delegates to it has. A profile's grants may only "
-                + "narrow.");
+                "The '" + profile.Name + "' profile states a grant or a security level that this "
+                + "composition's policy does not cover, so delegating to it would give a child more "
+                + "reach than the agent that delegates to it has. A profile's grants and security "
+                + "level may only narrow: use a grant the policy holds, a security level at least as "
+                + "strict as the policy's, and, under a policy that follows links (level 1), state "
+                + "grants together with a stricter security level, or neither.");
         }
     }
 
     /// <summary>
-    ///     Determines whether every grant a profile states is covered by a grant the policy holds.
+    ///     Determines whether a profile's grants and security level are covered by a policy.
     /// </summary>
     /// <remarks>
     ///     The single test both the parent-level rejection and the child-level filter are written
     ///     in terms of, so the two can never disagree about what "narrower" means. A profile stating
-    ///     no grants narrows vacuously: it inherits the policy it is judged against.
+    ///     nothing narrows vacuously: it inherits the policy it is judged against.
     /// </remarks>
     /// <param name="policy">The policy the profile is judged against.</param>
     /// <param name="profile">The profile to judge.</param>
     /// <returns>
-    ///     <see langword="true"/> when the policy covers every grant the profile states; otherwise
-    ///     <see langword="false"/>.
+    ///     <see langword="true"/> when the policy covers every grant the profile states and the
+    ///     profile's level is at least as strict; otherwise <see langword="false"/>.
     /// </returns>
     private static bool Narrows(PathPolicy policy, AgentProfile profile)
     {
+        var security = profile.Security ?? policy.Security;
+        if (!security.IsAtLeastAsStrictAs(policy.Security))
+        {
+            return false;
+        }
+
+        // A policy that follows links has no roots, so a contained level needs the grants it is
+        // confined to, and stated grants need a contained level to be confined by.
+        if (policy.Security.LinkMode == LinkMode.Follow
+            && (profile.Grants.Count > 0) != (security.LinkMode != LinkMode.Follow))
+        {
+            return false;
+        }
+
         return profile.Grants.All(grant => policy.Grants.Any(held => Covers(held, grant)));
     }
 
@@ -627,19 +659,10 @@ public sealed class AgentPack : IToolPack
             return false;
         }
 
-        // An unrestricted child grant is only covered by an unrestricted parent grant; a rooted
-        // parent grant can never contain "everywhere".
-        if (wanted.Root is null)
+        // Allows checks both containment and the parent's deny patterns, so a child rooted at a
+        // location the parent excludes is refused here; a parent without a root covers any root.
+        if (wanted.Root is not { } root || !held.Allows(root))
         {
-            if (held.Root is not null)
-            {
-                return false;
-            }
-        }
-        else if (!held.Allows(wanted.Root))
-        {
-            // Allows checks both containment and the parent's deny patterns, so a child rooted at a
-            // location the parent excludes is refused here.
             return false;
         }
 

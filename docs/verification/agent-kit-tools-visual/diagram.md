@@ -10,6 +10,10 @@ draw again — so the hand-offs the unit tests cannot see are exercised: the pac
 reaching the render tool, and a failure's help topic being one the help tool serves. Every scenario
 draws through the real rendering library and reads its real help catalog.
 
+The files an inline source references are read through a per-call `PathAccess` at the working directory, so the
+policy's security level decides links for them; that, with every reference format, is verified in
+*DiagramRenderTool Unit Verification Design* and is not repeated at this scope.
+
 Subsystem tests reside in `Diagram/DiagramTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Visual.Tests` project, drawing the sources in
 `Rendering/RenderSamples.cs`.

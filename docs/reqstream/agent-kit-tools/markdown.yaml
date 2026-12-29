@@ -55,6 +55,19 @@ sections:
             tests:
               - Markdown_Family_PathOutsideGrants_IsRefused
 
+          - id: AgentKitTools-Markdown-LinkConfinement
+            title: >-
+              The markdown family shall outline a document only when it lies under a granted
+              location at the access policy's security level, treating a link, a hard-linked file
+              and a file whose real name carries a denied pattern as that level decides.
+            tags: [security]
+            justification: |
+              Reading a document's structure is a read, so a link out of a granted location must be
+              judged as the text family's read judges it, and an operator's answer to "can the agent
+              read through a link?" must be the same for both.
+            children:
+              - AgentKitTools-Markdown-OutlineTool-LinkConfinement
+
           - id: AgentKitTools-Markdown-Outline
             title: >-
               The markdown family shall report each section's heading level, title and 1-based line

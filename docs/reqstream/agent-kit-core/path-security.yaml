@@ -1,0 +1,77 @@
+---
+# Software Unit Requirements for PathSecurity
+#
+# These requirements describe the design-level behavior of the PathSecurity unit: the one setting
+# per policy that states how strictly reads are confined.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: PathSecurity Requirements
+        requirements:
+          - id: AgentKitCore-PathSecurity-Default
+            title: >-
+              A path security setting shall by default be level 3, refusing links, refusing
+              hard-linked files and refusing locations with reduced guarantees, and a policy created
+              without a stated setting shall carry that default.
+            tags: [security]
+            justification: |
+              The safe configuration must be the one a host gets by doing nothing. A host that
+              builds a policy from grants and never hears of links gets the strictest level, and
+              must say so out loud to loosen it: following a link, allowing a hard-linked file and
+              accepting a weaker file system are each an explicit opt-in. A default that followed
+              links would leave every existing host exposed to a link a model can create.
+            tests:
+              - PathSecurity_Default_IsLevel3WithNoOptIn
+              - PathSecurity_Policy_NoSecurityStated_IsTheDefault
+
+          - id: AgentKitCore-PathSecurity-Levels
+            title: >-
+              A path policy shall offer three security levels chosen by how it treats links - level 1
+              follows them with no granted locations, level 2 follows a link only to a granted
+              location, level 3 refuses them - shall carry the setting it was given, and shall
+              reject a missing setting.
+            tags: [security]
+            justification: |
+              Every tool a policy governs must treat links the same way, or an operator has no
+              answer to "can the agent read through a link?". Three levels cover the cases a host
+              needs: trust the file system (1), trust it only among the granted locations (2), and
+              trust nothing (3). The level belongs to the policy rather than to a grant because a
+              link is crossed by a path, not by a location, and an operator reasons about one
+              agent with one answer. A missing setting is a programming error that would leave the
+              level undefined.
+            tests:
+              - PathSecurity_Policy_ContainedLevels_AreCarriedByThePolicy
+              - PathSecurity_Policy_NullSecurity_ThrowsArgumentNullException
+
+          - id: AgentKitCore-PathSecurity-Level1HasNoRoots
+            title: >-
+              A path policy shall refuse a security setting that follows links when it is built from
+              granted locations, and the refusal shall name the unrestricted policy as the way to get
+              level 1.
+            tags: [security]
+            justification: |
+              Following every link is only coherent when no location is the boundary: a policy that
+              lists granted locations and also follows any link out of them states a boundary and
+              abandons it in the same breath, and a host that wrote both would believe the locations
+              confine the agent. Level 1 is therefore reachable only through the policy that has no
+              locations, and a host that mixes the two is told at construction, with the name of
+              the policy it meant, rather than at the first read that crosses a link.
+            tests:
+              - PathSecurity_Policy_FollowWithRoots_IsRefusedAndNamesTheFactory
+
+          - id: AgentKitCore-PathSecurity-StricterOnly
+            title: >-
+              A path security setting shall report whether it is at least as strict as another, a
+              higher level being stricter and not allowing hard-linked files or reduced guarantees
+              being stricter than allowing them, and shall reject a missing setting to compare with.
+            tags: [security]
+            justification: |
+              A sub-agent inherits the security of its parent and may differ only by being stricter,
+              because delegating work must never widen what an agent can reach. Answering "is this
+              at least as strict as that" in one place, over every part of the setting, lets every
+              consumer enforce that rule the same way and keeps a looser opt-in from slipping in as
+              a side effect of a stricter level.
+            tests:
+              - PathSecurity_IsAtLeastAsStrictAs_ComparesLevelAndOptIns
+              - PathSecurity_IsAtLeastAsStrictAs_NullOther_ThrowsArgumentNullException

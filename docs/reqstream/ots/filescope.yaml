@@ -1,0 +1,128 @@
+---
+# FileScope OTS Software Requirements
+#
+# Requirements for the DemaConsulting.FileScope file-access functionality - opening a file for reading
+# inside a set of roots at a chosen link mode, listing a folder, comparing two paths by file identity
+# and resolving the files a document references - consumed by the AgentKitCore package to confine the
+# files the tools read, and by the AgentKitAgentsCopilot package to recognize its own data directory.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: FileScope Requirements
+        requirements:
+          - id: AgentKit-OTS-FileScope-ContainedRead
+            title: >-
+              FileScope shall open a file for reading only when it lies under one of the roots a
+              scope was created with, judging the file it actually opened rather than the path it
+              was given, and shall refuse a file outside every root, a directory and a missing
+              file each as a decision stating why.
+            justification: |
+              The confinement of the files a tool reads is AgentKit's policy, but the open is the
+              file system's: a path judged as written cannot see a changed folder or a link. The
+              refusal is a decision rather than an exception, so a tool can turn each into the
+              answer a model can act on. AgentKit's own tests read a plain file under the roots at
+              every level, and observe a path outside every root, a directory and a missing file
+              refused as what each is.
+            tags: [ots, security]
+            tests:
+              - PathAccess_TryOpenRead_PlainPath_IsReadAtEveryLevel
+              - PathAccess_TryOpenRead_PathOutsideEveryGrant_IsRefusedWithTheDenialMap
+              - PathAccess_TryOpenRead_DirectoryAndMissingFile_AreReportedByKind
+
+          - id: AgentKit-OTS-FileScope-LinkModes
+            title: >-
+              FileScope shall treat a link inside a root according to the link mode of the scope:
+              refuse every link when blocking, follow a link only to a location under another root
+              when keeping within, follow every link when following, and shall never enter a linked
+              folder when listing.
+            justification: |
+              A symbolic link or junction inside a granted location can lead anywhere, and a model
+              that can create files can make one. The three modes are the three levels AgentKit
+              offers, so the library's behavior is the confinement's behavior. AgentKit's own tests
+              create real links and open a file through each: a link to a folder outside every root
+              is refused when blocking and when keeping within and followed when following, a link
+              to a folder under another root is refused when blocking and followed when keeping
+              within, a symbolic link to a file is refused when blocking, and a listing enters no
+              linked folder.
+            tags: [ots, security]
+            tests:
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+              - PathAccess_TryOpenRead_FolderLinkToAnotherGrant_IsRefusedAtLevel3AndFollowedAtLevel2
+              - PathAccess_TryOpenRead_FileSymbolicLink_IsRefusedAtLevel3
+              - PathAccess_EnumerateFiles_FolderLink_IsNeverEntered
+              - PathAccess_EnumerateFiles_FileLink_IsListedOnlyWhereTheLevelFollowsIt
+
+          - id: AgentKit-OTS-FileScope-HardLinks
+            title: >-
+              FileScope shall refuse to open a file that has more than one hard link when a scope
+              confines to roots, unless the scope allows hard-linked files, and shall list such a
+              file as an ordinary one.
+            justification: |
+              A hard link has no path that points outside a root, so it cannot be recognized as an
+              escape from the name; only the file's link count gives it away. The library refuses
+              such a file unless the host opts in, and AgentKit's own tests create a real hard link
+              and observe the refusal, the read when hard links are allowed, and the listing.
+            tags: [ots, security]
+            tests:
+              - PathAccess_TryOpenRead_HardLinkedFile_IsRefusedUnlessAllowed
+              - PathAccess_EnumerateFiles_HardLinkedFile_IsListedAtEveryLevel
+
+          - id: AgentKit-OTS-FileScope-UnrestrictedRead
+            title: >-
+              FileScope shall provide a scope that follows links and has no roots, opening any
+              readable file, and shall let such a scope be read-only.
+            justification: |
+              A host that trusts the whole file system, such as a development tool running as the
+              user on their own files, has no locations to list. The scope it reads through must
+              still never write, whatever the access level of the policy, because writing is decided
+              elsewhere. AgentKit's own tests create the scope for an unrestricted read-write
+              policy, observe that it is requested read-only, follows links and has no roots, and
+              read through a link to a location outside every other root.
+            tags: [ots, security]
+            tests:
+              - PathAccess_Open_UnrestrictedPolicy_IsAFollowingReadOnlyScopeWithoutRoots
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+
+          - id: AgentKit-OTS-FileScope-Identity
+            title: >-
+              FileScope shall report whether two existing paths name the same file or folder by file
+              identity, however each is spelled - through a link or junction, with a trailing
+              separator or in a different case where the file system ignores case - and shall report
+              the real location of a path, so two spellings that resolve to one location compare as
+              equal.
+            justification: |
+              Whether two spellings name one folder is the file system's answer, not a string
+              comparison's. The Copilot sign-in must recognize AgentKit's own data directory when
+              COPILOT_HOME names it by another spelling. AgentKit's own tests name the data
+              directory through a link, with a trailing separator and in a different case, and name
+              unrelated folders, one of them reached through a link, and observe that exactly the
+              same folder is recognized.
+            tags: [ots]
+            tests:
+              - CopilotSignIn_LookUpCopilotCliAccount_LinkToDataDirectoryAsHome_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryWithTrailingSeparatorAsHome_IsNotRead
+              - windows@CopilotSignIn_LookUpCopilotCliAccount_DifferentlyCasedDataDirectoryAsHome_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_UnrelatedFolderAsHome_IsRead
+              - CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount
+              - CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkToMissingDataDirectory_IsNotRead
+
+          - id: AgentKit-OTS-FileScope-ResolverReferences
+            title: >-
+              FileScope shall resolve a reference a document makes - relative to the document's
+              location or absolute - under the same roots and link mode as a direct open, as a
+              resolver a rendering library can call, and shall report a refusal as a decision
+              rather than an exception.
+            justification: |
+              The files a diagram or picture refers to are opened by the library that draws it,
+              which asks a resolver. A resolver built on the same scope as the direct read holds
+              them to one set of roots and one link mode. AgentKit's own tests ask the resolver for
+              a reference inside the roots, one outside every root, one through a link, and one
+              that climbs above the document's folder and lands under another root, and draw
+              documents whose references take each of those routes.
+            tags: [ots, security]
+            tests:
+              - PathAccess_Resources_ReferencesAreHeldToTheGrants
+              - PathAccess_Resources_ReferenceThroughALink_FollowsTheLevel
+              - ReferenceConfinement_Render_AboveTheDocumentFolderUnderAnotherGrant_IsDrawn

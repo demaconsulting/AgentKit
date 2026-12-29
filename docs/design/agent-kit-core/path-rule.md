@@ -2,15 +2,21 @@
 
 ![AgentKit Core Structure](AgentKitCoreView.svg)
 
-The `PathRule` class expresses one access grant — unrestricted or confined to a single location —
-carrying the access level that permission grants and its own denied patterns.
+The `PathRule` class expresses one access grant — confined to a single location — carrying the
+access level that permission grants and its own denied patterns. The policy-internal unrestricted
+rule of a level-1 policy is the same type with no location.
 
 ### Purpose
 
 `PathRule` exists so that permitted locations and their permissions can be stated independently
-of addressing. A grant answers only whether a real location may be read, or read and written. It
-does not say how a relative path is resolved, and it does not make a bare name refer to the
-grant's location; those addressing decisions belong to `PathPolicy.WorkingDirectory`.
+of addressing and of traversal. A grant answers only whether a location may be read, or read and
+written. It does not say how a relative path is resolved, it does not make a bare name refer to the
+grant's location (those addressing decisions belong to `PathPolicy.WorkingDirectory`), and it does
+not say how a link is treated: that is the one `PathSecurity` level of the whole policy, so a grant
+cannot quietly carry a looser rule than the policy around it. "May read anything" is likewise not a
+grant a host can mix with rooted ones: it is a level-1 policy (`PathPolicy.Unrestricted`), which
+holds one internal rule with no root so the denial map, the dialect rules and the deny patterns keep
+working unchanged.
 
 Each grant carries an `AccessLevel`. `ReadOnly` permits reads and never writes. `ReadWrite`
 permits both reads and writes, so write access cannot be granted without read access. A policy
@@ -29,7 +35,7 @@ A rule is immutable after construction and is safe for concurrent use.
 | Member | Type | Description |
 | ---------------------- | ------------------------- | --------------------------------------------------------------- |
 | `Access` | `AccessLevel` | Permission this grant carries: read-only or read-write. |
-| `Root` | `string?` | Real location access is confined to; `null` when unrestricted. |
+| `Root` | `string?` | Real location access is confined to; `null` only for the internal level-1 rule. |
 | `DenyPatterns` | `IReadOnlyList<string>` | Patterns whose match denies a path regardless of location. |
 | `_denyPatterns` | `string[]` | Private copy of the validated patterns; never changes. |
 | `_containmentPrefix` | `string?` | `Root` plus a trailing directory delimiter; null if unbounded. |
@@ -93,15 +99,16 @@ such as a volume root, is left as is.
 
 #### Unrestricted(AccessLevel access, IEnumerable&lt;string&gt;? denyPatterns)
 
-Creates a grant with no location constraint and the supplied access level. Validates and copies
-the denied patterns.
+Internal. Creates the rule a level-1 policy holds: no location constraint, the supplied access level, and the validated,
+copied denied patterns. It is not public because "may read anything" is a property of the whole policy, created with
+`PathPolicy.Unrestricted`, not a grant a host can combine with rooted ones. Keeping the rule as a `PathRule` with no
+root lets the denial map, the dialect rules and `AnyLocationIsWritable` treat a level-1 policy exactly as they treated a
+public unrestricted grant.
 
-An unrestricted `ReadOnly` grant permits reads anywhere except locations matching its denied
-patterns and permits writes nowhere. An unrestricted `ReadWrite` grant permits both reads and
-writes anywhere except matching locations. The access level is explicit so a wide grant never
-silently becomes writable.
+A `ReadOnly` rule permits reads anywhere except locations matching its denied patterns and permits writes nowhere. A
+`ReadWrite` rule permits both. The access level is explicit so a wide policy never silently becomes writable.
 
-**Returns:** a grant whose `Root` is `null`.
+**Returns:** a rule whose `Root` is `null`.
 
 **Throws:** `ArgumentException` when any pattern is null or empty.
 
@@ -170,13 +177,28 @@ Patterns are matched against every name in the path, not only the last, so that 
 directory such as `.git` also excludes everything inside it. Matching uses the base class
 library's simple-expression matcher, which keeps the unit free of any package dependency.
 
-#### Describe(string workingDirectory)
+#### PermitsRealPath(string? realRoot, string realPath)
+
+Internal. Decides whether this rule permits the real path of an opened file, for the deny filter `PathAccess` applies
+after the file system has opened a file. Containment itself was the file system's decision; this judges only the denied
+patterns, and judges them on the names *below* the grant's real root, so a folder name above the grant is not held
+against it (a workspace that lives under a folder named like a protected pattern still works).
+
+**Algorithm:** a rule with no root (level 1) matches the patterns on the whole real path. A rooted rule permits the real
+root itself, and permits a path beneath it only when no pattern matches a segment below the root; a real path that is
+not under the real root is not permitted by this rule. `PathAccess` asks every rule and refuses a real path only when no
+rule permits it, which keeps the allow-wins rule for overlapping grants.
+
+**Preconditions:** `realRoot` is the real location of this rule's root (resolved by the file system), or `null` for the
+level-1 rule; `realPath` is the real path of the opened or listed file.
+
+**Postconditions:** never throws for a policy reason.
 
 Internal helper producing the location-and-access text used when `PathPolicy` enumerates
 permitted locations in a denial. A rooted grant is described relative to the policy's working
 directory by `DescribeLocation`, followed by its access level: `. (read-only)` for the working
 directory itself, `session (read-write)` for a folder beneath it, `../session (read-write)` for one
-beside it, always with forward slashes. An unrestricted grant is described as
+beside it, always with forward slashes. The level-1 rule is described as
 `anywhere (read-write)` or `anywhere (read-only)`.
 
 The relative form is the one a model uses to address the location — `PathPolicy` joins a relative
@@ -220,9 +242,12 @@ than intended. Runtime refusals are never exceptions — they are the ordinary `
 
 - **RealPathResolver** — used by rooted factories to resolve the confined location once at
   construction; see *RealPathResolver Unit Design*.
+- **FileScope** — `PermitsRealPath` compares real paths with the library's platform-aware `PathIdentity` rule, so the
+  comparison follows the same case rule the file system layer applies; see *FileScope Design*.
 
 ### Callers
 
 `PathRule` is a public API entry point: hosts construct grants to describe the access they are
 granting. Within this system it is consumed by `PathPolicy`, which holds zero or more grants and
-selects the applicable grants for each read or write decision.
+selects the applicable grants for each read or write decision, and by `PathAccess`, which asks each rule for
+`PermitsRealPath` when it applies the deny patterns to the real path of an opened file.

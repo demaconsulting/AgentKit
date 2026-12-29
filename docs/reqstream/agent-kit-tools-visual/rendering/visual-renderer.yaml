@@ -146,8 +146,8 @@ sections:
               - id: AgentKitToolsVisual-Rendering-VisualRenderer-RefusedPicturePromoted
                 title: >-
                   The renderer shall report a render whose embedded picture was refused by the
-                  file-access policy as a file-access failure carrying every note, rather than
-                  return the picture.
+                  resolver the request carries as a file-access failure carrying every note, rather
+                  than return the picture.
                 tags: [security]
                 justification: |
                   A picture with a refused image drawn as a gap would be described by a model as

@@ -35,7 +35,7 @@ public class TodoPackTests
     public void TodoPack_CreateTools_RegistersTheFamilyInOrder()
     {
         // Arrange: any policy, since the family touches no files
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: create the family's tools
         var tools = new TodoPack().CreateTools(policy).ToList();
@@ -52,7 +52,7 @@ public class TodoPackTests
     public void TodoPack_CreateTools_ReadOnlyPolicy_PublishesEveryTool()
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: create the family's tools under that policy
         var tools = new TodoPack().CreateTools(policy).ToList();
@@ -81,7 +81,7 @@ public class TodoPackTests
     public async Task TodoPack_CreateTools_CalledTwice_ProducesIndependentLists()
     {
         // Arrange: one pack instance, composed twice
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var pack = new TodoPack();
         var first = pack.CreateTools(policy).ToList();
         var second = pack.CreateTools(policy).ToList();

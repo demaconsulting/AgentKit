@@ -309,11 +309,11 @@ public class PathPolicyTests
     [Fact]
     public void PathPolicy_TryResolveWrite_ReadableButNotWritablePath_ReturnsDenial()
     {
-        // Arrange: reads are unrestricted, writes confined to the root
+        // Arrange: reads are wide (a read-only grant over the whole fixture), writes confined to the root
         using var fixture = new TempDirectoryFixture();
         var policy = new PathPolicy(
             fixture.Root,
-            [PathRule.Unrestricted(AccessLevel.ReadOnly), PathRule.ReadWrite(fixture.Root)]);
+            [PathRule.ReadOnly(Path.GetDirectoryName(fixture.Root)!), PathRule.ReadWrite(fixture.Root)]);
         var requested = TempDirectoryFixture.WriteFile(fixture.Outside, "readable.txt", "content");
 
         // Act: read and then attempt to write the same outside location
@@ -342,7 +342,7 @@ public class PathPolicyTests
     {
         // Act & Assert: the library will not anchor relative paths at a value nobody supplied
         Assert.ThrowsAny<ArgumentException>(
-            () => new PathPolicy(workingDirectory!, [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            () => PathPolicy.Unrestricted(workingDirectory!, AccessLevel.ReadWrite));
     }
 
     /// <summary>
@@ -392,7 +392,7 @@ public class PathPolicyTests
     {
         // Arrange & Act: construct a policy without stating any ceilings
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
 
         // Assert: the shared default instance, not a copy of it
         Assert.Same(ToolLimits.Default, policy.Limits);
@@ -409,8 +409,8 @@ public class PathPolicyTests
         var limits = new ToolLimits(maxBinaryBytes: 1024);
 
         // Act: construct a policy carrying those ceilings
-        var policy = new PathPolicy(
-            fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)], limits);
+        var policy = PathPolicy.Unrestricted(
+            fixture.Root, AccessLevel.ReadWrite, limits: limits);
 
         // Assert: the tools this policy governs observe the host's budget
         Assert.Same(limits, policy.Limits);
@@ -425,7 +425,7 @@ public class PathPolicyTests
         // Act & Assert: ceilings are required whenever they are stated explicitly
         using var fixture = new TempDirectoryFixture();
         Assert.Throws<ArgumentNullException>(
-            () => new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)], null!));
+            () => new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root)], null!));
     }
 
     /// <summary>
@@ -656,24 +656,27 @@ public class PathPolicyTests
     }
 
     /// <summary>
-    ///     Proves that discovery roots list one location per grant, substituting the working directory
-    ///     for an unrestricted grant.
+    ///     Proves that discovery roots list one location per grant, and that a level-1 policy, which has
+    ///     no roots, lists the working directory instead.
     /// </summary>
     [Fact]
     public void PathPolicy_DiscoveryRoots_ListOneLocationPerGrant()
     {
-        // Arrange: a rooted grant and an unrestricted grant
+        // Arrange: a rooted policy with two grants, and a level-1 policy
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(
+        var rooted = new PathPolicy(
             fixture.Root,
-            [PathRule.ReadWrite(fixture.Root), PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+            [PathRule.ReadWrite(fixture.Root), PathRule.ReadOnly(fixture.Outside)]);
+        var unrestricted = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadOnly);
 
-        // Act: enumerate the discovery roots
-        var roots = policy.DiscoveryRoots();
+        // Act: enumerate the discovery roots of each
+        var rootedRoots = rooted.DiscoveryRoots();
+        var unrestrictedRoots = unrestricted.DiscoveryRoots();
 
-        // Assert: the rooted grant's location, and the anchor standing in for the unrestricted one
-        Assert.Contains(RealPathResolver.Resolve(fixture.Root), roots);
-        Assert.Contains(policy.WorkingDirectory, roots);
+        // Assert: one location per rooted grant, and the anchor standing in for the unrestricted one
+        Assert.Contains(RealPathResolver.Resolve(fixture.Root), rootedRoots);
+        Assert.Contains(RealPathResolver.Resolve(fixture.Outside), rootedRoots);
+        Assert.Equal([unrestricted.WorkingDirectory], unrestrictedRoots);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1146,144 +1149,6 @@ public class PathPolicyTests
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Enumeration (unchanged single-decision filtering).
-    // ---------------------------------------------------------------------------------------------
-
-    /// <summary>
-    ///     Proves that enumeration lists permitted files at any depth.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_PermittedFiles_AreListed()
-    {
-        // Arrange: two contained files, one of them nested
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "nested"), "deep.txt", "deep");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the permitted subtree
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: every permitted file appears, at any depth
-        Assert.Contains("top.txt", files);
-        Assert.Contains("deep.txt", files);
-    }
-
-    /// <summary>
-    ///     Proves that a dot-prefixed file the platform reports as hidden still appears in a
-    ///     listing.
-    /// </summary>
-    /// <remarks>
-    ///     On Unix, .NET derives <see cref="FileAttributes.Hidden"/> from a leading dot, so the
-    ///     <see cref="EnumerationOptions"/> default of skipping hidden entries would drop
-    ///     <c>.gitignore</c>, <c>.github</c> and everything beneath a dot-prefixed directory from
-    ///     every listing while leaving them readable and writable by direct path. Windows does not
-    ///     derive the attribute from the name, so the attribute is set explicitly there to state
-    ///     the same scenario on both platforms. Excluding a name is the author's decision, made
-    ///     through a grant's deny patterns.
-    /// </remarks>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_HiddenDotPrefixedFile_IsListed()
-    {
-        // Arrange: a dot-prefixed file the platform reports as hidden
-        using var fixture = new TempDirectoryFixture();
-        var dotFile = TempDirectoryFixture.WriteFile(fixture.Root, ".gitignore", "bin/");
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(dotFile, File.GetAttributes(dotFile) | FileAttributes.Hidden);
-        }
-
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the permitted subtree
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: discovery reports what direct access would permit, hidden or not
-        Assert.Contains(".gitignore", files);
-    }
-
-    /// <summary>
-    ///     Proves that a file matching a grant's deny pattern is excluded from a listing, so a
-    ///     name the operator withheld is not advertised by discovery.
-    /// </summary>
-    /// <remarks>
-    ///     The excluded file lies inside the permitted location, so only the per-candidate read
-    ///     decision can keep it out of the listing: a containment check alone would admit it.
-    /// </remarks>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed()
-    {
-        // Arrange: a grant over one location that withholds a protected pattern, holding one
-        // ordinary file and one file matching that pattern
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "notes.txt", "notes");
-        TempDirectoryFixture.WriteFile(fixture.Root, "secret.pem", "key-material");
-        var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.pem"])]);
-
-        // Act: enumerate the permitted location
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the listing shows what a read would permit and nothing a read would refuse
-        Assert.Contains("notes.txt", files);
-        Assert.DoesNotContain("secret.pem", files);
-    }
-
-    /// <summary>
-    ///     Proves that enumerating a refused directory returns nothing rather than throwing.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_DeniedDirectory_ReturnsEmpty()
-    {
-        // Arrange: a populated directory outside the permitted location
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Outside, "secret.txt", "outside-content");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the directory outside the permitted location
-        var files = policy.EnumerateFiles(fixture.Outside, "*");
-
-        // Assert: an empty listing, with no exception
-        Assert.Empty(files);
-    }
-
-    /// <summary>
-    ///     Proves that an omitted directory enumerates the working directory.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_OmittedDirectory_ListsTheAnchor()
-    {
-        // Arrange: a working directory holding one file
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate with no directory supplied
-        var files = policy.EnumerateFiles(null, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the working directory is what "no directory" means
-        Assert.Contains("top.txt", files);
-    }
-
-    /// <summary>
-    ///     Proves that a relative directory enumerates that directory beneath the anchor.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_RelativeDirectory_ListsThatDirectory()
-    {
-        // Arrange: one file in a subdirectory and one outside it but still in the workspace
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "sub"), "deep.txt", "deep");
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the subdirectory by its relative name
-        var files = policy.EnumerateFiles("sub", "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the named subdirectory, not the whole workspace
-        Assert.Equal(["deep.txt"], files);
-    }
-
-    // ---------------------------------------------------------------------------------------------
     // Whole-policy write visibility: the question a pack asks before it has any path to test.
     // ---------------------------------------------------------------------------------------------
 
@@ -1359,7 +1224,7 @@ public class PathPolicyTests
     {
         // Arrange: a grant with no root that permits reading and writing anywhere
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
 
         // Act: ask the whole-policy write question
         var writable = policy.AnyLocationIsWritable;

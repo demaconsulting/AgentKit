@@ -19,7 +19,7 @@ public class DiagramTests
     public void Diagram_Family_ComposedThroughBuilder_PublishesBothTools()
     {
         // Arrange: a vision host with the family attached
-        var builder = new ToolPackBuilder(new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]))
+        var builder = new ToolPackBuilder(PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite))
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(DiagramPack.For(HostCapabilities.Vision));
 
@@ -64,7 +64,7 @@ public class DiagramTests
     public async Task Diagram_DrawFixRedraw_BrokenSource_NamesAServedTopicAndTheFixDraws()
     {
         // Arrange: the family on a vision host
-        var tools = new ToolPackBuilder(new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]))
+        var tools = new ToolPackBuilder(PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly))
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new DiagramPack())
             .Build();
@@ -100,7 +100,7 @@ public class DiagramTests
     {
         // Arrange: the help tool of a default pack
         var help = new DiagramPack()
-            .CreateTools(new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]))
+            .CreateTools(PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly))
             .Single(tool => tool.Name == DiagramHelpTool.ToolName);
 
         // Act: read the index, then a language, then a diagram type

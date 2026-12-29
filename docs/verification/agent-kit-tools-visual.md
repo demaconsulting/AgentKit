@@ -56,8 +56,8 @@ a simulated file system would prove only that the simulation was written consist
 **Test**: `AgentKitToolsVisual_SystemComposition_EmptyBuilder_ContributesNoTools`
 
 Verifies that the package composes through the AgentKitCore pack contract and that a composition
-to which no family has been attached contributes no tools. Constructs a real access policy from one
-unrestricted rule, builds a `ToolPackBuilder` governed by that policy without adding any family,
+to which no family has been attached contributes no tools. Constructs a real access policy through
+`PathPolicy.Unrestricted`, builds a `ToolPackBuilder` governed by that policy without adding any family,
 and asserts the resulting tool list is empty. This test is also the evidence for the platform and
 framework requirements, filtered by the operating system and runtime the result came from.
 
@@ -134,7 +134,9 @@ embedding a picture by a different route: one inside the grant, one by a parent-
 by an absolute path outside the grant, and one through a directory link inside the grant pointing
 outside it. Asserts `image_view` draws the first and reports each of the other three as a
 `file-access-denied` failure, so the access policy reaches every file a render opens, whichever way
-the document names it.
+the document names it. The policy is at the default level 3, where a link is refused outright; what levels 2 and 1 do
+with a link, and the same property for every reference format, is verified in *ImageViewTool Unit Verification
+Design* and *DiagramRenderTool Unit Verification Design*.
 
 ### Referenced Files: A File Inline Diagram Source References Outside the Grants Is Never Drawn
 

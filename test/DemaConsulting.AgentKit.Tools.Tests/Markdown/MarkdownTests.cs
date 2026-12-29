@@ -23,7 +23,7 @@ public class MarkdownTests
     [Fact]
     public void Markdown_Family_ComposedThroughBuilder_PublishesTheOutlineTool()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new MarkdownPack()).Build();
 
         Assert.Single(tools);
@@ -36,7 +36,7 @@ public class MarkdownTests
     [Fact]
     public void Markdown_Family_EveryTool_CarriesAValidatedNameAndDescription()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new MarkdownPack()).Build();
 
         Assert.All(tools, tool =>

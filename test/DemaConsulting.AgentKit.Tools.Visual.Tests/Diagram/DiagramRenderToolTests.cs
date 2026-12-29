@@ -43,7 +43,7 @@ public class DiagramRenderToolTests
     public void DiagramRenderTool_Create_EachPreview_DescribesItsOwnResult()
     {
         // Arrange: the parts a pack supplies
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var renderer = new VisualRenderer(VisualOptions.Default);
         string[] formats = ["mermaid", "svg"];
         var catalog = DiagramHelpTool.CatalogFor(formats);
@@ -252,7 +252,7 @@ public class DiagramRenderToolTests
 
     /// <summary>
     ///     Proves a reference outside the grant fails the render, naming no host path, and a relative
-    ///     reference fails closed when the working directory may not be read.
+    ///     reference is refused the same way when the working directory may not be read.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
@@ -271,14 +271,15 @@ public class DiagramRenderToolTests
         var escape = await InvokeAsync(granted, new() { ["format"] = "svg", ["source"] = RenderSamples.SvgWithImage("../outside/secret.png") });
         var closed = await InvokeAsync(ungranted, new() { ["format"] = "svg", ["source"] = RenderSamples.SvgWithImage("beside.png") });
 
-        // Assert: neither picture is drawn - the escape fails the render naming no host path, and the
-        // unresolvable reference is left out with a note saying so
+        // Assert: neither picture is drawn - the escape and the reference beside an ungranted working
+        // directory both fail the render, naming no host path
         var escapeText = Assert.IsType<string>(escape);
         Assert.StartsWith("Render failed (file-access-denied", escapeText, StringComparison.Ordinal);
         Assert.Contains("Help: diagram_help topic 'svg/diagnostics'.", escapeText, StringComparison.Ordinal);
         Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/'), escapeText, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("svg-image-unresolved", Caption(closed), StringComparison.Ordinal);
-        Assert.Contains("'beside.png' was not drawn", Caption(closed), StringComparison.Ordinal);
+        var closedText = Assert.IsType<string>(closed);
+        Assert.StartsWith("Render failed (file-access-denied", closedText, StringComparison.Ordinal);
+        Assert.DoesNotContain(Path.GetTempPath().TrimEnd('\\', '/'), closedText, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -316,8 +317,8 @@ public class DiagramRenderToolTests
     {
         // Arrange: one policy whose read ceiling the source exceeds, one whose binary ceiling the
         // picture exceeds
-        var smallRead = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)], new ToolLimits(maxReadBytes: 64));
-        var smallBinary = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)], new ToolLimits(maxBinaryBytes: 1000));
+        var smallRead = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly, limits: new ToolLimits(maxReadBytes: 64));
+        var smallBinary = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly, limits: new ToolLimits(maxBinaryBytes: 1000));
 
         // Act: draw the same SVG under each
         var source = Assert.IsType<string>(await InvokeAsync(CreateTool(DiagramPreview.Image, smallRead), new() { ["format"] = "svg", ["source"] = RenderSamples.Svg }));
@@ -433,7 +434,7 @@ public class DiagramRenderToolTests
         // Arrange: a 100-millisecond timeout and a model that loops far longer than that
         var tool = CreateTool(
             DiagramPreview.Image,
-            new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)], new ToolLimits(maxReadBytes: 1024 * 1024)),
+            PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly, limits: new ToolLimits(maxReadBytes: 1024 * 1024)),
             options: new VisualOptions { RenderTimeout = TimeSpan.FromMilliseconds(100) });
 
         // Act: draw it
@@ -473,7 +474,7 @@ public class DiagramRenderToolTests
     /// <returns>The policy.</returns>
     private static PathPolicy ReadOnlyTempPolicy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
     }
 
     /// <summary>

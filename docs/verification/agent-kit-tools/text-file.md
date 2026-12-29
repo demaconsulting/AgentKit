@@ -20,6 +20,13 @@ The boundary the subsystem is exercised at is deliberately the composed tool lis
 units' internal factories, because that list is what an application actually attaches. A tool that
 could not be reached that way would not be reachable by an agent either.
 
+Link confinement is the one property of the family that is decided by the file system and the policy's security level
+rather than by the text of a path. The family-level scenarios run every read through the composed list under
+real policies; the confinement of a link, a hard link and a protected real name is verified for each read tool under
+all three levels in *TextFileReadTool Unit Verification Design*, *TextFileSearchTool Unit Verification Design* and
+*TextFileCopyLinesTool Unit Verification Design*, with the shared unit scenarios in *PathAccess Unit Verification
+Design*. The editing tools (write, create, replace, cut-lines and paste-lines) are still decided lexically.
+
 Subsystem tests reside in `TextFile/TextFileTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Tests` project.
 

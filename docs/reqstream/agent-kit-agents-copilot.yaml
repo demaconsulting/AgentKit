@@ -482,6 +482,7 @@ sections:
           - AgentKitAgentsCopilot-CopilotSignIn-KeepsTheHostWithTheSource
           - AgentKitAgentsCopilot-CopilotSignIn-RefusesAnInvalidEnvironmentHost
           - AgentKitAgentsCopilot-CopilotSignIn-ReusesTheCopilotCliSignIn
+          - AgentKitAgentsCopilot-CopilotSignIn-HomeIdentity
           - AgentKitAgentsCopilot-CopilotSignIn-SharesOnlyTheAccountEntry
           - AgentKitAgentsCopilot-CopilotSignIn-FallsThroughOnFailure
           - AgentKitAgentsCopilot-CopilotSignIn-AsksTheHostsTokenProvider
@@ -491,6 +492,7 @@ sections:
           - AgentKitAgentsCopilot-CopilotRuntime-OffersOnlyNeutralOptions
           - AgentKitAgentsCopilot-CopilotTurnChannel-AppliesTheHostsTokenProvider
           - AgentKit-OTS-MicrosoftCopilotSDK-GitHubAuthentication
+          - AgentKit-OTS-FileScope-Identity
         tests:
           - AgentKitAgentsCopilot_Runtime_SignIn_FollowsTheSourceOrderWithTheSourcesHost
 

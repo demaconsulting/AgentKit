@@ -18,10 +18,10 @@ sections:
           reading as contained, so the decision must be made on the normalized location rather
           than on the requested string. A relative path is made absolute against the working
           directory first, so that the same normalization and the same containment decision apply
-          whether the agent wrote a bare file name or a fully qualified one. Containment is a
-          decision about paths only: a symbolic link, junction or mount is neither followed nor
-          detected, so a path that leaves a permitted location through one is judged as it is
-          spelled.
+          whether the agent wrote a bare file name or a fully qualified one. The decision on the
+          written path is a decision about the path alone: a link is not followed by it, and what a
+          link leads to is the file system's decision on the file actually opened, made at the
+          security level of the policy (see AgentKitCore-PathContainment-LinksByLevel).
         children:
           - AgentKitCore-RealPathResolver-Normalization
           - AgentKitCore-RealPathResolver-NonExistentPath
@@ -32,6 +32,101 @@ sections:
           - AgentKitCore-PathPolicy-RelativePathAgainstWorkingDirectory
         tests:
           - AgentKitCore_SystemPathContainment_RelativeEscape_IsDenied
+
+      - id: AgentKitCore-PathContainment-LinksByLevel
+        title: >-
+          The library shall confine every file a read opens to the granted locations at one of
+          three security levels chosen once per policy - level 1 follows links and has no granted
+          locations, level 2 follows a link only to another granted location, level 3 refuses every
+          link and is the default - shall refuse a hard-linked file at levels 2 and 3 unless the
+          host allows it, and shall let a sub-agent be only stricter than its parent.
+        tags: [system, security]
+        justification: |
+          A path that reads as contained can leave a granted location through a symbolic link, a
+          junction or a mount, and a model that can create files can make one. Judging the path as
+          written cannot see it, so the file system judges the file actually opened. How strictly it
+          judges is one decision per agent, not one per tool: level 3, the default, treats every
+          link as an escape; level 2 follows a link only where it stays among the granted locations;
+          level 1 is for a host that runs as the user on their own files and has no locations at
+          all. A hard link has no path that points outside a location, so a file with more than one
+          hard link is refused unless the host opts in. A host that delegates work to a sub-agent
+          must be able to rely on the child never being looser than the parent, so the setting is
+          comparable and the child may only be stricter. The file-system behavior this relies on is
+          an off-the-shelf library's; its OTS requirements are linked here, see OTS Integration
+          Design (docs/design/ots.md). The write side of the tools is not yet confined this way.
+        children:
+          - AgentKitCore-PathSecurity-Default
+          - AgentKitCore-PathSecurity-Levels
+          - AgentKitCore-PathSecurity-Level1HasNoRoots
+          - AgentKitCore-PathSecurity-StricterOnly
+          - AgentKitCore-PathPolicy-SecurityLevel
+          - AgentKitCore-PathPolicy-UnrestrictedFactory
+          - AgentKitCore-PathAccess-PlainPathsRead
+          - AgentKitCore-PathAccess-ContainedRead
+          - AgentKitCore-PathAccess-LinksByLevel
+          - AgentKitCore-PathAccess-WithinFollowsToGrant
+          - AgentKitCore-PathAccess-HardLinks
+          - AgentKitCore-PathAccess-UnrestrictedRead
+          - AgentKit-OTS-FileScope-ContainedRead
+          - AgentKit-OTS-FileScope-LinkModes
+          - AgentKit-OTS-FileScope-HardLinks
+          - AgentKit-OTS-FileScope-UnrestrictedRead
+
+      - id: AgentKitCore-PathContainment-DeniedNamesOnRealPath
+        title: >-
+          The library shall refuse to read a file whose real location, after a link was followed,
+          carries a denied pattern of the grant it lies under, so a link cannot give a protected
+          file a second name.
+        tags: [system, security]
+        justification: |
+          Denied patterns keep credential files and repository metadata out of a location an agent
+          is otherwise allowed to read. A link gives such a file another name, and a pattern judged
+          on the name as written would protect nothing against it. The pattern is therefore applied
+          again to the real location of the file actually opened, below the real location of the
+          grant, and only ever narrows what the security level allows.
+        children:
+          - AgentKitCore-PathAccess-DenyOnRealPath
+          - AgentKitCore-PathRule-DenyPatterns
+
+      - id: AgentKitCore-PathContainment-RefusalsStateTheFix
+        title: >-
+          The library shall state in a refusal of a link, a hard-linked file, a location that does
+          not exist yet or a location with reduced guarantees how the refusal is resolved, shall say
+          so without a host absolute path, and shall refuse a location it cannot check as strictly
+          (a network share, a FAT file system or one not known to be local) unless the host accepts
+          it.
+        tags: [system, security]
+        justification: |
+          A confinement that refuses without saying why leaves a model retrying variations of the
+          same path and an operator guessing at the setting to change. The cause differs by level
+          and so does the fix, so each refusal names the link as the model wrote it and the single
+          setting that resolves it. The transcript a refusal joins leaves the host, so it never
+          carries an absolute path. A location whose checks are weaker is refused by default because
+          confinement that silently degrades on a mounted share would be believed to hold; accepting
+          it is an explicit, named opt-in.
+        children:
+          - AgentKitCore-PathAccess-RefusalAdvice
+          - AgentKitCore-PathAccess-RefusalDisclosesNoHostPath
+          - AgentKitCore-PathAccess-MissingRoot
+          - AgentKitCore-PathAccess-ReducedGuarantees
+          - AgentKitCore-PathAccess-NotFoundAndNotAFile
+
+      - id: AgentKitCore-PathContainment-ReferencesSameDecision
+        title: >-
+          The library shall let the files a document refers to be read under the same grants,
+          security level and denied patterns as a direct read, stating a refusal in the same words.
+        tags: [system, security]
+        justification: |
+          A tool that draws a diagram or a picture reads files the document names: an image inside
+          a vector drawing, an include in a diagram source. A library the tool calls reads them, so
+          they are a read by the agent even though no tool argument names them. Handing that library
+          a resolver built from the policy means a model cannot reach through a document what it may
+          not reach directly, and a refusal is as informative as a direct one. The off-the-shelf
+          resolver contract this relies on is linked as an OTS requirement, see OTS Integration
+          Design (docs/design/ots.md).
+        children:
+          - AgentKitCore-PathAccess-ResolverReferences
+          - AgentKit-OTS-FileScope-ResolverReferences
 
       - id: AgentKitCore-PathAccess-WorkspaceBase
         title: >-
@@ -71,16 +166,18 @@ sections:
           its existence and invites the agent to request it, so enumeration must reach the same
           conclusion as direct access rather than applying a weaker check of its own.
         children:
-          - AgentKitCore-PathPolicy-EnumerationFiltered
+          - AgentKitCore-PathAccess-EnumerationFiltered
+          - AgentKitCore-PathAccess-EnumerationNeverEntersLinks
         tests:
           - AgentKitCore_SystemPathContainment_Enumeration_ListsOnlyPermittedFiles
 
       - id: AgentKitCore-PathAccess-IndependentReadWrite
         title: >-
           The library shall permit read access and write access to be expressed independently as
-          grants, each either unrestricted or confined to a location, each carrying an access
-          level that is permission only, and each with its own denied patterns, and shall report
-          whether the resulting configuration permits writing anywhere at all.
+          grants, each confined to a location, each carrying an access level that is permission
+          only, and each with its own denied patterns, shall offer a policy that trusts the whole
+          file system at a stated access level, and shall report whether the resulting
+          configuration permits writing anywhere at all.
         tags: [system]
         justification: |
           A development assistant is commonly expected to read widely across a machine while
@@ -97,6 +194,7 @@ sections:
         children:
           - AgentKitCore-PathRule-AccessLevel
           - AgentKitCore-PathRule-Unrestricted
+          - AgentKitCore-PathPolicy-UnrestrictedFactory
           - AgentKitCore-PathRule-Rooted
           - AgentKitCore-PathRule-DenyPatterns
           - AgentKitCore-PathRule-RejectInvalidRule

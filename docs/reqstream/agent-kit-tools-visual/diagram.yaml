@@ -101,6 +101,7 @@ sections:
               - AgentKitToolsVisual-Diagram-RenderTool-RefusesMalformedRequests
               - AgentKitToolsVisual-Diagram-RenderTool-ObservesCeilings
               - AgentKitToolsVisual-Diagram-RenderTool-InlineReferencesConfined
+              - AgentKitToolsVisual-Diagram-RenderTool-ReferencesFollowTheLevel
               - AgentKitToolsVisual-Diagram-RenderTool-SaveAs
               - AgentKitToolsVisual-Diagram-RenderTool-SaveAsCheckedFirst
               - AgentKitToolsVisual-Diagram-RenderTool-Timeout

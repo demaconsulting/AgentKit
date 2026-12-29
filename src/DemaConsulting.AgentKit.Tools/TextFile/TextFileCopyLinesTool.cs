@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Security;
+using System.Text;
 using DemaConsulting.AgentKit.Core;
 using Microsoft.Extensions.AI;
 
@@ -34,7 +35,7 @@ namespace DemaConsulting.AgentKit.Tools.TextFile;
 ///     as the composition.
 ///     </para>
 ///     <para>
-///     <b>This tool consults <see cref="PathPolicy.TryResolveRead"/> and nothing else</b> — the
+///     <b>This tool makes the read decision (<see cref="PathAccess.TryOpenRead"/>) and nothing else</b> — the
 ///     deliberate inverse of cut's write decision. A copy performs no mutation of the source, so it
 ///     does to the source exactly what <see cref="TextFileReadTool"/> does: it reads bytes.
 ///     Requiring the write decision would wrongly refuse a legitimate copy from a read-only grant
@@ -160,30 +161,24 @@ public static class TextFileCopyLinesTool
         }
 
         // The read decision alone — the deliberate inverse of cut's write decision. A copy mutates
-        // nothing, so it does to the source exactly what a read does; the paste side enforces the
-        // write decision on the destination.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // nothing, so it does to the source exactly what a read does (the lexical check, then the
+        // file system's confinement of the file opened); the paste side enforces the write decision
+        // on the destination.
+        using var access = policy.Open();
+        if (!access.TryOpenRead(path, out var file, out var refusal))
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
+            // A directory and a missing file are reported with this tool's own plain facts.
+            return refusal.ToResult(FileNotFound, PathIsDirectory);
         }
 
-        // Reading a directory is not a meaningful operation.
-        if (Directory.Exists(realPath))
+        using (file)
         {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
+            var slot = string.IsNullOrWhiteSpace(name) ? TextFileLineBuffers.DefaultSlot : name;
+
+            return await CopyPermittedFileAsync(
+                buffers, path, file, startLine, endLine, slot, cancellationToken)
+                .ConfigureAwait(false);
         }
-
-        // A missing file is reported rather than created.
-        if (!System.IO.File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        var slot = string.IsNullOrWhiteSpace(name) ? TextFileLineBuffers.DefaultSlot : name;
-
-        return await CopyPermittedFileAsync(
-            buffers, path, realPath, startLine, endLine, slot, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -192,7 +187,7 @@ public static class TextFileCopyLinesTool
     /// </summary>
     /// <param name="buffers">The cut/paste buffer to capture into.</param>
     /// <param name="path">The path the model requested, echoed in the confirmation.</param>
-    /// <param name="realPath">The real location the policy permitted.</param>
+    /// <param name="file">The opened, permitted file whose content is copied.</param>
     /// <param name="startLine">The 1-based first line to copy.</param>
     /// <param name="endLine">The 1-based last line to copy.</param>
     /// <param name="slot">The buffer slot to capture into.</param>
@@ -201,7 +196,7 @@ public static class TextFileCopyLinesTool
     private static async Task<object> CopyPermittedFileAsync(
         TextFileLineBuffers buffers,
         string path,
-        string realPath,
+        PathFile file,
         int startLine,
         int endLine,
         string slot,
@@ -209,8 +204,12 @@ public static class TextFileCopyLinesTool
     {
         try
         {
-            var text = await System.IO.File.ReadAllTextAsync(realPath, cancellationToken)
-                .ConfigureAwait(false);
+            using var reader = new StreamReader(
+                file.Stream,
+                Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true,
+                leaveOpen: true);
+            var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
             var lines = TextLines.Split(text);
             var total = lines.Count;
@@ -241,13 +240,19 @@ public static class TextFileCopyLinesTool
             var reportedPath = TextLines.ToForwardSlash(path);
 
             var count = end - startLine + 1;
-            return ToolResult.Text(
+            var confirmation =
                 "Copied " + count.ToString(CultureInfo.InvariantCulture) + " lines ("
                 + startLine.ToString(CultureInfo.InvariantCulture) + "-"
                 + end.ToString(CultureInfo.InvariantCulture) + ") into buffer '" + slot
                 + "'. " + reportedPath + " is unchanged."
                 + " First: " + TextLines.Content(lines[startLine - 1])
-                + " Last: " + TextLines.Content(lines[end - 1]));
+                + " Last: " + TextLines.Content(lines[end - 1]);
+
+            // The confirmation echoes content read from the file, so a read under reduced guarantees
+            // is marked with the same fixed note line the other read tools end with.
+            return ToolResult.Text(file.ReducedGuarantees
+                ? confirmation + "\n" + PathFile.ReducedGuaranteesNote
+                : confirmation);
         }
         catch (Exception exception) when (IsAccessFailure(exception))
         {

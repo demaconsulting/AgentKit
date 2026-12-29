@@ -48,21 +48,40 @@ internal static class TextFileBinaryGuard
         long length,
         CancellationToken cancellationToken)
     {
-        var window = new byte[SniffByteCount];
-        int count;
-
-        await using (var stream = new FileStream(
+        await using var stream = new FileStream(
             realPath,
             FileMode.Open,
             FileAccess.Read,
             FileShare.Read,
             bufferSize: SniffByteCount,
-            useAsync: true))
-        {
-            count = await stream
-                .ReadAtLeastAsync(window, window.Length, throwOnEndOfStream: false, cancellationToken)
-                .ConfigureAwait(false);
-        }
+            useAsync: true);
+
+        return await IsBinaryAsync(stream, length, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Determines whether an already-open file's content is binary rather than text, by sniffing
+    ///     a leading window, and leaves the stream positioned at its start.
+    /// </summary>
+    /// <param name="stream">The seekable stream of the permitted file, at its start.</param>
+    /// <param name="length">The file's already-known length.</param>
+    /// <param name="cancellationToken">A token that cancels the sniff read.</param>
+    /// <returns>
+    ///     <see langword="true"/> when the leading window indicates binary content; otherwise
+    ///     <see langword="false"/>.
+    /// </returns>
+    internal static async Task<bool> IsBinaryAsync(
+        Stream stream,
+        long length,
+        CancellationToken cancellationToken)
+    {
+        var window = new byte[SniffByteCount];
+        var count = await stream
+            .ReadAtLeastAsync(window, window.Length, throwOnEndOfStream: false, cancellationToken)
+            .ConfigureAwait(false);
+
+        // The caller reads the file from its start next, so the sniff must not consume it.
+        stream.Seek(0, SeekOrigin.Begin);
 
         // A recognized byte-order mark is text; this must precede the NUL rule, which UTF-16 and
         // UTF-32 text would otherwise trip.

@@ -163,30 +163,41 @@ sections:
               - PathPolicy_TryResolveRead_PermittedPath_ReturnsRealPath
               - PathPolicy_TryResolveWrite_BareFileName_ResolvesBeneathTheAnchor
 
-          - id: AgentKitCore-PathPolicy-EnumerationFiltered
+          - id: AgentKitCore-PathPolicy-SecurityLevel
             title: >-
-              A path policy shall exclude from directory enumeration every file whose location it
-              would deny, shall list every file it would permit — including a file the platform
-              reports as hidden — and shall enumerate its working directory when no directory is
-              named.
+              A path policy shall carry one security setting for the whole policy, level 3 unless
+              another is stated, and shall open the read access of a tool call at that level.
+            tags: [security]
             justification: |
-              Listing is how an agent discovers what it may work on. A listing that is broader than
-              what access permits discloses files the operator withheld; one that is narrower hides
-              work the agent was asked to do, and a model that cannot see a file it may still write
-              is invited to invent a path and write to the wrong target. On Unix the platform
-              reports every dot-prefixed name as hidden, so excluding hidden entries would silently
-              withhold `.github`, `.gitignore` and everything beneath a dot-prefixed directory;
-              excluding a name is the author's decision, made through a grant's deny patterns. A
-              request naming no directory is the first question an agent asks about a workspace it
-              has not seen, and answering it with the working directory is what keeps that question
-              from becoming a refusal.
+              How links, hard-linked files and weaker file systems are treated is one decision for
+              the agent, not one per grant or per tool: an operator asks "can this agent read
+              through a link?" once and expects one answer. The policy therefore carries the
+              setting, defaults it to the strictest level so a host that never states one is
+              protected, and applies it to the read access it opens for each tool call, so every
+              read tool observes the same level without a setting of its own.
             tests:
-              - PathPolicy_EnumerateFiles_PermittedFiles_AreListed
-              - PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed
-              - PathPolicy_EnumerateFiles_HiddenDotPrefixedFile_IsListed
-              - PathPolicy_EnumerateFiles_DeniedDirectory_ReturnsEmpty
-              - PathPolicy_EnumerateFiles_OmittedDirectory_ListsTheAnchor
-              - PathPolicy_EnumerateFiles_RelativeDirectory_ListsThatDirectory
+              - PathSecurity_Policy_ContainedLevels_AreCarriedByThePolicy
+              - PathSecurity_Policy_NoSecurityStated_IsTheDefault
+              - PathAccess_Open_PolicySecurity_IsPassedToTheScope
+
+          - id: AgentKitCore-PathPolicy-UnrestrictedFactory
+            title: >-
+              A path policy shall be creatable as unrestricted (level 1) at a stated access level,
+              permitting any location not matched by its denied patterns and following links, and
+              carrying the working directory, denied patterns and ceilings it was given.
+            tags: [security]
+            justification: |
+              Reading widely is a legitimate configuration for a development assistant that runs as
+              the user on their own files and must consult documentation and dependencies outside
+              its working directory. The access level is explicit because it carries the same
+              permission-only meaning as for a rooted grant, and the denied patterns remain
+              available because wide access does not have to mean unconditional access. Level 1 is
+              a property of the whole policy, so it is created as a policy rather than composed
+              from grants.
+            tests:
+              - PathSecurity_Unrestricted_CarriesAccessPatternsAndLimits
+              - PathSecurity_Unrestricted_DefaultsAndGuards
+              - PathAccess_Open_UnrestrictedPolicy_IsAFollowingReadOnlyScopeWithoutRoots
 
           - id: AgentKitCore-PathPolicy-DenialResult
             title: >-
@@ -281,10 +292,10 @@ sections:
           - id: AgentKitCore-PathPolicy-DiscoveryLocations
             title: >-
               A path policy shall report the distinct locations a discovery listing enumerates, one
-              per grant, substituting the working directory for an unrestricted grant.
+              per grant, substituting the working directory for an unrestricted (level 1) policy.
             justification: |
               A discovery listing — one made with no directory named — covers every location the
-              agent may read. A rooted grant contributes its location; an unrestricted grant, having
+              agent may read. A rooted grant contributes its location; an unrestricted policy, having
               no bounded location to walk, contributes the working directory so the anchor's contents
               are still shown. Reporting the locations once, deduplicated, lets a listing group each
               under a single absolute header without duplicating the grant model.

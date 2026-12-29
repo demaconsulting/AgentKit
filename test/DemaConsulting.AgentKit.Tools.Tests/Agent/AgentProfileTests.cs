@@ -1,5 +1,6 @@
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.Agent;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Tools.Tests.Agent;
 
@@ -117,10 +118,39 @@ public class AgentProfileTests
 
         // Act: mutate the sources after registration
         tools.Add("text_file_create");
-        grants.Add(PathRule.Unrestricted(AccessLevel.ReadWrite));
+        grants.Add(PathRule.ReadWrite(Path.GetTempPath()));
 
         // Assert: the profile is unchanged
         Assert.Single(profile.Tools);
         Assert.Single(profile.Grants);
+    }
+
+    /// <summary>
+    ///     Proves a profile states no security level unless one is given, so it inherits its parent's.
+    /// </summary>
+    [Fact]
+    public void AgentProfile_Constructor_NoSecurity_SecurityIsNull()
+    {
+        // Arrange / Act: register a profile without a security level
+        var profile = new AgentProfile("reviewer", "Review.", ["text_file_read"]);
+
+        // Assert: nothing is invented
+        Assert.Null(profile.Security);
+    }
+
+    /// <summary>
+    ///     Proves a profile keeps the security level it was given.
+    /// </summary>
+    [Fact]
+    public void AgentProfile_Constructor_Security_IsKept()
+    {
+        // Arrange: a level-2 security with hard links dropped
+        var security = new PathSecurity { LinkMode = LinkMode.Within, AllowHardLinks = false };
+
+        // Act: register a profile that states it
+        var profile = new AgentProfile("reviewer", "Review.", [], security: security);
+
+        // Assert: the stated value is carried as given
+        Assert.Same(security, profile.Security);
     }
 }

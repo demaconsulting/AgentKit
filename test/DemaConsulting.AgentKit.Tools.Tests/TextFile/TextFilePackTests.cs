@@ -53,7 +53,7 @@ public class TextFilePackTests
     public void TextFilePack_CreateTools_WriteGrantingPolicy_CreatesTheEightToolsInOrder()
     {
         var pack = new TextFilePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         var tools = pack.CreateTools(policy).ToList();
 
@@ -82,7 +82,7 @@ public class TextFilePackTests
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
         var pack = new TextFilePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: ask the pack what it publishes under that policy
         var tools = pack.CreateTools(policy).ToList();
@@ -184,7 +184,7 @@ public class TextFilePackTests
     public void TextFilePack_CreateTools_Policy_ReturnsNoNullTool()
     {
         var pack = new TextFilePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         var tools = pack.CreateTools(policy).ToList();
 
@@ -199,7 +199,7 @@ public class TextFilePackTests
     public void TextFilePack_CreateTools_EveryTool_CarriesTheFamilyPrefix()
     {
         var pack = new TextFilePack();
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         var tools = pack.CreateTools(policy).ToList();
 

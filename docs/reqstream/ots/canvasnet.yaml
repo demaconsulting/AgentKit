@@ -150,20 +150,21 @@ sections:
 
           - id: AgentKit-OTS-CanvasNet-FileAccessPolicy
             title: >-
-              CanvasNet shall consult a caller-supplied file-access policy for every file a
-              rendered document references — pictures, includes and data files, at every level —
-              judging the real path of the opened file, and draw none it refuses.
+              CanvasNet shall read every file a rendered document references — pictures, includes
+              and data files, at every level — only through a caller-supplied resource resolver, and
+              draw none it refuses.
             justification: |
-              The confinement of referenced files is AgentKit's policy, but it is enforced inside
-              the library, which opens those files itself. AgentKit's own tests refuse a
-              parent-folder escape, an absolute path, a link, a file URI and a deny-pattern match,
-              for pictures and for included and data files, and observe that none is drawn.
+              The confinement of referenced files is AgentKit's policy, but the library opens those
+              files itself, so it must ask the resolver it is given rather than the file system.
+              AgentKit's own tests hand it the resolver of the access policy and refuse a reference
+              outside every grant, one through a link, a file URI and a deny-pattern match, for
+              pictures and for included and data files, and observe that none is drawn.
             tags: [ots, security]
             tests:
-              - VisualAccess_ToFileAccess_ParentFolderEscape_IsRefused
-              - VisualAccess_ToFileAccess_LinkEscape_IsRefused
-              - VisualAccess_ToFileAccess_DenyPatternInsideTheGrant_IsRefused
-              - VisualAccess_ToFileAccess_IncludedFileOutside_IsRefused
+              - ReferenceConfinement_Render_ReferenceOutsideEveryGrant_IsRefused
+              - ReferenceConfinement_Render_LinkToOutsideTheGrant_IsRefusedAtLevels3And2AndFollowedAtLevel1
+              - ReferenceConfinement_Render_DenyPatternInsideTheGrant_IsRefused
+              - ReferenceConfinement_Render_FileUri_IsJudgedLikeAPath
 
           - id: AgentKit-OTS-CanvasNet-NoNetwork
             title: >-
@@ -174,7 +175,7 @@ sections:
               receives no request.
             tags: [ots, security]
             tests:
-              - VisualAccess_ToFileAccess_NetworkReference_IsNeverFetched
+              - ReferenceConfinement_Render_NetworkReference_IsNeverFetched
               - AgentKitToolsVisual_Rendering_NetworkReferences_AreNeverFetched
 
           - id: AgentKit-OTS-CanvasNet-PixelBudget

@@ -70,7 +70,7 @@ sections:
           - id: AgentKitTools-Agent-ApplicationAuthoredProfiles
             title: >-
               A child agent's identity — its instructions, the tools it may name, and the
-              grants it may narrow to — shall come from an AgentProfile the application
+              grants and security level it may narrow to — shall come from an AgentProfile the application
               registered, and the family shall reject a profile collection a model's selection
               could not resolve unambiguously.
             tags: [security]
@@ -119,25 +119,29 @@ sections:
 
           - id: AgentKitTools-Agent-PolicyNarrowingOnly
             title: >-
-              A profile's path grants shall only narrow the parent's policy, checked at
-              composition, and a profile that would widen the application's own composition
-              shall be rejected at the line that composed it rather than refused at a later
-              delegation.
+              A profile's path grants and security level shall only narrow the parent's policy,
+              checked at composition, and a profile that would widen the application's own
+              composition shall be rejected at the line that composed it rather than refused at a
+              later delegation.
             tags: [security]
             justification: |
               Delegation is not a route by which an agent acquires reach its operator did not
               give it. A grant reaching outside what the parent holds — a location the parent
-              cannot reach, a write where the parent holds only a read, an unrestricted grant
-              under a rooted parent, or a deny pattern the parent imposes and the profile
-              drops — is a programming error in the application's own configuration. Checking
-              at composition rather than at run time reports the mistake to the developer who
-              wrote it instead of surfacing to a model that has no way to correct it. A child
-              is a different case: it holds a narrower policy by design, so a sibling profile
-              that policy no longer covers is simply absent from the child rather than a
-              mistake anybody made.
+              cannot reach, a write where the parent holds only a read, or a deny pattern the
+              parent imposes and the profile drops — is a programming error in the application's
+              own configuration, and so is a security level looser than the parent's: a child
+              that followed a link, read a hard-linked file or accepted a weaker file system that
+              its parent refuses would reach what the operator closed. Checking at composition
+              rather than at run time reports the mistake to the developer who wrote it instead
+              of surfacing to a model that has no way to correct it. A child is a different case:
+              it holds a narrower policy by design, so a sibling profile that policy no longer
+              covers is simply absent from the child rather than a mistake anybody made.
             children:
               - AgentKitTools-Agent-Pack-PolicyNarrowingRejected
               - AgentKitTools-Agent-Pack-PolicyNarrowingAccepted
+              - AgentKitTools-Agent-Pack-StricterSecurityOnly
+              - AgentKitTools-Agent-Pack-UnrestrictedParentChildren
+              - AgentKitTools-Agent-Profile-Security
               - AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach
             tests:
               - Agent_Family_ChildTools_AreComposedForTheChild

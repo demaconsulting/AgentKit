@@ -22,7 +22,7 @@ public class FileTests
     [Fact]
     public void File_Family_ComposedThroughBuilder_PublishesTheWholeFamily()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new FilePack()).Build();
 
         Assert.Equal(7, tools.Count);
@@ -45,7 +45,7 @@ public class FileTests
     [Fact]
     public void File_Family_HostDeclaringNoCapability_StillReceivesTheFamily()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.None)
             .Add(new FilePack())

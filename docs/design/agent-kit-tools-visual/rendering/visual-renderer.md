@@ -54,8 +54,10 @@ accumulating.
 
 1. Clamp a requested width to 1..`MaxRenderSide`. Draw once: a vector source at the requested
    width, a raster at its own size. Every call sets an opaque white background, lenient drawing,
-   `MaxDecodedPixels` = `ToolLimits.MaxImagePixels`, the triangle limit, the page, the folder, the
-   file-access policy, the token, and positions when a description is asked for. A DPI is never set.
+   `MaxDecodedPixels` = `ToolLimits.MaxImagePixels`, the triangle limit, the page, the resolver
+   (`Resources`), the token, and positions when a description is asked for. The document is named by a
+   logical location, the file name of the request, so its own relative references resolve against its folder
+   through the resolver, and the file system is read only as the resolver permits. A DPI is never set.
 2. Decide whether to draw again, at most once, setting the longer side (width when wider than tall,
    otherwise height): a raster wider than a requested width is reduced to it; a picture whose longer
    side exceeds `MaxRenderSide` is drawn at that side; a vector picture with no requested width
@@ -65,7 +67,7 @@ accumulating.
 
 **Promotions to failure:**
 
-- A note with the code `image-access-denied` — an embedded picture the file-access policy refused —
+- A note with the code `image-access-denied` — an embedded picture the resolver refused —
   makes the render a `file-access-denied` failure with the detail `image-access-denied`, carrying
   every note. A picture with a hole the model cannot see the reason for would be described as
   complete.
@@ -94,7 +96,7 @@ hostile input must become a failure the model is told about, not the end of the 
 ##### WarmUpAsync(IEnumerable&lt;string&gt; formats, CancellationToken cancellationToken)
 
 Draws a small embedded sample of each named format it knows, through `RenderAsync` — so through the
-gate and the timeout — under a file-access policy that refuses every file, and discards the
+gate and the timeout — with no resolver, so no file is readable, and discards the
 results. Unknown names are ignored, and a failed sample is ignored: warming up is an optimization.
 
 ##### IsRaster(string fileName)
@@ -109,10 +111,10 @@ for the caller's own cancellation. Every other failure is an outcome.
 
 #### Dependencies
 
-`VisualOptions` for the bounds; `RenderRequest`, `RenderOutcome` and `RenderFailure`;
-`RenderErrorShaper` to classify an exception and clean a message; `VisualAccess` for the warm-up's
-names. From the CanvasNet Viewer and core: `CanvasNetViewer.Render`, `ViewerRenderOptions`,
-`ScadViewOptions`, `PositionSelection`, `ImageSourceDiagnostic`, `Surface`, `PngCodec`, `Rgba32`.
+`VisualOptions` for the bounds; `RenderRequest`, `RenderOutcome` and `RenderFailure`; `RenderErrorShaper` to classify an
+exception and clean a message; the file-scope library's `IResourceResolver` and `ContentLocation`, carried by the
+request. From the CanvasNet Viewer and core: `CanvasNetViewer.Render`, `ViewerRenderOptions`, `ScadViewOptions`,
+`PositionSelection`, `ImageSourceDiagnostic`, `Surface`, `PngCodec`, `Rgba32`.
 
 #### Callers
 

@@ -70,12 +70,72 @@ internal static class ImageAdmission
     internal const string FileUnreadable = "The requested file could not be read.";
 
     /// <summary>
-    ///     Reads a permitted file's bytes, refusing one larger than the policy's binary ceiling
+    ///     The refusal used when the requested path is a directory rather than a file.
+    /// </summary>
+    internal const string PathIsDirectory = "The requested path is a directory, not a file.";
+
+    /// <summary>
+    ///     The refusal used when the requested file does not exist.
+    /// </summary>
+    internal const string FileNotFound = "The requested file does not exist.";
+
+    /// <summary>
+    ///     Opens an input file through the call's read access, deciding its type from its name.
+    /// </summary>
+    /// <remarks>
+    ///     The policy's lexical decision and the file system's confinement of the file actually
+    ///     opened are one step here, so a refusal states how to resolve it. A directory and a
+    ///     missing file keep this family's plain wording; a missing file of an unsupported type is
+    ///     reported as the type, as it always was, because the type is judged from the name.
+    /// </remarks>
+    /// <param name="policy">The access policy whose lexical decision names a missing file.</param>
+    /// <param name="access">The read access of this call.</param>
+    /// <param name="path">The path the model requested.</param>
+    /// <param name="typeDenial">
+    ///     Judges a file name: the refusal for a type the tool cannot take, or null when it can.
+    /// </param>
+    /// <param name="file">On success, the opened file; otherwise <see langword="null"/>.</param>
+    /// <param name="denial">On failure, the refusal to return; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the input was opened and its type is supported.</returns>
+    internal static bool TryOpenInput(
+        PathPolicy policy,
+        PathAccess access,
+        string path,
+        Func<string, object?> typeDenial,
+        [NotNullWhen(true)] out PathFile? file,
+        [NotNullWhen(false)] out object? denial)
+    {
+        if (access.TryOpenRead(path, out file, out var refusal))
+        {
+            var unsupported = typeDenial(file.Path);
+            if (unsupported is null)
+            {
+                denial = null;
+                return true;
+            }
+
+            file.Dispose();
+            file = null;
+            denial = unsupported;
+            return false;
+        }
+
+        // A missing file is named by its type first when the type is not supported.
+        denial = refusal.Kind == PathRefusalKind.NotFound
+                 && policy.TryResolveRead(path, out var missing, out _)
+                 && typeDenial(missing) is { } missingType
+            ? missingType
+            : refusal.ToResult(FileNotFound, PathIsDirectory);
+        return false;
+    }
+
+    /// <summary>
+    ///     Reads an opened file's bytes, refusing one larger than the policy's binary ceiling
     ///     before any of its content is read.
     /// </summary>
     /// <remarks>
-    ///     The file is opened once and the size the ceiling is judged against is read from that
-    ///     same open handle rather than from a separate directory lookup. Judging a size and then
+    ///     The size the ceiling is judged against is read from the same open handle the bytes are
+    ///     read from, rather than from a separate directory lookup. Judging a size and then
     ///     reopening the path to read it would leave a window in which the file could grow or be
     ///     replaced, and the larger content would be loaded despite the ceiling. Exactly the
     ///     count that was validated is then read, so a file growing under the read cannot enlarge
@@ -90,7 +150,7 @@ internal static class ImageAdmission
     ///     </para>
     /// </remarks>
     /// <param name="policy">The access policy whose binary ceiling applies.</param>
-    /// <param name="realPath">The real location of the already-permitted file.</param>
+    /// <param name="file">The opened, already-permitted file.</param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
     /// <returns>
     ///     The file's bytes as a <see cref="T:System.Byte[]"/> when it was read, or a refusal
@@ -98,24 +158,14 @@ internal static class ImageAdmission
     /// </returns>
     internal static async Task<object> ReadWithinCeilingAsync(
         PathPolicy policy,
-        string realPath,
+        PathFile file,
         CancellationToken cancellationToken)
     {
         try
         {
-            // The file is opened once, and the size the ceiling is judged against is read from
-            // that same open handle rather than from a separate directory lookup.
-            await using var stream = new FileStream(
-                realPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 4096,
-                useAsync: true);
-
             // Nothing is allocated before the ceiling has passed, so an oversized file is still
             // never read into memory merely to discover it was oversized.
-            var length = stream.Length;
+            var length = file.Length;
             if (length > policy.Limits.MaxBinaryBytes)
             {
                 return ToolResult.Denied(
@@ -128,7 +178,7 @@ internal static class ImageAdmission
             // Exactly the count that was validated is read, so a file growing under the read
             // cannot enlarge what is loaded.
             var data = new byte[length];
-            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+            await file.Stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
             return data;
         }
         catch (Exception exception) when (IsAccessFailure(exception))

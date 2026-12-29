@@ -8,7 +8,7 @@ The `AgentPack` class publishes the agent family as one pack under the `agent` p
 
 To be the single public attachment point for policy-governed delegation. The pack holds the
 profiles and the runner the application registered, records the packs a delegated agent may draw
-its tools from, and — at composition — validates every profile's grants against the parent's
+its tools from, and — at composition — validates every profile's grants and security level against the parent's
 policy and constructs the child-composition seam `agent_run` invokes for each delegated run.
 
 The pack is also what makes the family's construction discipline enforceable. Because
@@ -182,8 +182,8 @@ profile therefore gets a working reader rather than a composition failure.
 
 ##### private Reachable(PathPolicy policy)
 
-Selects the registered profiles a child holding `policy` could still delegate to: those every one
-of whose grants that policy covers. A child holds a narrower policy by design, so a sibling
+Selects the registered profiles a child holding `policy` could still delegate to: those whose grants and security
+level that policy covers (`Narrows`). A child holds a narrower policy by design, so a sibling
 profile it can no longer reach is not a configuration error — the application's own composition
 already judged every profile against the policy the application configured — and is simply absent
 from the child. A model naming one of the others receives the ordinary unknown-profile refusal
@@ -196,35 +196,47 @@ narrowed policy it holds.
 
 ##### private BuildChildPolicy(PathPolicy policy, AgentProfile profile)
 
-Returns the parent's policy unchanged when the profile states no grants, otherwise returns a new
-`PathPolicy` carrying the parent's working directory and limits and the profile's grants. The
+The child's security level is the profile's `Security`, or the parent's when the profile states none. Returns the
+parent's policy unchanged when the profile states no grants and its level equals the parent's; otherwise returns a new
+`PathPolicy` carrying the parent's working directory and limits, the profile's grants (or, when it states none, the
+parent's own grants under a stricter level), and that level. The
 working directory and limits are inherited because a child that resolved relative paths
-differently from its parent would misread every path the parent passed it in a task.
+differently from its parent would misread every path the parent passed it in a task. The level is inherited for the
+same reason in the other direction: a child reading under a looser level than its parent would be a route around it.
 
 ##### private ValidateNarrowing(PathPolicy policy, AgentProfile profile)
 
-Enforces "grants may only narrow" at the application's own composition. Every grant the profile
+Enforces "grants and security level may only narrow" at the application's own composition. Every grant the profile
 states must be covered by some grant the parent holds, which is the test `Narrows` applies. Being
 covered means three things at once: the location is one the parent can reach, the access level is
 no higher than the parent's, and every deny pattern the covering parent grant imposes is carried
 by the child's grant too. The third is easy to overlook and is the one that matters most — a
 child grant over the same root with the parent's exclusions dropped is a strictly wider grant
 wearing a narrower shape. The profile is named in the message, because that is the one the
-developer has to fix.
+developer has to fix, and the message names the fix for each of the two ways to widen.
 
 ##### private Narrows(PathPolicy policy, AgentProfile profile)
 
-Reports whether the policy covers every grant the profile states. Both the parent-level rejection
+Reports whether the policy covers what the profile states. Both the parent-level rejection
 in `ValidateNarrowing` and the child-level filter in `Reachable` are written in terms of it, so
-the two cannot disagree about what "narrower" means. A profile stating no grants narrows
-vacuously: it inherits the policy it is judged against.
+the two cannot disagree about what "narrower" means. A profile stating no grants and no level narrows
+vacuously: it inherits the policy it is judged against. Otherwise:
+
+1. The profile's level (or the parent's, when it states none) must be at least as strict as the parent's
+   (`PathSecurity.IsAtLeastAsStrictAs`): level 3 under level 2 or 1 and level 2 under level 1 narrow; level 2 or 1 under
+   level 3, or setting `AllowHardLinks` or `AcceptReducedGuarantees` where the parent does not, widen.
+2. Under a parent with no roots (level 1, `PathPolicy.Unrestricted`), grants and a contained level go together: a
+   profile that states grants must state a contained level to confine them, and a profile that states a contained
+   level must state the grants it is confined to, because there is no root to inherit. A profile that states neither
+   inherits level 1.
+3. Every grant the profile states is covered by a grant the parent holds, as `Covers` decides.
 
 ##### private Covers(PathRule held, PathRule wanted)
 
 Determines whether one grant is wholly contained by another. A write where the parent holds only
-a read is a widening whatever the location; an unrestricted child grant is only covered by an
-unrestricted parent grant, so a rooted parent grant can never contain "everywhere"; every deny
-pattern the parent imposes must survive in the child grant.
+a read is a widening whatever the location; a grant a profile states always has a root (a profile cannot state an
+unrestricted grant, because that grant is no longer public), and a parent grant with no root (level 1) covers any
+root; every deny pattern the parent imposes must survive in the child grant.
 
 #### Error Handling
 
@@ -237,10 +249,11 @@ programming error in the composing application, reported at the line that made i
 run tool's factory would raise, checked here as well so the failure names the composing
 application's mistake at the line that made it.
 
-`InvalidOperationException` is raised in `CreateTools` when a registered profile's grants would
-widen the parent's policy. Its message names the profile so the developer knows which one to
-fix. The exception belongs to the application's own composition; a child never raises it over a
-sibling profile, because a child carries only the profiles its own policy covers.
+`InvalidOperationException` is raised in `CreateTools` when a registered profile's grants or security level would widen
+the parent's policy, or when a profile under a level-1 parent states grants without a stricter level (or a stricter
+level without grants). Its message names the profile so the developer knows which one to fix and states the rule: grants
+and security level may only narrow. The exception belongs to the application's own composition; a child never raises it
+over a sibling profile, because a child carries only the profiles its own policy covers.
 
 `InvalidOperationException` is also raised in `CreateTools` when retention options for children
 were supplied and the policy's result ceiling is below `ToolOutputSpill.MinimumResultCharacters`.
@@ -260,11 +273,11 @@ because `CreateTools` rejects it when the application composes the pack.
 
 #### Dependencies
 
-`IToolPack`, `HostCapabilities`, `PathPolicy`, `PathRule`, `AccessLevel`, `ToolPackBuilder`,
-`ToolName`, `ToolLimits`, `ToolOutputOptions` and `ToolOutputSpill`
-from AgentKitCore. `AgentProfile`, `ChildAgentRequest`, `AgentRunTool` and `ChildToolComposer`
-from this subsystem. `AIFunction` from `Microsoft.Extensions.AI.Abstractions`, as the type the
-created tools take.
+`IToolPack`, `HostCapabilities`, `PathPolicy`, `PathRule`, `PathSecurity`, `AccessLevel`, `ToolPackBuilder`, `ToolName`,
+`ToolLimits`, `ToolOutputOptions` and `ToolOutputSpill` from AgentKitCore, and `LinkMode` from the file-scope library
+(see *FileScope Design*) to tell a level-1 parent from a contained one. `AgentProfile`, `ChildAgentRequest`,
+`AgentRunTool` and `ChildToolComposer` from this subsystem. `AIFunction` from `Microsoft.Extensions.AI.Abstractions`, as
+the type the created tools take.
 
 #### Callers
 

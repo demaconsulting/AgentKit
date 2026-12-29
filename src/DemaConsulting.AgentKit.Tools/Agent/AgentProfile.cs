@@ -111,6 +111,14 @@ public sealed class AgentProfile
     ///     or <see langword="null"/> for none. A model choosing between profiles by name alone is
     ///     guessing, so this is worth supplying.
     /// </param>
+    /// <param name="security">
+    ///     The security level of the child's reads, or <see langword="null"/> to inherit the
+    ///     parent's. It may only be at least as strict as the parent's (level 3 under level 2, a
+    ///     hard-link or reduced-guarantee opt-in dropped); a looser level is a programming error
+    ///     reported at composition. Under a parent with no roots (level 1), a profile that states
+    ///     grants must also state a stricter level, and a profile that states a stricter level must
+    ///     state the grants it is confined to.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     ///     Thrown when <paramref name="name"/>, <paramref name="instructions"/> or
     ///     <paramref name="tools"/> is <see langword="null"/>.
@@ -125,7 +133,8 @@ public sealed class AgentProfile
         string instructions,
         IEnumerable<string> tools,
         IEnumerable<PathRule>? grants = null,
-        string? description = null)
+        string? description = null,
+        PathSecurity? security = null)
     {
         // A nameless profile could not be selected, and a silent profile has no job. Both are
         // programming errors in the composing application.
@@ -155,6 +164,7 @@ public sealed class AgentProfile
         Name = name;
         Instructions = instructions;
         Description = description;
+        Security = security;
     }
 
     /// <summary>
@@ -197,4 +207,14 @@ public sealed class AgentProfile
     ///     checked against the parent's policy at composition and may only narrow it.
     /// </remarks>
     public IReadOnlyList<PathRule> Grants => _grants;
+
+    /// <summary>
+    ///     Gets the security level this profile states for the child's reads, or
+    ///     <see langword="null"/> to inherit the parent's.
+    /// </summary>
+    /// <remarks>
+    ///     Checked against the parent's level when the family is composed: it may only be at least as
+    ///     strict. See <see cref="AgentPack.CreateTools"/>.
+    /// </remarks>
+    public PathSecurity? Security { get; }
 }

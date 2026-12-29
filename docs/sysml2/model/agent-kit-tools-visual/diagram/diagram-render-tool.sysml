@@ -2,7 +2,7 @@ package AgentKitToolsVisual_DiagramRenderTool {
     private import SoftwareItemMetadata::*;
 
     part def DiagramRenderTool {
-        doc /* Publishes the diagram_render tool, drawing Mermaid, PlantUML, SVG, Vega-Lite or OpenSCAD source given inline: in image preview it returns an opaque PNG with a caption naming the language, the size, the saved file and every note; in text preview it requires save_as and returns a structured description of the saved picture - its size, notes, features and dominant colors. It refuses a language not offered, a missing source, a width below 1, a source beyond the read ceiling and an unusable destination before drawing, resolves inline references against the working directory only when it may be read, reports a source it cannot draw as shaped text naming the diagnostics help topic, refuses a picture beyond the binary ceiling, and saves under the write grant, replacing an earlier picture. */
+        doc /* Publishes the diagram_render tool, drawing Mermaid, PlantUML, SVG, Vega-Lite or OpenSCAD source given inline: in image preview it returns an opaque PNG with a caption naming the language, the size, the saved file and every note; in text preview it requires save_as and returns a structured description of the saved picture - its size, notes, features and dominant colors. It refuses a language not offered, a missing source, a width below 1, a source beyond the read ceiling and an unusable destination before drawing, resolves inline references against the working directory, each read through the call's read access at the policy's security level (a link refused at level 3, followed only to a granted location at level 2, a reference outside the grants refused), reports a source it cannot draw as shaped text naming the diagnostics help topic, refuses a picture beyond the binary ceiling, and saves under the write grant, replacing an earlier picture. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentKit.Tools.Visual/Diagram/DiagramRenderTool.cs");
@@ -16,8 +16,9 @@ package AgentKitToolsVisual_DiagramRenderTool {
     // Every drawing goes through the pack's renderer, so the pack's bounds and render gate apply.
     dependency DiagramRenderTool to AgentKitToolsVisual_VisualRenderer::VisualRenderer;
 
-    // Every file inline source references is confined by the mapped file-access policy.
-    dependency DiagramRenderTool to AgentKitToolsVisual_VisualAccess::VisualAccess;
+    // Every file inline source references is read through the call's read access, which the policy opens,
+    // at the policy's security level.
+    dependency DiagramRenderTool to AgentKitCore_PathAccess::PathAccess;
 
     // A source the library cannot draw is reported as text the shaper composes, naming a help topic.
     dependency DiagramRenderTool to AgentKitToolsVisual_RenderErrorShaper::RenderErrorShaper;

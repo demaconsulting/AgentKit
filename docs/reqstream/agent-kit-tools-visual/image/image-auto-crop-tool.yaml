@@ -424,6 +424,28 @@ sections:
                 tests:
                   - ImageAutoCropTool_AutoCrop_PathOutsideTheReadRoot_ReturnsDenial
 
+              - id: AgentKitToolsVisual-Image-AutoCropTool-LinkConfinement
+                title: >-
+                  The auto-crop tool shall read the image it trims only when it lies under a granted
+                  location at the policy's security level, refusing a link that level does not follow
+                  and a hard-linked file unless the policy allows it, and reading an ordinary file
+                  at every level unchanged.
+                tags: [security]
+                justification: |
+                  A tool that returns part of a file escapes none of the threat of a link out of a
+                  granted location: the trimmed content of a picture the operator never granted is
+                  still that picture. The tool opens its input under the policy's level, the one the
+                  family's other tools use, so no tool of the family disagrees with another about a
+                  link. The destination the tool writes is judged by the write decision, which is
+                  not yet confined this way.
+                tests:
+                  - ImageInput_Open_PlainPath_IsReadAtEveryLevel
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ImageInput_Open_FileSymlink_IsRefusedAtLevel3
+                  - ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed
+
               - id: AgentKitToolsVisual-Image-AutoCropTool-DirectoryRefused
                 title: >-
                   The auto-crop tool shall refuse a request naming a directory with a plain fact

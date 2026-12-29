@@ -106,6 +106,40 @@ sections:
               - CopilotSignIn_ResolveAsync_HelperNotSignedInAsTheAccount_DoesNotReadTheAccountList
               - CopilotSignIn_ResolveAsync_AccountList_TakesOnlyTheAccountsUserEntry
 
+          - id: AgentKitAgentsCopilot-CopilotSignIn-HomeIdentity
+            title: >-
+              The sign-in shall refuse a COPILOT_HOME, or a configuration file in it, that is
+              AgentKit's own data directory however the folder is spelled - through a link or
+              junction, with a trailing separator, or in a different case where the file system
+              ignores case - shall read a home that is any
+              other folder, including one reached through a link, and shall report a home that does
+              not exist as having no configuration.
+            tags: [security]
+            justification: |
+              The Copilot CLI's own folder holds the user's sign-in, and AgentKit's data directory
+              holds nothing of the kind: a COPILOT_HOME that names the data directory is a setting
+              mistake that would otherwise make the sign-in read, or write beside, the wrong folder.
+              Whether two spellings name one folder is the file system's answer, not a string
+              comparison's: a link or junction to the data directory, a differently cased spelling
+              and a
+              trailing separator are all the same folder, and an unrelated folder, even one reached
+              through a link, is not. A home that does not exist is a user who has not signed in, a
+              finding rather than a failure.
+            children:
+              - AgentKit-OTS-FileScope-Identity
+            tests:
+              - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryAsHome_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_LinkToDataDirectoryAsHome_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryWithTrailingSeparatorAsHome_IsNotRead
+              - windows@CopilotSignIn_LookUpCopilotCliAccount_DifferentlyCasedDataDirectoryAsHome_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkIntoDataDirectory_IsNotRead
+              - CopilotSignIn_LookUpCopilotCliAccount_UnrelatedFolderAsHome_IsRead
+              - CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount
+              - CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkToOtherFolder_ReadsTheAccount
+              - CopilotSignIn_LookUpCopilotCliAccount_MissingHome_ReportsNoConfiguration
+              - CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkElsewhere_ReportsNoConfiguration
+              - CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkToMissingDataDirectory_IsNotRead
+
           - id: AgentKitAgentsCopilot-CopilotSignIn-SharesOnlyTheAccountEntry
             title: >-
               The sign-in shall write nothing to the helper runtime's temporary home but the account's

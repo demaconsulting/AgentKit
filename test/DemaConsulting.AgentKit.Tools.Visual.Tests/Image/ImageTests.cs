@@ -32,7 +32,7 @@ public class ImageTests
     public void Image_Family_ComposedThroughBuilder_PublishesEveryTool()
     {
         // Arrange: a vision host with the family attached under one policy
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new ImagePack());
@@ -108,7 +108,7 @@ public class ImageTests
     public void Image_Family_HostDeclaringVision_ReceivesTheFamily()
     {
         // Arrange: a host that declares the vision capability the family requires
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new ImagePack());
@@ -127,7 +127,7 @@ public class ImageTests
     public void Image_Family_HostWithoutVision_ReceivesNoTools()
     {
         // Arrange: a host that declares nothing, so the vision requirement is unmet
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new ImagePack());
 
         // Act: compose the tool list
@@ -152,7 +152,7 @@ public class ImageTests
     {
         // Arrange: the real pack wrapped so its consultation can be observed, on a host that
         // declares no capability
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var probe = new RecordingToolPack(new ImagePack());
         var builder = new ToolPackBuilder(policy).Add(probe);
 
@@ -171,7 +171,7 @@ public class ImageTests
     public void Image_Family_EveryTool_CarriesAValidatedNameAndDescription()
     {
         // Arrange: the family composed under one policy on a vision host
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new ImagePack())
