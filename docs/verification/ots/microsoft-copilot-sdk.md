@@ -214,6 +214,16 @@ reaches the caller.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle` (above the seam only).
 
+#### CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
+
+**Scenario**: A run is canceled while its send ignores the cancellation and never completes, under a
+two-hundred-millisecond bound.
+
+**Expected**: The runtime is still asked once to abort, while the session is held; the run ends with the
+cancellation within the bound rather than waiting on the send; the session is released once.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle` (above the seam only).
+
 #### AgentKitAgentsCopilot_Session_RuntimeCompactionIsHeldClearOfRotationOnEverySessionItBuilds
 
 **Scenario**: A run that rotates once, so a first session and a replacement are both created.
@@ -538,7 +548,8 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
   AgentKitAgentsCopilot_Agent_SerializedSession_ResumesUnderTheSameConfinement,
   CopilotAgent_Run_DataContent_IsSentAsABlobAttachment,
   CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession,
-  CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
+  CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases,
+  CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
 - **`AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`**:
   AgentKitAgentsCopilot_Session_AnswersAndReportsTheRuntimesOccupancy,
   AgentKitAgentsCopilot_Session_RuntimeCompactionIsHeldClearOfRotationOnEverySessionItBuilds,

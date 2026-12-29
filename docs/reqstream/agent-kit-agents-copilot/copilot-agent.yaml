@@ -73,6 +73,7 @@ sections:
               - CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding
               - CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation
               - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
+              - CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
 
           - id: AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates
             title: >-

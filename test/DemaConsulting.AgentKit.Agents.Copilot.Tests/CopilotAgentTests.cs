@@ -336,6 +336,46 @@ public class CopilotAgentTests
     }
 
     /// <summary>
+    ///     Proves a send that never returns, not even when canceled, cannot hold up the abort or the
+    ///     release: both happen, and the run ends, within the bound.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound()
+    {
+        // Arrange: a send that ignores its cancellation and never completes, an abort that goes
+        // idle as usual, and a bound far shorter than the test's own deadline
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var never = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+        [
+            new ScriptedTurn(
+                [],
+                During: _ =>
+                {
+                    started.TrySetResult();
+                    return never.Task;
+                }),
+        ]);
+        var agent = MakeAgent(runtime, abortTimeout: TimeSpan.FromMilliseconds(200));
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert: the run ends within the bound rather than waiting on the send, after the abort
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.True(channel.OpenAtAbort);
+        Assert.Equal(1, channel.DisposeCount);
+
+        // The abandoned send's eventual failure is observed, not thrown anywhere
+        never.SetException(new InvalidOperationException("late failure"));
+    }
+
+    /// <summary>
     ///     Proves the model's reasoning deltas are streamed as reasoning content.
     /// </summary>
     [Fact]

@@ -129,6 +129,7 @@ delete step, and no test could detect a deletion through it. The fifth is
 - `CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding`
 - `CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation`
 - `CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases`
+- `CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound`
 
 The scripted channel counts the aborts it receives, records whether it was still unreleased when one
 arrived, and by default answers an abort with a root `session.idle` flagged as aborted, as the runtime
@@ -142,12 +143,15 @@ asserts the negative: a turn that completed is never aborted, and neither is a r
 already reported the session idle. The fourth cancels a run whose only idle event is a sub-agent's and asserts
 the abort is still made, because only the root agent's idle ends the turn.
 
-The fifth scripts an abort that throws, under the default ten-second bound, and asserts the cancellation still
-surfaces, the channel is still released once, one warning naming the failed abort is logged with the exception,
-and the test does not wait out the bound. The sixth scripts an abort the runtime accepts but never follows with an
-idle, under a fifty-millisecond bound, and asserts the run still ends with the cancellation, the channel is
-released once and one warning says the turn did not go idle. That the ten-second bound is the production default
-is a constant the design records; the tests shorten it through the same constructor parameter.
+The fifth scripts an abort that throws, under the default ten-second bound, and asserts the cancellation still surfaces,
+the channel is still released once, one warning naming the failed abort is logged with the exception, and the test does
+not wait out the bound. The sixth scripts an abort the runtime accepts but never follows with an idle, under a
+fifty-millisecond bound, and asserts the run still ends with the cancellation, the channel is released once and one
+warning says the turn did not go idle. The seventh is the regression for a send that never returns, even when canceled:
+the scripted turn ignores its token and never completes, the abort goes idle as usual, and the test asserts the run
+still ends with the cancellation within the bound, one abort was made while the channel was held, and the channel was
+released once; the send is then faulted to show a late failure goes nowhere. That the ten-second bound is the production
+default is a constant the design records; the tests shorten it through the same constructor parameter.
 
 #### AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates: What the Root Agent Produces, as It Arrives
 

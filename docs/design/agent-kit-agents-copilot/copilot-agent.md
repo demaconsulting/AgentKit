@@ -255,23 +255,27 @@ is what surfaces it to the reader, and throw it.
 when the run was canceled.
 
 **Algorithm:** When no turn was started, return. When the turn is still in flight — a reader that
-stopped early, or a failure surfaced through the stream — cancel the run's own token. Await the turn
-and observe its outcome without rethrowing it: whatever went wrong already reached the caller through
-the stream, or the caller stopped listening. Then, when the run's token was canceled — by the caller,
-an abandoned enumeration or a stream failure — the turn did not complete successfully and the mapper
-has not seen a root `session.idle`, abort it (see `AbortAsync`). A turn that ended on its own, or
-failed with no cancellation, is not aborted.
+stopped early, or a failure surfaced through the stream — cancel the run's own token. Create one
+`CancellationTokenSource` of `_abortTimeout` that bounds the whole release. When the run's token was
+canceled — by the caller, an abandoned enumeration or a stream failure — the turn did not complete
+successfully and the mapper has not seen a root `session.idle`, abort it first (see `AbortAsync`),
+without waiting for the send. A turn that ended on its own, or failed with no cancellation, is not
+aborted. Then wait for the send within what is left of the same bound and observe its outcome without
+rethrowing it: whatever went wrong already reached the caller through the stream, or the caller
+stopped listening. A send still running at the bound is given up on, and a continuation observes its
+eventual failure so nothing goes unobserved.
 
-**Postconditions:** The turn has ended or been given up on, so the channel is never released
-underneath a turn that is still generating, other than one that could not be stopped within the bound.
+**Postconditions:** Returned within the bound, whatever the send does, with the abort made first; the
+channel is never released underneath a turn that is still generating, other than one that could not be
+stopped within the bound.
 
-#### AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper)
+#### AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper, CancellationToken bound)
 
 **Purpose:** Ask the runtime to stop the turn and wait for it to go idle, without ever failing the run.
 
-**Algorithm:** Create one `CancellationTokenSource` of `_abortTimeout` that bounds both steps. Ask the
-channel to abort, then wait for the mapper's `Idle` under the same token. An `OperationCanceledException`
-from that token means the bound expired: log a warning that the turn did not go idle in that time. Any
+**Algorithm:** Ask the channel to abort, then wait for the mapper's `Idle`, both under `bound`, the
+release's single token. An `OperationCanceledException` from that token means the bound expired: log a
+warning that the turn did not go idle in that time. Any
 other exception means the abort failed: log a warning with the exception, and skip the wait. Neither
 is rethrown: the run's own outcome, usually the cancellation, stands, and the release goes ahead. The
 runtime's logger redacts what it is given.
@@ -446,6 +450,7 @@ Each is deliberate and recorded so it is not mistaken for an omission:
 | Caller cancels, or stops reading early | Turn canceled and awaited; aborted on the runtime if not ended (see below) |
 | The abort is refused or fails | Warning logged, idle wait skipped; session released; cancellation reaches caller |
 | The session does not go idle within the bound | Warning logged; session released anyway (see below) |
+| The send never returns after a cancel | Abort made first; the send is given up on at the bound; released |
 | Releasing the session handle fails | Swallowed by the channel; the run's own outcome stands |
 
 A canceled run whose turn had not ended asks the runtime to abort it and waits for the session to go

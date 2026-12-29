@@ -77,6 +77,7 @@ sections:
               - CopilotAgent_Run_DataContent_IsSentAsABlobAttachment
               - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
               - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
+              - CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
             title: >-

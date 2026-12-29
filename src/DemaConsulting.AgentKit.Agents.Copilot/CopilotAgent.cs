@@ -451,9 +451,12 @@ internal sealed class CopilotAgent : AIAgent
     ///     Canceling the local send only stops waiting for the runtime; the runtime keeps working the
     ///     turn. So when the run was canceled and the turn has not ended — it neither completed nor
     ///     reported the session idle — the runtime is asked to abort it and the session is awaited
-    ///     going idle, both within one bound, so the channel is released from an idle session and
-    ///     the next message does not queue behind the abandoned turn. Nothing here throws: an abort
-    ///     that fails, or an idle that does not come in time, is logged and the release goes ahead.
+    ///     going idle, so the channel is released from an idle session and the next message does not
+    ///     queue behind the abandoned turn. The abort does not wait for the local send, and the abort,
+    ///     the wait for idle and the wait for the send share one bound, so a send that never returns
+    ///     cannot hold the release: it is given up on, its eventual failure observed. Nothing here
+    ///     throws: an abort that fails, or an idle that does not come in time, is logged and the
+    ///     release goes ahead.
     ///     </para>
     /// </remarks>
     /// <param name="send">The turn, or <see langword="null"/> when none was started.</param>
@@ -477,35 +480,48 @@ internal sealed class CopilotAgent : AIAgent
             await runCancellation.CancelAsync().ConfigureAwait(false);
         }
 
+        // One bound covers the whole release: the abort, the wait for idle and the wait for the
+        // local send to wind down. The abort goes first and does not depend on the send, so a send
+        // that never returns cannot hold the abort or the channel's release.
+        using var bound = new CancellationTokenSource(_abortTimeout);
+        if (runCancellation.IsCancellationRequested && !send.IsCompletedSuccessfully && !mapper.Idle.IsCompleted)
+        {
+            await AbortAsync(channel, mapper, bound.Token).ConfigureAwait(false);
+        }
+
         try
         {
-            await send.ConfigureAwait(false);
+            await send.WaitAsync(bound.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {
             // Intentionally observed and not rethrown: see the remarks.
         }
 
-        if (runCancellation.IsCancellationRequested && !send.IsCompletedSuccessfully && !mapper.Idle.IsCompleted)
+        if (!send.IsCompleted)
         {
-            await AbortAsync(channel, mapper).ConfigureAwait(false);
+            // Given up on: its eventual failure is still observed, so nothing goes unobserved.
+            _ = send.ContinueWith(
+                static finished => _ = finished.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
     }
 
     /// <summary>
-    ///     Asks the runtime to abort the turn in flight and waits for its session to go idle, both
-    ///     within one bound of <see cref="DefaultAbortTimeout"/>.
+    ///     Asks the runtime to abort the turn in flight and waits for its session to go idle.
     /// </summary>
     /// <param name="channel">The channel the turn runs on.</param>
     /// <param name="mapper">The run's event mapper, which reports the idle.</param>
+    /// <param name="bound">The release's single bound of <see cref="DefaultAbortTimeout"/>.</param>
     /// <returns>A task that completes when the session is idle, or the abort was given up on.</returns>
-    private async Task AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper)
+    private async Task AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper, CancellationToken bound)
     {
-        using var bound = new CancellationTokenSource(_abortTimeout);
         try
         {
-            await channel.AbortAsync(bound.Token).ConfigureAwait(false);
-            await mapper.Idle.WaitAsync(bound.Token).ConfigureAwait(false);
+            await channel.AbortAsync(bound).ConfigureAwait(false);
+            await mapper.Idle.WaitAsync(bound).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (bound.IsCancellationRequested)
         {
