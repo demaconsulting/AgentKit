@@ -32,8 +32,11 @@ path and handle functions (the Windows system libraries and the Unix C library) 
 dependency compiled with unsafe code; `DemaConsulting.Fonts` declares four such calls (to the same kinds of
 library). Those calls are not image parsing. The region tools use none of the APIs they serve — they give the library
 only bytes already in memory — but the Viewer uses them when a drawn document references another file, and that is
-exactly what makes the confinement of referenced files sound: the file-access policy is asked about the real path of the
-opened handle, so a link swapped in after a check cannot slip through. The Viewer packages were inspected the same way:
+exactly what makes the confinement of referenced files sound. Since the file-scope library became AgentKit's own
+direct dependency, that confinement is no longer the Viewer's file-access policy: the Viewer is given a resolver
+(`ViewerRenderOptions.Resources`), which is the file scope of AgentKit's per-call `PathAccess`, so every reference is
+opened by the file system under the policy's security level and a link swapped in after a check cannot slip through; see
+*FileScope Design*. The Viewer packages were inspected the same way:
 no `runtimes/` folder, no unsafe code, and no platform invoke in any of them. That includes the two further packages the
 Viewer brings: the MathML library, and `DemaConsulting.HelpCards`, the engine of the Viewer's help cards, which depends
 on nothing further (see *HelpCards Design*). The decoders that see hostile input remain entirely managed, and no
@@ -77,14 +80,14 @@ reflected without a change here.
 
 The Viewer features used by the Rendering subsystem:
 
-- `CanvasNetViewer.Render(Stream, string, ViewerRenderOptions)` — draws content given as bytes and a
-  file name whose extension chooses the format, at a requested width or height, on a requested
+- `CanvasNetViewer.Render(Stream, ContentLocation, ViewerRenderOptions)` — draws content given as bytes and a
+  logical location whose file name's extension chooses the format, at a requested width or height, on a requested
   background (always opaque white here), for a requested page, and reports the page count, the
   notes of the render with their codes and locations, and for Mermaid and Vega-Lite the positions of
   the features drawn
-- `ViewerRenderOptions.FileAccess` with `FileAccessPolicy.UnderRoots`, `NoSymlinks`, `FromDelegate`
-  and `Combine` — the policy consulted, with the real path of the opened handle, for every file a
-  drawn document references; `AllowAll`, the default, is never used
+- `ViewerRenderOptions.Resources` with an `IResourceResolver` — the resolver every file a drawn document references
+  is read through, which here is `PathAccess.Resources` (a FileScope read-only scope behind AgentKit's decorators);
+  a render given no resolver reads no file, and the library's allow-everything default is never used
 - `ViewerRenderOptions.MaxDecodedPixels`, `ScadViewOptions.MaxTriangles` and
   `ViewerRenderOptions.CancellationToken` — the pixel budget, the triangle limit and the
   cancellation every render observes
@@ -125,7 +128,7 @@ application that attaches the image family needs it present at run time and must
 transitively. The core arrives through it at the same version. The core is reached from four places
 in the Image subsystem — the shared header-probe helper, the shared admission helper that triages
 and decodes, and the two tools that cut a region — and the Viewer from the Rendering subsystem —
-`VisualAccess`, `VisualRenderer` and `RenderErrorShaper` — and, for its help cards only, from the
+`VisualRenderer` and `RenderErrorShaper` — and, for its help cards only, from the
 Diagram subsystem's `DiagramHelpTool`. The view tool itself
 reaches the library only for its list of drawable extensions.
 
@@ -138,8 +141,8 @@ future release backs that buffer with a pooled array. Every entry point the fami
 and every one is called on bytes already read and already inside the policy's binary ceiling, so
 the region tools never give the library a path and it never opens a file for them. The Viewer is
 given bytes too, never the input's path, but it opens the files a drawn document references, and
-only under the file-access policy the Rendering subsystem maps from the access policy; see
-*VisualAccess Unit Design*.
+only through the resolver of the call's `PathAccess`, which holds each to the policy's security level and
+grants; see *PathAccess Unit Design* and *FileScope Design*.
 
 **Version floor.** The version pinned in the project file is a stable release. The library's
 earlier stable release is the one this package depended on before, and it is superseded here

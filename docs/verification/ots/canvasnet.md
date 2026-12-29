@@ -14,8 +14,8 @@ addressable pixel buffer including a PNG whose pixels are stored as palette indi
 pixel data that would inflate beyond the declared size without inflating it, copying a
 rectangular sub-region of such a buffer, and
 encoding a buffer back to a form that reproduces every pixel exactly when decoded again. The Viewer
-must draw each supported format at a requested size, background and page; consult a caller-supplied
-file-access policy for every referenced file; never fetch a network reference; honor a pixel budget,
+must draw each supported format at a requested size, background and page; read every referenced file
+through a caller-supplied resource resolver, which may refuse it; never fetch a network reference; honor a pixel budget,
 a triangle limit and a cancellation token; report source errors with their locations and
 unsupported features as notes; and carry its drawing help as help cards per format with example
 sources, tagged so that the cards written for the hosting application can be told apart.
@@ -137,9 +137,11 @@ which draw through the real library:
   asserts the requested background; `VisualRenderer_RenderAsync_WidthBeyondTheLargestSide_IsReduced`
   the requested width; `VisualRenderer_RenderAsync_DocumentPage_IsDrawnWithThePageCount` the
   requested page and the page count.
-- **File access** — the `VisualAccess_ToFileAccess_*` scenarios observe that a picture, an include
-  and a data file refused by the policy are not drawn.
-- **No network** — `VisualAccess_ToFileAccess_NetworkReference_IsNeverFetched` and
+- **File access** — the Viewer asks the resolver it is given (the `Resources` of the per-call access) for every
+  referenced file, and the `ReferenceConfinement_Render_*` scenarios observe that a picture, an include and a data file
+  the resolver refuses are not drawn: a file outside every grant, a link refused at the level, a file a deny pattern
+  protects, while a file inside the grant is drawn.
+- **No network** — `ReferenceConfinement_Render_NetworkReference_IsNeverFetched` and
   `AgentKitToolsVisual_Rendering_NetworkReferences_AreNeverFetched` observe that a local listener
   receives no request.
 - **Budgets and cancellation** — the pixel-budget, triangle-limit and timeout scenarios of
@@ -180,12 +182,12 @@ which draw through the real library:
   VisualRenderer_RenderAsync_WidthBeyondTheLargestSide_IsReduced,
   VisualRenderer_RenderAsync_DocumentPage_IsDrawnWithThePageCount
 - **`AgentKit-OTS-CanvasNet-FileAccessPolicy`**:
-  VisualAccess_ToFileAccess_ParentFolderEscape_IsRefused,
-  VisualAccess_ToFileAccess_LinkEscape_IsRefused,
-  VisualAccess_ToFileAccess_DenyPatternInsideTheGrant_IsRefused,
-  VisualAccess_ToFileAccess_IncludedFileOutside_IsRefused
+  ReferenceConfinement_Render_ReferenceInsideTheGrant_IsDrawn,
+  ReferenceConfinement_Render_ReferenceOutsideEveryGrant_IsRefused,
+  ReferenceConfinement_Render_LinkToOutsideTheGrant_IsRefusedAtLevels3And2AndFollowedAtLevel1,
+  ReferenceConfinement_Render_DenyPatternInsideTheGrant_IsRefused
 - **`AgentKit-OTS-CanvasNet-NoNetwork`**:
-  VisualAccess_ToFileAccess_NetworkReference_IsNeverFetched,
+  ReferenceConfinement_Render_NetworkReference_IsNeverFetched,
   AgentKitToolsVisual_Rendering_NetworkReferences_AreNeverFetched
 - **`AgentKit-OTS-CanvasNet-PixelBudget`**:
   VisualRenderer_RenderAsync_PictureOverThePixelBudget_FailsAsBudgetExceeded,

@@ -224,6 +224,9 @@ jobs:
       - name: Test
         env:
           VERSION: ${{ inputs.version }}
+          # A link kind the runner cannot create fails its test instead of skipping it, so the link
+          # confinement tests are evidence on every operating system (FileScope's own convention).
+          FILESCOPE_REQUIRE_LINKS: "1"
         shell: pwsh
         run: >
           dotnet test

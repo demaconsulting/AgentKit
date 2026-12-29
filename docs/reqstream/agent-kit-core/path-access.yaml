@@ -1,0 +1,323 @@
+---
+# Software Unit Requirements for PathAccess
+#
+# These requirements describe the design-level behavior of the PathAccess unit: the read access
+# of one tool call, in which the file system confines each file a tool opens to the policy's
+# grants at the policy's security level. The unit also carries the supporting PathFile and
+# PathRefusal types a read returns.
+
+sections:
+  - title: AgentKitCore Requirements
+    sections:
+      - title: PathAccess Requirements
+        requirements:
+          - id: AgentKitCore-PathAccess-PlainPathsRead
+            title: >-
+              Path access shall open a file that lies under a granted location, at every security
+              level, and shall report the path of the opened file as the policy resolved it, never
+              the real location a link leads to.
+            tags: [security]
+            justification: |
+              Confinement is only worth having if it leaves the ordinary case alone: a model that
+              asks for a file inside its workspace must get the file at every level, with no
+              difference a model could notice. The path reported back is the one the model used or
+              the one the policy resolved it to, so the transcript never carries the host's real
+              layout and the model keeps addressing the file the way it already does.
+            tests:
+              - PathAccess_TryOpenRead_PlainPath_IsReadAtEveryLevel
+
+          - id: AgentKitCore-PathAccess-ContainedRead
+            title: >-
+              Path access shall refuse to open a file that lies outside every granted location,
+              with a denial that names the permitted locations, and shall judge the file the file
+              system actually opens rather than the path as written.
+            tags: [security]
+            justification: |
+              The policy's decision on the path as written cannot see a link, a changed folder or a
+              file replaced after the policy was built. Having the file system open the file under
+              the grants, and judge the file it opened, is what makes the boundary hold for a path
+              that read as contained when it was written. The refusal is a denial the model can
+              read, naming the permitted locations as the denial of the policy does, so the model
+              can re-address the request rather than guess.
+            tests:
+              - PathAccess_TryOpenRead_PathOutsideEveryGrant_IsRefusedWithTheDenialMap
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+
+          - id: AgentKitCore-PathAccess-LinksByLevel
+            title: >-
+              Path access shall treat a link to a file or a folder by the security level of its
+              policy: refuse it at level 3, refuse it at level 2 when it leads outside every granted
+              location, and follow it at level 1.
+            tags: [security]
+            justification: |
+              A symbolic link, a junction or a mount inside a granted location can lead anywhere.
+              Whether that is a defect or a feature is the host's decision, and it is one decision
+              per policy rather than one per tool: level 3, the default, treats every link as an
+              escape; level 2 follows a link only where it stays among the granted locations; level 1
+              is for a host that trusts the whole file system. A link made after the policy was built
+              is judged when the file is opened, so the decision holds against a model that can
+              create files.
+            tests:
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+              - PathAccess_TryOpenRead_FileSymbolicLink_IsRefusedAtLevel3
+
+          - id: AgentKitCore-PathAccess-WithinFollowsToGrant
+            title: >-
+              Path access at level 2 shall follow a link that leads to another granted location and
+              shall refuse the same link at level 3.
+            tags: [security]
+            justification: |
+              A workspace commonly links to a second location the agent is also granted, such as a
+              shared library folder beside a project. Level 3 would refuse that link and level 1
+              would follow every link; level 2 is the setting that follows it exactly because the
+              target is itself granted, so a host can keep such a layout without trusting the whole
+              file system.
+            tests:
+              - PathAccess_TryOpenRead_FolderLinkToAnotherGrant_IsRefusedAtLevel3AndFollowedAtLevel2
+
+          - id: AgentKitCore-PathAccess-HardLinks
+            title: >-
+              Path access at levels 2 and 3 shall refuse a file that has more than one hard link
+              unless the policy allows hard-linked files, and the refusal shall say so.
+            tags: [security]
+            justification: |
+              A hard link has no path that points outside a granted location, so it cannot be
+              recognized as an escape the way a symbolic link can: a file hard-linked into the
+              workspace is indistinguishable from an ordinary one by its name. The only safe default
+              is to refuse such a file and let the host opt in knowingly, and the refusal states the
+              opt-in so the operator reading the transcript knows what to change.
+            tests:
+              - PathAccess_TryOpenRead_HardLinkedFile_IsRefusedUnlessAllowed
+
+          - id: AgentKitCore-PathAccess-DenyOnRealPath
+            title: >-
+              Path access shall refuse a file whose real location, after any link was followed,
+              carries a denied pattern of the grant it lies under, matching ignoring case, shall
+              permit a file that any overlapping grant permits, and shall judge the grant's own
+              real name and the names below it, never the names above the grant.
+            tags: [security]
+            justification: |
+              A deny pattern protects credential material by name, and a link gives that material a
+              second name. A link called notes.txt that leads to a file the grant denies must be
+              refused as the file it is, or the pattern protects nothing. The real location carries
+              the name as it is on disk, so the pattern is matched against that name ignoring case: a
+              request spelled in another case, or a folder whose on-disk case differs from the
+              pattern, is still withheld. Where grants overlap, the
+              most permissive grant that does not deny the file decides, as it does for the path as
+              written. A name above the grant, such as the user's own folder, is not held against
+              the grant, but the grant's own folder name is: a pattern that names the grant root
+              withholds it when it is reached through a link, as it does when it is spelled directly,
+              and a grant spelled through a link still protects its contents. The pattern
+              only narrows what the security level allows; it never widens it.
+            tests:
+              - PathAccess_TryOpenRead_LinkToAProtectedRealName_IsRefused
+              - PathAccess_TryOpenRead_OverlappingGrants_AllowWinsUnlessEveryGrantDenies
+              - PathAccess_TryOpenRead_RootSpelledThroughALink_IsReadAndPatternsStillApply
+              - PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughALink_IsRefused
+              - PathAccess_TryOpenRead_PatternNamingAFolderAboveTheRootReachedThroughALink_IsRead
+              - PathAccess_TryOpenRead_PatternNamingTheRootReachedThroughAnotherGrantsLink_IsRefused
+              - PathAccess_TryOpenRead_DenyPatternAgainstTheOnDiskName_IgnoresCase
+              - PathAccess_TryOpenRead_DenyPatternOnACaseSensitiveFileSystem_WithholdsEveryCaseVariant
+
+          - id: AgentKitCore-PathAccess-Composition
+            title: >-
+              Path access for a policy narrowed from a parent shall permit a read, a listing or a
+              referenced file only where the narrowed policy and every parent permit it, each
+              decided by the file system on the opened entry, shall apply the deny patterns of
+              every level to the real path as a union, and shall state a parent's refusal in the
+              parent's words.
+            tags: [security]
+            justification: |
+              A delegated agent must never reach what its parent cannot. Comparing the two policies'
+              grants is a second implementation of containment, and the comparisons written for it
+              could be bypassed: a grant rooted at a link that leads outside the parent, which the file
+              system library trusts as a root, and a deny pattern re-cased where case matters. The
+              access therefore keeps the parent: after the narrowed policy's own scope opened the
+              file, the parent's scope is asked about the same path and must allow it and report the
+              same real path, so a root that leads outside the parent yields nothing, and a stricter
+              level at any depth wins. Every level applies its own deny patterns to the real path,
+              so patterns are a union that can be neither dropped nor replaced. A level-1 parent has
+              no roots and contributes its patterns only. A refusal keeps the wording of the level
+              that made it, so the remedy it states is true.
+            tests:
+              - PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead
+              - PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused
+              - PathAccess_TryOpenRead_ParentDenyPatternOnTheRealPath_WithholdsInTheChild
+              - PathAccess_TryOpenRead_ChildAndParent_StricterSideWins
+              - PathAccess_TryOpenRead_Level1Parent_ContributesItsDenyPatternsOnly
+              - PathAccess_TryOpenRead_ParentScopeCannotBeCreated_RefusesTheChild
+              - PathAccess_Open_ChainOfPolicies_CreatesOneScopePerLevel
+              - PathAccess_EnumerateFiles_ParentRefusesTheFolderOrTheName_ListsNothingForIt
+              - PathAccess_EnumerateFiles_LinkEntryAnAncestorRefuses_IsNotListed
+              - PathAccess_Resources_ParentRefusal_KeepsItsWording
+              - PathAccess_Resources_ReferenceThroughTheChain_IsOpenedUnlessWithheld
+
+          - id: AgentKitCore-PathAccess-MissingRoot
+            title: >-
+              Path access shall treat a granted location that does not exist as not granted until it
+              exists, shall name it in the refusal, and shall refuse every read, stating that no
+              granted location exists, when none does.
+            tags: [security]
+            justification: |
+              A location the file system cannot find cannot be confined to, and guessing its
+              identity would grant whatever later appears at that spelling. Leaving it out until it
+              exists, and failing closed when nothing is left, keeps a half-created workspace from
+              widening or silently disabling the boundary. Naming the location and the reason turns
+              the refusal into a step the operator can take.
+            tests:
+              - PathAccess_TryOpenRead_MissingRoot_IsNotGrantedAndIsNamed
+              - PathAccess_TryOpenRead_NoRootExists_IsRefusedOnEveryCall
+
+          - id: AgentKitCore-PathAccess-ReducedGuarantees
+            title: >-
+              Path access at levels 2 and 3 shall refuse to read from a location whose confinement
+              checks are weaker (a network share, a FAT file system or a file system not known to be
+              local) unless the policy accepts reduced guarantees, and the refusal shall name the
+              location and the opt-in; when the policy accepts them, the file system shall be
+              allowed to read from such a location.
+            tags: [security]
+            justification: |
+              The checks that make a link or a hard link visible are weaker, or absent, on a file
+              system that is not known to be local and not reliably identified. Confinement that
+              silently degrades on a mounted share would be worse than none because the operator
+              believes it holds, so the weaker location is refused and the host opts in knowingly.
+              The refusal names the location relative to the working directory and the single
+              setting that accepts it.
+            tests:
+              - PathAccess_TryOpenRead_ScopeCreationRefusedAsNetwork_NamesTheRootAndTheOptIn
+              - PathAccess_Open_PolicySecurity_IsPassedToTheScope
+
+          - id: AgentKitCore-PathAccess-NotFoundAndNotAFile
+            title: >-
+              Path access shall report a permitted path that names nothing, and a permitted path that
+              names a directory, as refusals of their own kind, so a tool can keep its own wording
+              for them.
+            justification: |
+              A missing file and a folder where a file was expected are ordinary mistakes a model
+              makes, and each tool already tells the model what to do about them in words suited to
+              what it does. Reporting them as kinds distinct from a refusal lets the tool keep that
+              wording while every refusal of the boundary itself is passed through unchanged.
+            tests:
+              - PathAccess_TryOpenRead_DirectoryAndMissingFile_AreReportedByKind
+
+          - id: AgentKitCore-PathAccess-RefusalAdvice
+            title: >-
+              A refusal reported by path access for a link, a hard link, a protected name or an
+              ungranted location shall state how the refusal is resolved, showing the offending
+              link as the request wrote it; the refusal of a protected name shall say that a deny
+              pattern the host configured withholds it, and that the model can choose another file
+              or have the host narrow the pattern.
+            tags: [security]
+            justification: |
+              A refusal that only says no sends a model, or the operator reading its transcript,
+              guessing. The cause differs by level, and so does the remedy: grant the target and
+              use level 2, choose an unrestricted policy, allow hard-linked files, or accept
+              reduced guarantees. Stating the remedy beside the link as the model wrote it lets the
+              operator act on the refusal and the model stop retrying variations of the same path.
+              A protected name cannot be reached by any spelling, so its remedy is the two things
+              that can change the outcome: a different file, or a narrower pattern chosen by the
+              host. The remedy names no host path and no pattern, which could disclose what is
+              withheld.
+            tests:
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+              - PathAccess_TryOpenRead_FileSymbolicLink_IsRefusedAtLevel3
+              - PathAccess_TryOpenRead_HardLinkedFile_IsRefusedUnlessAllowed
+              - PathAccess_TryOpenRead_ScopeCreationRefusedAsNetwork_NamesTheRootAndTheOptIn
+              - PathAccess_TryOpenRead_MissingRoot_IsNotGrantedAndIsNamed
+              - PathAccess_TryOpenRead_ProtectedName_RefusalStatesRemedy
+
+          - id: AgentKitCore-PathAccess-RefusalDisclosesNoHostPath
+            title: >-
+              A refusal reported by path access shall state no host absolute path and no content of
+              a file the request could not read.
+            tags: [security]
+            justification: |
+              The transcript a refusal joins leaves the host, and a refusal built from the file
+              system's own message would carry the absolute path of the location, and so the user
+              name and directory layout, while adding nothing the model can use. The refusal is
+              built from the fault, the link as the model wrote it and the permitted locations
+              relative to the working directory. It also never carries what a file held, so a
+              refused read cannot leak by way of its explanation.
+            tests:
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+              - PathAccess_TryOpenRead_FolderLinkToAnotherGrant_IsRefusedAtLevel3AndFollowedAtLevel2
+              - PathAccess_TryOpenRead_MissingRoot_IsNotGrantedAndIsNamed
+              - PathAccess_TryOpenRead_ScopeCreationRefusedAsNetwork_NamesTheRootAndTheOptIn
+              - PathAccess_Resources_ReferencesAreHeldToTheGrants
+
+          - id: AgentKitCore-PathAccess-UnrestrictedRead
+            title: >-
+              Path access for an unrestricted (level 1) policy shall read any file the policy's
+              lexical decision permits, following links, without any granted location, and shall
+              open the file system read-only whatever the access level of the policy.
+            tags: [security]
+            justification: |
+              A host that trusts the whole file system, such as a development tool running as the
+              user on their own files, has no locations to list and no link to refuse. Reading
+              there must still go through the same per-call path so a tool has one way to read,
+              and it must never become a way to write: the read access is read-only whether the
+              policy permits writing or not, because writing is a different decision made
+              elsewhere.
+            tests:
+              - PathAccess_Open_UnrestrictedPolicy_IsAFollowingReadOnlyScopeWithoutRoots
+              - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+
+          - id: AgentKitCore-PathAccess-EnumerationFiltered
+            title: >-
+              Path access shall exclude from directory enumeration every file it would refuse to
+              open, shall list every file it would permit including a file the platform reports as
+              hidden, and shall enumerate the working directory when no directory is named.
+            tags: [security]
+            justification: |
+              Listing is how an agent discovers what it may work on. A listing that is broader than
+              what access permits discloses files the operator withheld; one that is narrower hides
+              work the agent was asked to do, and a model that cannot see a file it may still write
+              is invited to invent a path and write to the wrong target. On Unix the platform
+              reports every dot-prefixed name as hidden, so excluding hidden entries would silently
+              withhold `.github`, `.gitignore` and everything beneath a dot-prefixed directory;
+              excluding a name is the author's decision, made through a grant's deny patterns. A
+              request naming no directory is the first question an agent asks about a workspace it
+              has not seen, and answering it with the working directory is what keeps that question
+              from becoming a refusal. A directory the policy refuses yields nothing rather than an
+              error, as before.
+            tests:
+              - PathAccess_EnumerateFiles_PermittedFiles_AreListedAndProtectedOnesAreNot
+              - PathAccess_EnumerateFiles_Directories_AreInterpretedAsAReadIs
+              - PathAccess_EnumerateFiles_MissingPattern_ThrowsArgumentException
+
+          - id: AgentKitCore-PathAccess-EnumerationNeverEntersLinks
+            title: >-
+              Path access shall never enter a linked folder while enumerating, shall list a hard-linked
+              file, and shall list a link to a file only where its security level would let the file
+              be read.
+            tags: [security]
+            justification: |
+              Recursing through a linked folder is how a listing would carry an agent, and the
+              names it reports, outside the granted locations. A listing that never enters a linked
+              folder, whatever the level, cannot do that. A hard-linked file is listed because
+              nothing in its name says it has another link, and reading it is refused with the
+              reason; a link to a file is listed only where reading it would be allowed, so a
+              listing never advertises a file the model could not open.
+            tests:
+              - PathAccess_EnumerateFiles_FolderLink_IsNeverEntered
+              - PathAccess_EnumerateFiles_HardLinkedFile_IsListedAtEveryLevel
+              - PathAccess_EnumerateFiles_FileLink_IsListedOnlyWhereTheLevelFollowsIt
+
+          - id: AgentKitCore-PathAccess-ResolverReferences
+            title: >-
+              Path access shall provide a resolver for the files a document refers to that applies
+              the same grants, level and denied patterns as a direct read, and that states a refusal
+              in the same words and without a host absolute path.
+            tags: [security]
+            justification: |
+              A diagram or picture can name other files: an image inside a vector drawing, an include
+              in a diagram source. Those references are read by a library the tool calls, and they
+              are as much a read by the agent as a tool's own. Applying one policy to them, at one
+              level, with one set of words for a refusal, keeps a model from reaching through a
+              document what it may not reach directly, and keeps a refusal as informative as the
+              direct one.
+            tests:
+              - PathAccess_Resources_ReferencesAreHeldToTheGrants
+              - PathAccess_Resources_ReferenceThroughALink_FollowsTheLevel
+              - PathAccess_Resources_ProtectedReference_IsRefused

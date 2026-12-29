@@ -11,30 +11,22 @@ sections:
         requirements:
           - id: AgentKitToolsVisual-Rendering-ReferencesConfined
             title: >-
-              The Rendering subsystem shall draw a document only under a file-access policy mapped
-              from the access policy, so that a referenced file outside what the agent may read is
-              never drawn, and shall resolve the relative references of inline source against the
-              working directory only when the agent may read it.
+              The Rendering subsystem shall draw a document only with the files it references read
+              through the access policy's read access, so that a referenced file outside what the
+              agent may read at the policy's security level is never drawn, and shall report a
+              refused reference as a failure rather than as a picture with a gap.
             tags: [security]
             justification: |
               Every visual tool that draws must confine the files a document references the same
-              way, so the mapping is made in one place and handed to every render. Inline source
-              has no folder of its own; resolving its references against the working directory
-              matches how every other path a model states is read, and resolving them against no
-              folder when the working directory is not readable makes every relative reference
-              fail closed.
+              way, so the renderer takes the resolver the policy's read access provides and hands it
+              to every render: the grants, the security level that decides what a link may lead to
+              and the denied patterns are then the ones every read tool observes, and no tool keeps
+              a mapping of its own that could drift from them. A picture with a refused image drawn
+              as a gap would be taken as complete, so the refusal fails the render and states what
+              was refused.
             children:
-              - AgentKitToolsVisual-Rendering-VisualAccess-InsideGrantDrawn
-              - AgentKitToolsVisual-Rendering-VisualAccess-EscapeRefused
-              - AgentKitToolsVisual-Rendering-VisualAccess-LinkRefused
-              - AgentKitToolsVisual-Rendering-VisualAccess-DenyPatternEnforced
-              - AgentKitToolsVisual-Rendering-VisualAccess-FileUriJudged
-              - AgentKitToolsVisual-Rendering-VisualAccess-EveryReferenceKind
-              - AgentKitToolsVisual-Rendering-VisualAccess-UnrestrictedGrantUsesPolicy
-              - AgentKitToolsVisual-Rendering-VisualAccess-NeverAllowAll
-              - AgentKitToolsVisual-Rendering-VisualAccess-NetworkNeverFetched
-              - AgentKitToolsVisual-Rendering-VisualAccess-RefusalDisclosesNoHostPath
-              - AgentKitToolsVisual-Rendering-VisualAccess-InlineBaseFolder
+              - AgentKitToolsVisual-Rendering-VisualRenderer-RefusedPicturePromoted
+              - AgentKit-OTS-FileScope-ResolverReferences
             tests:
               - Rendering_Pipeline_ConfinedReference_IsDrawnOnOpaqueWhite
               - Rendering_Pipeline_ReferenceOutsideTheGrant_FailsWithoutHostPaths

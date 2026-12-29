@@ -27,7 +27,9 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 | `HeadingMarker` | `char` | `#`; marker for ATX headings |
 | Structured result | object | Path, section count, and section list |
 
-The structured result has `path`, `sectionCount`, and `sections`. Each section has `level`, `title`,
+The structured result has `path`, `sectionCount`, and `sections`, plus a `reducedGuarantees` property of `true`
+that is written only when the file was read with reduced guarantees (`PathSecurity.AcceptReducedGuarantees`), so an
+ordinary result keeps its shape. Each section has `level`, `title`,
 `startLine`, and `endLine`. The result is bounded by `PathPolicy.Limits.MaxResultCharacters` after it
 is serialized. `MaxReadBytes` does not participate in this unit: the document is streamed heading by
 heading, so a document larger than the read ceiling is outlined rather than refused — only the outline
@@ -54,22 +56,24 @@ governed by the supplied policy for the rest of its life.
 
 1. An absent, empty or whitespace `path` is refused as `InvalidRequest`.
 2. A `maxDepth` outside 1 through 6 is refused as `InvalidRequest`.
-3. `policy.TryResolveRead(path, …)` is called. A refusal is returned as `PathNotPermitted`.
-4. A directory is refused as `InvalidRequest`.
-5. A missing file is refused as `TargetNotFound`.
-6. The file is streamed heading by heading, headings are parsed, and sections are computed. The
+3. `policy.Open()` creates the call's `PathAccess` and `TryOpenRead(path, …)` runs the policy's lexical
+   decision and then has the file system open the file under the policy's security level. A directory is
+   refused as `InvalidRequest` and a missing file as `TargetNotFound`, each with this tool's own plain
+   statement; every other refusal (outside the grants, a protected name, a link or hard link the level
+   refuses) is `PathNotPermitted` carrying the access's message, which states how to resolve it.
+4. The open stream is read heading by heading, headings are parsed, and sections are computed. The
    document's size does not gate the outline; only the small heading list and a running line count
    are held.
-7. The reported path mirrors the caller's dialect.
-8. The structured result is serialized compactly to measure it against `MaxResultCharacters`.
-9. An oversized outline is returned as `ToolResult.Oversized` carrying the outline serialized
+5. The reported path mirrors the caller's dialect.
+6. The structured result is serialized compactly to measure it against `MaxResultCharacters`.
+7. An oversized outline is returned as `ToolResult.Oversized` carrying the outline serialized
    **indented** — compact JSON is one line a retained output could not be paged by — and the
    unchanged refusal message. Without retention of large outputs the model receives exactly that
    refusal; with it, the outline is retained and previewed. Otherwise the structured result is
    returned.
 
-The policy decision precedes file-system observations, so a refused path never discloses whether it
-exists.
+The policy and file system decisions precede reading the file's content, so a refused path never discloses
+whether it exists beyond the plain not-found and directory statements.
 
 ##### ParseHeadings(TextReader reader, out int totalLines)
 
@@ -108,11 +112,10 @@ composition retains large tool outputs.
 
 #### Dependencies
 
-`PathPolicy` and `ToolLimits` for the read decision and result ceiling, `ToolResult` for structured,
-denied and oversized results, and `GuardedToolFactory` for construction. It streams lines through `TextLines`
-and uses `JsonSerializer` to measure the result against the character ceiling and to indent an
-oversized outline. From the Base
-Class Library it uses `Directory`, `File`, `FileStream`, `StreamReader`, `Encoding`, and string
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `PathRefusal`) and `ToolLimits` for the read decision
+and result ceiling, `ToolResult` for structured, denied and oversized results, and `GuardedToolFactory` for
+construction. It streams lines through `TextLines` and uses `JsonSerializer` to measure the result against the character
+ceiling and to indent an oversized outline. From the Base Class Library it uses `StreamReader`, `Encoding`, and string
 operations. `AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the constructed tool type.
 
 #### Callers

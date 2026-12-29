@@ -123,7 +123,7 @@ public class DiagramPackTests
     public void DiagramPack_CreateTools_Policy_CreatesTheHelpAndRenderTools()
     {
         // Arrange: a read-write policy
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: create the tools in each mode
         var image = new DiagramPack(DiagramPreview.Image).CreateTools(policy).ToList();
@@ -147,7 +147,7 @@ public class DiagramPackTests
     public void DiagramPack_CreateTools_ReadOnlyPolicy_WithholdsTheTextPreviewRenderTool()
     {
         // Arrange: a policy whose every grant is read-only
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: create the tools in each mode
         var image = new DiagramPack(DiagramPreview.Image).CreateTools(policy).Select(tool => tool.Name).ToList();
@@ -228,7 +228,7 @@ public class DiagramPackTests
     {
         // Arrange: a pack and its tools
         var pack = new DiagramPack();
-        var tools = pack.CreateTools(new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+        var tools = pack.CreateTools(PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite));
 
         // Act / Assert: no description contains the paragraph
         Assert.All(tools, tool => Assert.DoesNotContain(pack.Instructions, tool.Description, StringComparison.Ordinal));
@@ -243,7 +243,7 @@ public class DiagramPackTests
     {
         // Arrange: a pack offering two languages, and its render tool
         var pack = new DiagramPack(DiagramPreview.Image, new DiagramPackOptions { Formats = ["mermaid", "svg"] });
-        var render = pack.CreateTools(new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]))
+        var render = pack.CreateTools(PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly))
             .Single(tool => tool.Name == DiagramRenderTool.ToolName);
 
         // Act: warm up, then draw

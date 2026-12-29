@@ -14,10 +14,10 @@ mostly empty; it cannot measure where the emptiness stops, because measuring is 
 does not give it. *ImageCropTool Unit Design* answers "give me this rectangle"; this unit answers
 "give me the part that matters", which is the question a model can actually ask.
 
-The unit's single responsibility is that decision. It owns no containment logic — `PathPolicy` makes
-every read and write decision — no type map, no header probe, no decode budget and no destination
-taxonomy. What is its own is the trimming: sampling a background, classifying pixels against it,
-finding the content box, padding it and clamping it.
+The unit's single responsibility is that decision. It owns no containment logic — `PathPolicy` makes every write
+decision and its per-call `PathAccess` every read decision — no type map, no header probe, no decode budget and no
+destination taxonomy. What is its own is the trimming: sampling a background, classifying pixels against it, finding the
+content box, padding it and clamping it.
 
 #### Data Model
 
@@ -65,17 +65,19 @@ shape replaced by the padding's, so a model that has learned one tool has learne
    uses), and that value feeds this check, step 8's checks, the write and the reported name, so
    `" panel.png "` is `panel.png` everywhere and no step judges a different string from the one
    written.
-4. `policy.TryResolveRead` → `PathNotPermitted` carrying the policy's own disclosure.
-5. `Directory.Exists` → `InvalidRequest`.
+4. `policy.Open()` creates the call's `PathAccess` and `ImageAdmission.TryOpenInput` opens the input
+   through it (the lexical `TryResolveRead`, then the file system's confinement of the file actually
+   opened at the policy's security level) → `PathNotPermitted` carrying the policy's own disclosure or, for a
+   link or hard link the level refuses, the access's message, which states how to resolve it.
+5. A directory → `InvalidRequest`.
 6. `ImageMediaTypes.TryResolveCroppableMediaType` → the family's own refusal for a type no region
    can be taken from. The set is `png`, `jpg`, `jpeg`; `gif`, `webp`, `pdf`, `svg`, `svgz` and any
    unknown extension are refused.
-7. `File.Exists` → `TargetNotFound`.
-8. `ImageDestination.TryResolve`, when a destination was named → the four shared destination
-   refusals. **After** the source's checks, because the source is the subject of the request;
-   **before** the first byte is read, because a mistyped destination must not cost a decode. The
-   source having been proven to exist by then is what makes a destination equal to the source fall
-   into the already-exists refusal.
+7. A missing file → `TargetNotFound`.
+8. `ImageDestination.TryResolve`, when a destination was named → the four shared destination refusals, on the
+   still-lexical write decision. **After** the source's checks, because the source is the subject of the request;
+   **before** the first byte is read, because a mistyped destination must not cost a decode. The source having been
+   proven to exist by then is what makes a destination equal to the source fall into the already-exists refusal.
 
 **`TrimPermittedFileAsync(...)`** — admission, then trimming. `ImageAdmission.ReadWithinCeilingAsync`
 reads within the binary ceiling; `ImageAdmission.TryTriage` refuses an unreadable header, a
@@ -193,7 +195,7 @@ raised during a tool call ends the agent's turn and strands it.
 | Absent or blank path | `InvalidRequest` | This unit |
 | Negative padding, padding beyond the bound | `InvalidRequest` | This unit |
 | Destination not named `.png` | `InvalidRequest` | `ImageDestination` |
-| Path outside a permitted location, or a destination outside a grant | `PathNotPermitted` | `PathPolicy`, unchanged |
+| Path or destination outside the grants, a link refused | `PathNotPermitted` | `PathPolicy` / `PathAccess` |
 | Path is a directory | `InvalidRequest` | This unit |
 | Type no region can be taken from | `UnsupportedMediaType` | `ImageMediaTypes` |
 | File not found; destination's parent missing | `TargetNotFound` | This unit / `ImageDestination` |
@@ -225,15 +227,16 @@ forward.
 
 #### Dependencies
 
-- **`ImageAdmission`** (shared helper, same subsystem) — reading within the binary ceiling, the
-  header triage, the decode budget and the decode; also the family's number and size formatting and
-  its one classification of a file-system access failure.
+- **`ImageAdmission`** (shared helper, same subsystem) — opening the input through the call's `PathAccess`, reading
+  within the binary ceiling, the header triage, the decode budget and the decode; also the family's number and size
+  formatting and its one classification of a file-system access failure.
 - **`ImageDestination`** (shared helper, same subsystem) — the whole destination taxonomy: the
   `.png` extension check, the write decision, the directory / already-exists / missing-parent checks,
   the reported dialect and the `FileMode.CreateNew` write.
 - **`ImageMediaTypes`** (unit, same subsystem) — the croppable type set and its refusals.
 - **`ImagePack`** — the only caller; see *Callers*.
-- **AgentKitCore** — `PathPolicy`, `ToolLimits`, `ToolResult`, `DenialReason`, `GuardedToolFactory`.
+- **AgentKitCore** — `PathPolicy` (with `PathAccess`, `PathFile` and `PathRefusal`), `ToolLimits`, `ToolResult`,
+  `DenialReason`, `GuardedToolFactory`.
 - **CanvasNet** — `Surface` (including `GetRowSpan`, `Crop` and `MaxDimension`), `Rgba32`,
   `PngCodec`, `PngColorType`. See *CanvasNet Design*.
 - **`Microsoft.Extensions.AI.Abstractions`** — `AIFunction`, reached through Core.

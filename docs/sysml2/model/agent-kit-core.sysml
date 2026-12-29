@@ -3,6 +3,8 @@ package AgentKitCore {
     private import OtsDependencies::*;
     public import AgentKitCore_RealPathResolver::*;
     public import AgentKitCore_PathRule::*;
+    public import AgentKitCore_PathSecurity::*;
+    public import AgentKitCore_PathAccess::*;
     public import AgentKitCore_PathPolicy::*;
     public import AgentKitCore_ToolLimits::*;
     public import AgentKitCore_ToolResult::*;
@@ -83,6 +85,8 @@ package AgentKitCore {
 
         part realPathResolver : RealPathResolver;
         part pathRule : PathRule;
+        part pathSecurity : PathSecurity;
+        part pathAccess : PathAccess;
         part pathPolicy : PathPolicy;
         part toolLimits : ToolLimits;
         part toolResult : ToolResult;
@@ -119,5 +123,6 @@ package AgentKitCore {
         part modelSettings : ModelSettings;
         part modelSettingsChatClient : ModelSettingsChatClient;
         part microsoftExtensionsAIAbstractions : MicrosoftExtensionsAIAbstractions;
+        part fileScope : FileScope;
     }
 }

@@ -99,8 +99,11 @@ Console.WriteLine(response.Text);
 ```
 
 Every tool in that list observes the same policy: a request that names a path outside `/workspace` is refused
-with a reason the model can act on. The policy is a path guardrail, not an OS sandbox: a link inside a grant is not a
-boundary, so read *Path Policy* in the [User Guide][link-releases] for the link and race caveats. To keep a long
+with a reason the model can act on. The policy is a path guardrail, not an OS sandbox: reads are confined at one of
+three security levels (level 1 trusts the file system and follows links, level 2 follows a link only to another
+granted location, and level 3, the default, refuses links), while the write tools still decide lexically in this
+release, so a link inside a write grant is not yet a boundary. Read *Path Policy* and *Security Levels* in the
+[User Guide][link-releases] for the levels and the race caveats. To keep a long
 conversation alive past the model's context window, run the agent on a `CompactingAgentSession`, as the User Guide
 describes.
 

@@ -133,12 +133,14 @@ libraries, such as document extraction and speech, into guarded agent tools are 
 
 ## Path Policy
 
-A path policy separates two orthogonal ideas. The **working directory** is the single location a
+A path policy separates three orthogonal ideas. The **working directory** is the single location a
 relative path is anchored to, and nothing else — it carries no permission of its own. A **grant**
 is a permitted location carrying an access level, and nothing else — it says a location may be read
-(`PathRule.ReadOnly`) or read and written (`PathRule.ReadWrite`), or is unrestricted at a stated
-level (`PathRule.Unrestricted`), and it carries its own denied patterns. A policy holds one working
-directory and zero or more grants.
+(`PathRule.ReadOnly`) or read and written (`PathRule.ReadWrite`), and it carries its own denied
+patterns. A grant says nothing about links: how strictly reads are confined is the third idea, the
+policy's **security level**, chosen once per policy by a `PathSecurity` and shared by every grant,
+as described under *Security Levels* below. A policy holds one working directory, zero or more
+grants and one security level.
 
 Most applications want one folder that is both the anchor and the permitted location, written
 explicitly as a single read-write grant over the working directory:
@@ -147,6 +149,27 @@ explicitly as a single read-write grant over the working directory:
 var policy = new PathPolicy("/workspace", [PathRule.ReadWrite("/workspace")]);
 ```
 
+That policy is at the default level, which is the strictest: it refuses a link wherever a read
+meets one. A host that trusts the whole file system builds an unrestricted policy instead, with
+`PathPolicy.Unrestricted`, which has no grants:
+
+```csharp
+var trusted = PathPolicy.Unrestricted("/workspace", AccessLevel.ReadWrite);
+```
+
+The three levels, from the least to the most strict, are:
+
+- **Level 1, unrestricted** — `PathPolicy.Unrestricted(workingDirectory, access, denyPatterns, limits)`, where
+  `access` is `AccessLevel.ReadWrite` or `AccessLevel.ReadOnly`. Links are followed and hard-linked files are readable.
+  It guarantees nothing beyond the denied patterns, because there are no roots and so no location is outside
+  the policy. It costs the most trust: the agent may read any file the process can.
+- **Level 2, contained** — `new PathPolicy(workingDirectory, grants, limits, security)` with a `PathSecurity` whose
+  `LinkMode` is `LinkMode.Within`. A link is followed only when it leads to another granted location, and a
+  hard-linked file is refused unless `AllowHardLinks` is set. A read never leaves the granted locations, even
+  through a link between two of them. It costs a refusal for every link that leads anywhere else.
+- **Level 3, contained and blocking (the default)** — `new PathPolicy(workingDirectory, grants[, limits])`. A link
+  is refused, and so is a hard-linked file unless `AllowHardLinks` is set. A read touches no link at all, so a link
+  anywhere in a path is never a way out. It costs a workspace that legitimately uses links: it needs level 2.
 The working directory and the grants are independent. The working directory may be granted
 read-write, granted read-only, or granted nothing at all: an application folder can anchor relative
 paths while granting nothing, and a bare name then resolves under it correctly and is then correctly
@@ -168,30 +191,35 @@ segment equal to the final folder name of exactly one grant then resolves to tha
 segment matching two or more is left un-aliased and denied with both locations named.
 
 A read is permitted when any grant permits it, and a write only when a read-write grant permits it,
-so a read-only grant never authorizes a write. Access is requested through
-`PathPolicy.TryResolveRead` and `PathPolicy.TryResolveWrite`, which return whether the access is
-permitted, the real location on success, and a reason on refusal. Directory listings are obtained
-through `PathPolicy.EnumerateFiles`, which applies the same decision, so a listing can never
-advertise a file that access would refuse; at this level, a listing that names no directory
-enumerates the working directory — a tool is free to build a broader listing on top of that
-decision, and `file_list` does, as described under *Composing a Tool List* below.
+so a read-only grant never authorizes a write. A tool decides a read in two steps: the policy's
+lexical check (`PathPolicy.TryResolveRead`, and `PathPolicy.TryResolveWrite` for a write) answers
+whether the access is permitted, the location on success, and a reason on refusal; then, for a read,
+the file system confirms it at the policy's level on the file actually opened, through a `PathAccess`
+that `PathPolicy.Open` gives each tool call. Directory listings are obtained through
+`PathPolicy.Open().EnumerateFiles`, which applies the same decision, and which never enters a link
+folder; at this level, a listing that names no directory enumerates the working directory — a tool is
+free to build a broader listing on top of that decision, and `file_list` does, as described under
+*Composing a Tool List* below.
 
-Every containment decision is made on the normalized absolute location a path denotes, with `.`
+Every containment decision starts from the normalized absolute location a path denotes, with `.`
 and `..` segments collapsed, so a path that merely spells its way out of the granted location is
-refused. Symbolic links and other reparse points are not followed and not detected, with one
-deliberate exception: `file_delete_directory` and `file_move_directory` refuse a path they are
-asked to reach *through* a link that leaves the permitted location, because there the content at
-stake is a whole tree rather than a single entry.
+refused. What happens at a link depends on the operation. A **read** is judged by the file system at
+the policy's level, so a link is refused, followed only to another granted location, or followed
+freely, as *Security Levels* states. A **write** is, in this release, still judged lexically:
+symbolic links and other reparse points are not resolved by the write decision, with one deliberate
+exception: `file_delete_directory` and `file_move_directory` refuse a path they are asked to reach
+*through* a link that leaves the permitted location, because there the content at stake is a whole
+tree rather than a single entry.
 
 **The policy is a guardrail, not a sandbox.** A tool cannot express an operation the policy
 forbids, but AgentKit does not replace operating-system isolation for untrusted code, and because
-path resolution is lexical, a link is not a general protection boundary. The link refusal of the
-two destructive directory tools is a **pre-flight check over paths**: the path a caller names is
-classified, and the recursive delete additionally refuses any link its walk discovers, both before
-anything is touched. It is not a race-resistant control. A process able to write inside a granted
-location can replace a component after the check, and no path-based API can close that window,
-though no removal these tools issue follows a link, so what a race costs is bounded by a single
-entry rather than a tree.
+the write decision is lexical, a link inside a write grant is not yet a protection boundary. The
+link refusal of the two destructive directory tools is a **pre-flight check over paths**: the path a
+caller names is classified, and the recursive delete additionally refuses any link its walk
+discovers, both before anything is touched. It is not a race-resistant control. A process able to
+write inside a granted location can replace a component after the check, and no path-based API can
+close that window, though no removal these tools issue follows a link, so what a race costs is
+bounded by a single entry rather than a tree.
 
 **A directory request is judged at every level it would create.** `file_create_directory` asks the
 write decision about every missing directory it would create, not only the one named, so a request
@@ -229,6 +257,136 @@ its absolute path.
 > dialect — a listing reports bare relative names and the model imitates them. Adding a second
 > granted location moves paths under it to the absolute dialect (reported under an absolute header),
 > and nothing else warns you the switch happened.
+
+## Security Levels
+
+A `PathSecurity` states how strictly the policy confines the files a tool **reads**. It has three
+settings, and the same ones apply to every read tool, to the files an image or diagram refers to, and
+to a sub-agent:
+
+- `LinkMode` chooses the level: `LinkMode.Block` (the default) is level 3, `LinkMode.Within` is
+  level 2, and `LinkMode.Follow` is level 1, which only `PathPolicy.Unrestricted` creates, because it
+  has no grants. Stating `Follow` together with grants is refused when the policy is built.
+- `AllowHardLinks` (default `false`) lets levels 2 and 3 read a file that has more than one hard link.
+- `AcceptReducedGuarantees` (default `false`) lets levels 2 and 3 read from a location that cannot be
+  checked as strictly.
+
+```csharp
+var workspace = "/workspace";
+var session = "/session";
+
+// Level 2: a link is followed only when it leads to another granted location.
+var policy = new PathPolicy(
+    workspace,
+    [PathRule.ReadOnly(workspace), PathRule.ReadWrite(session)],
+    ToolLimits.Default,
+    new PathSecurity { LinkMode = LinkMode.Within });
+```
+
+`LinkMode` here is `DemaConsulting.FileScope.LinkMode`; AgentKit reuses it rather than inventing a second
+enumeration, and does the file-system checks through the DemaConsulting.FileScope package.
+
+**Level 1 is for a host that trusts the whole file system.** Links are followed and no location is
+outside the policy; the denied patterns still apply. It comes in a read-write and a read-only form,
+`PathPolicy.Unrestricted(workingDirectory, AccessLevel.ReadWrite, ...)` and
+`PathPolicy.Unrestricted(workingDirectory, AccessLevel.ReadOnly, ...)`; the read-only form follows
+links on reads and refuses every write. Because the level belongs to the policy rather than to a
+grant, a policy cannot mix an unrestricted read with a rooted read-write grant.
+
+**Level 2 follows a link only to a granted location.** A link in one granted folder that leads into
+another granted folder reads normally; a link that leads anywhere else is refused, with a message
+that says the link leads outside every permitted location. Hard-linked files are refused unless
+`AllowHardLinks` is set.
+
+**Level 3 is the default, and refuses every link.** A path that crosses a symbolic link or a
+junction is refused, with a message that names the link as the model wrote it and says that level 3
+refuses links. A refusal always states how to resolve it: grant the target and use `LinkMode.Within`,
+or choose an unrestricted policy. A hard-linked file is refused unless `AllowHardLinks` is set,
+because a hard link has no path that points outside a grant and so cannot be recognized as an escape.
+
+**Network shares, FAT and unknown file systems are refused by default.** The file-system checks that
+levels 2 and 3 rely on are weaker on a network share, on FAT or exFAT, and on a file system not known
+to be local. A read there is refused, with a message that names the location and the opt-in. Setting
+`AcceptReducedGuarantees` accepts such a location, and every result read from one is marked: a text
+result ends with one fixed note line saying it was read with reduced guarantees, an image result
+carries that note in its caption, and the `markdown_outline` result carries
+`"reducedGuarantees": true`. These two settings concern levels 2 and 3; level 1 has no roots to check.
+
+**A granted location must exist when a read happens.** A grant root that does not exist is not
+granted until it does, and the refusal names it, so a workspace that is created after the policy is
+built works as soon as the folder is there. When none of the granted locations exists, every read
+says so.
+
+**Files referenced from a picture follow the level.** The input of `image_view` and `diagram_render`
+is read like any other file, and so is every file it refers to — an image inside an SVG, a PlantUML
+include, Vega-Lite `data.url`, an OpenSCAD include. At the default level a link is refused, as before; at level 2
+it is followed only to a granted location.
+
+**Listing never enters a link.** `file_list` and `text_file_search` do not descend into a link to a
+folder, at any level. A file with more than one hard link is listed, as a file, and refused when it
+is read, because the listing does not open each file.
+
+**Deny patterns are globs that ignore case, and only narrow.** The denied patterns of a grant are an
+AgentKit filter on top of the level: they are applied to the path as the model wrote it and to the
+real path of the file that was opened, and they can refuse a read the level allows but never permit
+one it refuses. A pattern is a glob (`*.pem`, `.env*`, `.git`, `[ab].txt`, `key?.pem`), tested against every name
+on the path, so a pattern that names a folder withholds everything inside it, the grant's own folder included
+however it is reached; a folder above the grant is not held against it. Patterns ignore case on every
+platform, so a protected name cannot be reached by spelling it differently; on a case-sensitive file system
+`*.pem` therefore withholds `KEY.PEM` too. A pattern that is not a valid glob is refused with an `ArgumentException`
+when the grant is created. A refusal caused by a pattern says so and tells the model to choose a different file, or to
+ask you to narrow the pattern. This filter stays AgentKit's own, including at level 1.
+
+**Paths are compared by file identity, never by spelling.** Wherever AgentKit decides whether one path is the same as,
+or inside, another, it uses the file system's own identity rule (ignoring case on Windows and macOS, case-sensitive on
+Linux) or the real path of the file it opened, never the text the model wrote. The comparisons of the written path are
+a first check and the source of the wording of a refusal; the decision is the file system's, on the file opened.
+
+**Sub-agents are composed with their parent and may only narrow.** An `AgentProfile` takes optional `grants`,
+`security` and `access` arguments. A child's policy keeps the parent's: every read it makes must pass the child's own
+grants and level and the parent's, each decided by the file system on the file that was opened. So a grant outside the
+parent, or one that leads outside it through a link, reaches nothing; a deny pattern of the parent keeps withholding
+whether or not the profile repeats it; and the stricter level always wins. Grants are therefore never compared with the
+parent's, and cannot be made wider by how they are written.
+
+Because a grant that reaches nothing is almost certainly a mistake, composing the pack (`CreateTools`) also asks the
+parent's access about every grant location that exists and throws an `InvalidOperationException`, naming the profile,
+when the parent refuses it. A location that does not exist yet is not checked, and every read is still decided by the
+parent when it happens.
+
+`security`, omitted, is the parent's level. Stated, it must be at least as strict as the parent's: level 3 under level 2
+or 1, level 2 under level 1, and not allowing hard links or reduced guarantees where the parent allows them. A looser
+level is refused with an `InvalidOperationException`. A level 1 parent has no grants, so a profile under it that states
+grants must state a stricter level, and one that states a stricter level must state its grants.
+
+`access`, omitted, is the parent's. `AccessLevel.ReadOnly` makes the whole child read-only: grants it inherits or states
+become read-only, and under a level-1 parent the child keeps reading anywhere while writing nowhere (its write tools are
+not published). `AccessLevel.ReadWrite` is refused where the parent cannot write.
+
+```csharp
+// A reviewer that reads whatever its parent reads and never writes, whatever the parent's policy is.
+var reviewer = new AgentProfile(
+    "reviewer",
+    "You review files and report findings.",
+    ["text_file_read", "text_file_search"],
+    access: AccessLevel.ReadOnly);
+```
+
+**What this guarantees, and what it does not.** The level is judged by the file system on the file a
+tool actually opens, not on the path as spelled, so a link created after the policy was built is
+still refused or followed according to the level. It remains a guardrail rather than a sandbox: a
+process able to change a granted location while a tool runs can still win a race that no path-based
+control closes, and operating-system isolation is still the answer for untrusted code.
+
+**The write side is not covered yet.** In this release the level governs reads only. The write
+tools — `text_file_write`, `text_file_create`, `text_file_replace`, `text_file_cut_lines`,
+`text_file_paste_lines`, `file_copy`, `file_move`, `file_delete`, `file_create_directory`,
+`file_delete_directory`, `file_move_directory`, the `save_as` of `diagram_render` and the output of
+`image_crop` and `image_auto_crop` — are unchanged: they decide lexically and keep their own link
+pre-flight checks, so a link inside a write grant is not yet a boundary. They move to the same
+levels in the next release. The one exception is the **source** of `file_copy`, which is read like any
+other file, so a link the level refuses is refused; its destination stays lexical, except that a
+destination which is itself a link is refused.
 
 ## Tool Limits
 
@@ -499,7 +657,7 @@ row.
 | Text file | `text_file_copy_lines` | Copies a line range into a buffer, source kept | None | No |
 | Text file | `text_file_paste_lines` | Pastes lines held in a buffer into a file | None | Yes |
 | File | `file_list` | Lists files of any type within the policy | None | No |
-| File | `file_copy` | Copies a file within the policy | None | Yes |
+| File | `file_copy` | Copies a file within the policy; the source is read through the level | None | Yes |
 | File | `file_move` | Moves a file within the policy | None | Yes |
 | File | `file_delete` | Deletes a single file within the policy | None | Yes |
 | File | `file_create_directory` | Creates a directory, with missing parents | None | Yes |
@@ -1273,7 +1431,9 @@ or pass `gitHubToken:` explicitly.
 
 **What the Copilot CLI sign-in shares.** Only the login. AgentKit reads the signed-in account's host and login from the
 Copilot CLI's `config.json` (in `COPILOT_HOME`, or `.copilot` in the user's profile; a `COPILOT_HOME` that is not a
-valid path is reported, and the next source applies) and asks the Copilot CLI itself for that account's token: it runs
+valid path is reported, and the next source applies; a `COPILOT_HOME` that is AgentKit's own data directory is
+recognized by file identity, so a link to it, a differently cased spelling or a trailing separator is not read as a
+Copilot CLI home either) and asks the Copilot CLI itself for that account's token: it runs
 the same CLI once more, for a moment, on a new temporary folder holding nothing but that host and login, with no
 session, and deletes the folder afterwards. The CLI reads the token from the system credential store, where
 `copilot login` put it; AgentKit never reads the credential store itself. The runtime then receives the token and the
@@ -2432,6 +2592,54 @@ above. Moving to it:
   cannot clear or restore it per request, so there is no per-call credit option, and every call reports the
   session's ceiling as `ConfiguredSessionMaxAiCredits`.
   `CopilotProviderSessionFactory` publishes the same `Capabilities` before any session exists.
+
+## Migrating to 0.5.0
+
+Release 0.5.0 moves the read side of path confinement to the file system, described under *Security
+Levels*. The API remains 0.x. **The write tools are unchanged in this release**: they still decide
+lexically and keep their own link pre-flight checks, and they move to the same levels in the next
+release. Moving to it:
+
+The changes, with the remedy for each:
+
+| Before (0.4.x) | Now (0.5.0), and what to do |
+| -------------- | --------------------------- |
+| Links and junctions in a grant were followed | Refused on read. Set `LinkMode.Within`, or use `Unrestricted` (1) |
+| `PathRule.Unrestricted(...)` was public | Removed. Use `PathPolicy.Unrestricted(...)` (1) |
+| Unrestricted read beside a rooted write grant | Not expressible: one level per policy (2) |
+| Hard-linked files were readable | Refused at levels 2 and 3. Set `AllowHardLinks = true`, or level 1 |
+| Network share, FAT or exFAT, or unknown file system | Refused. Set `AcceptReducedGuarantees = true` (3) |
+| A grant root did not need to exist | A missing root is not granted, and the message names it (7) |
+| `PathPolicy.EnumerateFiles` | Removed. Call `policy.Open().EnumerateFiles(...)` |
+| `file_list` and `text_file_search` entered link folders | They never do now (4) |
+| Files referenced from a picture (5) | The level decides now; the default is as strict as before |
+| A sub-agent profile could not choose its security | `AgentProfile` takes `security` and `access` (6) |
+| Sub-agent grants had to repeat deny patterns | A child is composed with its parent; its patterns apply (9) |
+| Deny patterns were case-sensitive on Linux | Globs that ignore case everywhere; an invalid one throws (10) |
+| A level-1 parent could not give a read-only child | Use `new AgentProfile(..., access: AccessLevel.ReadOnly)` (6) |
+| Write tools | Unchanged in this release, still lexical; they move to the levels next (8) |
+
+Notes on the table:
+
+1. A read through a link or junction is refused with a message that names the remedy:
+   `new PathPolicy(workingDirectory, grants, limits, new PathSecurity { LinkMode = LinkMode.Within })`, or
+   `PathPolicy.Unrestricted(workingDirectory, access, deny, limits)`, read-write or read-only.
+2. Choose one level, and use `ReadOnly` and `ReadWrite` grants at level 2 or 3.
+3. Results read there are marked as reduced.
+4. A hard-linked file is listed, and refused when it is read.
+5. An SVG image, a PlantUML include, Vega-Lite data or an OpenSCAD include; they were always confined with links
+   refused.
+6. `security` may only be stricter than the parent's, and `access` of `ReadOnly` caps the whole child.
+7. A read needs the root to exist. Create the folder.
+8. Unchanged in this release and still lexical; they move to the levels in the next release.
+9. A grant outside the parent, or leading outside it through a link, reaches nothing; a profile whose grant location
+   exists and is not reachable through the parent throws at `CreateTools`. State a location inside the parent's;
+   no pattern needs repeating.
+10. `*`, `?` and `[...]` keep working as before; `[`, `]` and `**` are now special, so a pattern that used them
+    literally needs rewriting. A pattern that matched only in its exact case now matches in any case.
+
+A host that has no links, hard links or special file systems in its workspace, and that never used
+`PathRule.Unrestricted`, needs no change.
 
 # Sessions
 

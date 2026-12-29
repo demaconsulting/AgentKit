@@ -32,6 +32,10 @@ under a real todo family — belongs at system-composition scope, where a siblin
 legitimately in the picture, and is verified in `SystemCompositionTests` as
 `AgentKitTools_SystemComposition_DelegatedAgent_KeepsItsOwnTaskList`.
 
+A delegated child's security level (links, hard links, reduced guarantees) may only be as strict as its parent's, and a
+profile that states none inherits its parent's. That is a property of how the pack composes the child's policy, so it
+is verified in *AgentPack Unit Verification Design* and *AgentProfile Unit Verification Design* and not repeated here.
+
 Subsystem tests reside in `Agent/AgentTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Tests` project, alongside the `StubToolPack` and
 `TemporaryDirectory` helpers just described.

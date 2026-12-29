@@ -13,8 +13,18 @@ Returned results and file system state are both checked where the unit mutates o
 successful response must correspond to the real state change or read, and a refusal must leave the
 protected state unchanged.
 
-Unit tests reside in `TextFile/TextFileReadToolTests.cs` within the
-`DemaConsulting.AgentKit.Tools.Tests` project.
+The tool opens the file through a per-call `PathAccess` rather than a path check followed by a separate open, so the
+file system, not the text of the path, decides whether a link may be followed. That decision is verified here at the
+tool boundary, in addition to the unit scenarios of *PathAccess Unit Verification Design*: a link to an outside
+location, a link to another granted location, a file symbolic link, a hard-linked file and a link whose real name a deny
+pattern protects are each read under all three security levels, with real links created before the policy is built so
+that only the file system can refuse them. Each refusal must carry the level's remedy and neither the content of the
+refused file nor a host absolute path. The existing scenarios, which use plain paths, run against the same policies
+and so prove that confinement left plain reads unchanged.
+
+Unit tests reside in `TextFile/TextFileReadToolTests.cs` and, for the link scenarios,
+`TextFile/TextFileReadToolLinkTests.cs` within the `DemaConsulting.AgentKit.Tools.Tests` project, using
+`TextFile/LinkConfinement.cs` and `Shared/LinkFixture.cs`.
 
 #### Test Environment
 
@@ -23,15 +33,20 @@ Unit tests reside in `TextFile/TextFileReadToolTests.cs` within the
 - **Dependencies**: No external services, databases, or network access required
 - **State**: Each scenario creates the temporary file tree containing the files and directories it
   needs
+- **Links**: The link scenarios create a junction (Windows) or a symbolic link (elsewhere), a file symbolic link and a
+  hard link through `Shared/LinkFixture.cs`; a link kind the machine cannot create skips the test unless
+  `FILESCOPE_REQUIRE_LINKS=1`, which CI sets, in which case it fails
 - **Isolation**: Each test constructs its own policy, tool, pack or helper state; no state is shared
 
 #### Acceptance Criteria
 
-A unit test run passes when all 12 requirement scenarios below, covering 24 listed test method
+A unit test run passes when all 13 requirement scenarios below, covering 33 listed test method
 entries, pass without error or exception beyond those explicitly asserted. A missing name or
 description, accepted null construction input, wrong capability or tool order, ignored policy
 decision, leaked path, unsafe file mutation, malformed request thrown as a framework error, or
-returned content that violates a configured ceiling constitutes a failure.
+returned content that violates a configured ceiling constitutes a failure. A link followed that the
+security level forbids, a link refused that it permits, a refusal without the level's remedy, or a
+refusal that discloses the refused file's content or a host path likewise constitutes a failure.
 
 #### Test Scenarios
 
@@ -145,3 +160,30 @@ single line larger than the read ceiling is likewise refused with recourse rathe
 **Test**: `TextFileReadTool_Read_TextBeyondTheResultCeiling_ReturnsDenialRatherThanTruncated`
 
 The listed tests prove a window beyond the result ceiling is refused rather than truncated.
+
+##### AgentKitTools-TextFile-ReadTool-LinkConfinement: Link Confinement
+
+**Test**: `TextFileReadTool_Read_PlainPath_ReadsAtEveryLevel`
+
+**Test**: `TextFileReadTool_Read_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2`
+
+**Test**: `TextFileReadTool_Read_FolderLinkOutsideTheGrant_IsFollowedAtLevel1`
+
+**Test**: `TextFileReadTool_Read_FolderLinkToAGrantedLocation_IsRefusedAtLevel3`
+
+**Test**: `TextFileReadTool_Read_FolderLinkToAGrantedLocation_IsFollowedAtLevel2`
+
+**Test**: `TextFileReadTool_Read_FileSymbolicLink_IsRefusedAtLevel3`
+
+**Test**: `TextFileReadTool_Read_HardLinkedFile_IsRefusedByDefaultAtLevels2And3`
+
+**Test**: `TextFileReadTool_Read_HardLinkedFile_IsReadWhenHardLinksAreAllowed`
+
+**Test**: `TextFileReadTool_Read_LinkToADeniedRealName_IsRefusedAtLevel2`
+
+The listed tests prove the tool leaves the decision about a link to the file system and the policy's security level. A
+plain file is read at all three levels; a link inside the grant to an unmentioned location is refused at levels 3 and 2
+with the level's remedy and is followed at level 1; a link to another granted location is refused at level 3 and
+followed at level 2; a file symbolic link is refused at level 3; a hard-linked file is refused at levels 2 and 3 unless
+the policy allows hard links; and a link to a folder whose real name another grant protects is refused, so a deny
+pattern applies to the file actually opened. No refusal discloses the outside content or a host path.

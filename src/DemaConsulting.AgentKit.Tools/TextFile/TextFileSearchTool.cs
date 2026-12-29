@@ -16,10 +16,12 @@ namespace DemaConsulting.AgentKit.Tools.TextFile;
 /// <remarks>
 ///     <para>
 ///     <b>Search is a policy call, and this is the most important security property in the family.</b>
-///     Every candidate file is drawn from <see cref="PathPolicy.EnumerateFiles"/>, which re-filters
-///     each one through the very read decision direct access uses, so a search can never disclose the
+///     Every candidate file is drawn from <see cref="PathAccess.EnumerateFiles"/>, which re-filters
+///     each one through the very read decision direct access uses, and is then opened through
+///     <see cref="PathAccess.TryOpenRead"/> like any read, so a search can never disclose the
 ///     content, the path, or even the <em>existence</em> of a file the policy would refuse — a file a
-///     grant's deny pattern excludes is as invisible to a search as it is to a read. Searching the
+///     grant's deny pattern excludes, or a link or hard link the security level refuses, is as
+///     invisible to a search as it is to a read. Searching the
 ///     file system directly would defeat that: a bare recursive enumeration reports every file it
 ///     walks, and a match taken from one the policy excludes would leak both its contents and the
 ///     fact that it exists. The enumeration must remain a policy call — never a
@@ -231,16 +233,55 @@ public static class TextFileSearchTool
 
         // A named directory that the policy refuses is reported as a refusal, so the model learns
         // where it may search rather than receiving a silent empty result. The same decision
-        // authorizes a named file, applying exactly the grant and deny-pattern test enumeration
-        // applies to each candidate, so searching a named file reaches nothing a directory
-        // search could not.
-        string? namedPath = null;
+        // authorizes a named file (the lexical check, then the file system's confinement of the file
+        // opened), so searching a named file reaches nothing a directory search could not. A named
+        // path that is a directory or names nothing is not refused: it is searched as a directory.
+        using var access = policy.Open();
+        PathFile? single = null;
         if (!PathPolicy.IsDiscoveryRequest(path)
-            && !policy.TryResolveRead(path, out namedPath, out var denialMessage))
+            && !access.TryOpenRead(path, out single, out var refusal)
+            && refusal.Kind == PathRefusalKind.Denied)
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
+            return refusal.ToResult();
         }
 
+        using (single)
+        {
+            return await SearchPermittedAsync(
+                policy, access, single, pattern, path, filePattern, contextLines, ignoreCase, literal, maxMatches,
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    ///     Searches once the request has passed the path decision: a single opened file, or every
+    ///     permitted file beneath a directory or location.
+    /// </summary>
+    /// <param name="policy">The access policy governing the search.</param>
+    /// <param name="access">The read access of this call.</param>
+    /// <param name="singleFile">The opened file the request named, or null to search a directory.</param>
+    /// <param name="pattern">The text or expression to search for.</param>
+    /// <param name="path">The path the model requested, or null for every permitted location.</param>
+    /// <param name="filePattern">The file glob to restrict to, or null for every file.</param>
+    /// <param name="contextLines">The number of context lines to show around each match.</param>
+    /// <param name="ignoreCase">Whether to match case-insensitively.</param>
+    /// <param name="literal">Whether the pattern is literal rather than a regular expression.</param>
+    /// <param name="maxMatches">The greatest number of matches to report, or null for no cap.</param>
+    /// <param name="cancellationToken">A token that cancels the search.</param>
+    /// <returns>The grep-style listing, or a refusal naming its reason.</returns>
+    private static async Task<object> SearchPermittedAsync(
+        PathPolicy policy,
+        PathAccess access,
+        PathFile? singleFile,
+        string pattern,
+        string? path,
+        string? filePattern,
+        int contextLines,
+        bool ignoreCase,
+        bool literal,
+        int? maxMatches,
+        CancellationToken cancellationToken)
+    {
         // Compile the matcher. An invalid regular expression is a refused request, not a throw.
         Regex regex;
         try
@@ -261,21 +302,18 @@ public static class TextFileSearchTool
         // A path naming a file searches that file alone, as grep does. The checks a directory
         // search applies silently per candidate are refusals here, because the model asked about
         // this file specifically and a silent "No matches." would be a false answer.
-        string? singleFile = null;
-        if (namedPath is not null && System.IO.File.Exists(namedPath))
+        if (singleFile is not null)
         {
-            var refusal = await CheckNamedFileAsync(namedPath, path!, filePattern, searchPattern, cancellationToken)
+            var refusal = await CheckNamedFileAsync(singleFile, path!, filePattern, searchPattern, cancellationToken)
                 .ConfigureAwait(false);
             if (refusal is not null)
             {
                 return refusal;
             }
-
-            singleFile = namedPath;
         }
 
         var result = await BuildResultAsync(
-            policy, path, singleFile, searchPattern, regex, contextLines, cap, cancellationToken)
+            policy, access, path, singleFile, searchPattern, regex, contextLines, cap, cancellationToken)
             .ConfigureAwait(false);
 
         // An empty result is a fact, not a refusal.
@@ -310,14 +348,14 @@ public static class TextFileSearchTool
     ///     that was never searched. Each refusal echoes only the values the model supplied, never a
     ///     resolved host path.
     /// </remarks>
-    /// <param name="realPath">The real location of the permitted, existing file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="requested">The path exactly as the model supplied it.</param>
     /// <param name="filePattern">The file glob exactly as the model supplied it, or null.</param>
     /// <param name="searchPattern">The normalized .NET file-name pattern derived from the glob.</param>
     /// <param name="cancellationToken">A token that cancels the binary sniff.</param>
     /// <returns>The refusal to return, or <see langword="null"/> when the file can be searched.</returns>
     private static async Task<object?> CheckNamedFileAsync(
-        string realPath,
+        PathFile file,
         string requested,
         string? filePattern,
         string searchPattern,
@@ -326,7 +364,7 @@ public static class TextFileSearchTool
         // A glob the named file does not satisfy makes the request self-contradictory; the model
         // is told both ways to resolve it rather than given an empty answer.
         if (!string.IsNullOrWhiteSpace(filePattern)
-            && !FileSystemName.MatchesSimpleExpression(searchPattern, Path.GetFileName(realPath), FileNameIgnoresCase))
+            && !FileSystemName.MatchesSimpleExpression(searchPattern, Path.GetFileName(file.Path), FileNameIgnoresCase))
         {
             return ToolResult.Denied(
                 DenialReason.InvalidRequest,
@@ -339,8 +377,7 @@ public static class TextFileSearchTool
         {
             // The same leading sniff a directory search uses to skip binary files; here it refuses,
             // because a binary file cannot be searched as text.
-            var length = new FileInfo(realPath).Length;
-            if (await TextFileBinaryGuard.IsBinaryAsync(realPath, length, cancellationToken)
+            if (await TextFileBinaryGuard.IsBinaryAsync(file.Stream, file.Length, cancellationToken)
                 .ConfigureAwait(false))
             {
                 return ToolResult.Denied(
@@ -359,10 +396,11 @@ public static class TextFileSearchTool
     /// <summary>
     ///     Assembles the grep-style result across every permitted, searchable file.
     /// </summary>
-    /// <param name="policy">The access policy whose enumeration and dialect are used.</param>
+    /// <param name="policy">The access policy whose dialect and ceilings are used.</param>
+    /// <param name="access">The read access of this call, which lists and opens each candidate.</param>
     /// <param name="requested">The directory or file the model requested, mirroring its dialect.</param>
     /// <param name="singleFile">
-    ///     The real location of a named file to search alone, or null to enumerate candidates.
+    ///     A named file, already opened, to search alone, or null to enumerate candidates.
     /// </param>
     /// <param name="searchPattern">The .NET file-name pattern to enumerate with.</param>
     /// <param name="regex">The compiled matcher.</param>
@@ -372,24 +410,31 @@ public static class TextFileSearchTool
     /// <returns>The assembled listing, empty when nothing matched.</returns>
     private static async Task<string> BuildResultAsync(
         PathPolicy policy,
+        PathAccess access,
         string? requested,
-        string? singleFile,
+        PathFile? singleFile,
         string searchPattern,
         Regex regex,
         int contextLines,
         int cap,
         CancellationToken cancellationToken)
     {
-        List<string> files = singleFile is not null
-            ? [singleFile]
-            : EnumerateFiles(policy, requested, searchPattern)
-                .OrderBy(file => file, StringComparer.Ordinal)
-                .ToList();
-
         var builder = new StringBuilder();
         var progress = new SearchProgress();
 
-        foreach (var file in files)
+        if (singleFile is not null)
+        {
+            await AppendFileMatchesAsync(
+                builder, policy, ReportedPath(policy, requested, singleFile.Path), singleFile,
+                regex, contextLines, cap, progress, cancellationToken).ConfigureAwait(false);
+            return WithReducedNote(builder, progress);
+        }
+
+        var files = EnumerateFiles(access, policy, requested, searchPattern)
+            .OrderBy(file => file, StringComparer.Ordinal)
+            .ToList();
+
+        foreach (var candidate in files)
         {
             if (progress.MatchesSoFar >= cap)
             {
@@ -398,20 +443,43 @@ public static class TextFileSearchTool
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            var reportedPath = ReportedPath(policy, requested, file);
-            await AppendFileMatchesAsync(
-                builder,
-                policy,
-                reportedPath,
-                file,
-                regex,
-                contextLines,
-                cap,
-                progress,
-                cancellationToken).ConfigureAwait(false);
+            // Each candidate is opened through the same decision a direct read makes; a file the
+            // level refuses (a hard link, a link out of the grants) is skipped, never disclosed.
+            if (!access.TryOpenRead(candidate, out var file, out _))
+            {
+                continue;
+            }
+
+            using (file)
+            {
+                await AppendFileMatchesAsync(
+                    builder,
+                    policy,
+                    ReportedPath(policy, requested, file.Path),
+                    file,
+                    regex,
+                    contextLines,
+                    cap,
+                    progress,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        return builder.ToString();
+        return WithReducedNote(builder, progress);
+    }
+
+    /// <summary>
+    ///     Renders the assembled result, adding the reduced-guarantees note once when a searched file
+    ///     was read with reduced guarantees and anything matched.
+    /// </summary>
+    /// <param name="builder">The assembled result.</param>
+    /// <param name="progress">The progress carrying the reduced marker.</param>
+    /// <returns>The result text, empty when nothing matched.</returns>
+    private static string WithReducedNote(StringBuilder builder, SearchProgress progress)
+    {
+        return progress.ReducedGuarantees && builder.Length > 0
+            ? builder.Append(PathFile.ReducedGuaranteesNote).Append('\n').ToString()
+            : builder.ToString();
     }
 
     /// <summary>
@@ -429,7 +497,7 @@ public static class TextFileSearchTool
     /// <param name="builder">The result under construction.</param>
     /// <param name="policy">The access policy whose read ceiling bounds a single line.</param>
     /// <param name="reportedPath">The file's path in the caller's dialect.</param>
-    /// <param name="realPath">The real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="regex">The compiled matcher.</param>
     /// <param name="contextLines">The number of context lines to show around each match.</param>
     /// <param name="cap">The greatest number of matches to report.</param>
@@ -440,21 +508,18 @@ public static class TextFileSearchTool
         StringBuilder builder,
         PathPolicy policy,
         string reportedPath,
-        string realPath,
+        PathFile file,
         Regex regex,
         int contextLines,
         int cap,
         SearchProgress progress,
         CancellationToken cancellationToken)
     {
-        long length;
         try
         {
-            length = new FileInfo(realPath).Length;
-
             // A binary file is skipped before any line is matched, never searched into garbled text
             // and never surfaced; the sniff reads only a leading window.
-            if (await TextFileBinaryGuard.IsBinaryAsync(realPath, length, cancellationToken)
+            if (await TextFileBinaryGuard.IsBinaryAsync(file.Stream, file.Length, cancellationToken)
                 .ConfigureAwait(false))
             {
                 return;
@@ -475,14 +540,12 @@ public static class TextFileSearchTool
 
         try
         {
-            await using var stream = new FileStream(
-                realPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
+            using var reader = new StreamReader(
+                file.Stream,
+                Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true,
                 bufferSize: StreamBufferSize,
-                useAsync: true);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                leaveOpen: true);
 
             foreach (var line in TextLines.EnumerateLines(reader))
             {
@@ -541,6 +604,7 @@ public static class TextFileSearchTool
         }
 
         progress.MatchesSoFar += matchLines.Count;
+        progress.ReducedGuarantees |= file.ReducedGuarantees;
 
         // Merge each match's context window into contiguous ranges, then render each range as its
         // own group separated by a grep-style '--' line.
@@ -603,27 +667,29 @@ public static class TextFileSearchTool
     ///     Enumerates the permitted files to search, for a named directory or for every location.
     /// </summary>
     /// <remarks>
-    ///     Always through <see cref="PathPolicy.EnumerateFiles"/>, so no file the policy would refuse
+    ///     Always through <see cref="PathAccess.EnumerateFiles"/>, so no file the policy would refuse
     ///     is ever a search candidate.
     /// </remarks>
-    /// <param name="policy">The access policy whose enumeration is used.</param>
+    /// <param name="access">The read access whose enumeration is used.</param>
+    /// <param name="policy">The access policy whose discovery locations are used.</param>
     /// <param name="requested">The directory the model requested, or null for every location.</param>
     /// <param name="searchPattern">The .NET file-name pattern to enumerate with.</param>
     /// <returns>The permitted files to search.</returns>
     private static IEnumerable<string> EnumerateFiles(
+        PathAccess access,
         PathPolicy policy,
         string? requested,
         string searchPattern)
     {
         if (!PathPolicy.IsDiscoveryRequest(requested))
         {
-            return policy.EnumerateFiles(requested, searchPattern);
+            return access.EnumerateFiles(requested, searchPattern);
         }
 
         // Discovery searches every permitted location, de-duplicated so a file two grants both cover
         // is searched once.
         return policy.DiscoveryRoots()
-            .SelectMany(root => policy.EnumerateFiles(root, searchPattern))
+            .SelectMany(root => access.EnumerateFiles(root, searchPattern))
             .Distinct(StringComparer.Ordinal);
     }
 
@@ -735,5 +801,10 @@ public static class TextFileSearchTool
         ///     The number of match groups written so far, used to place group separators.
         /// </summary>
         public int GroupsWritten { get; set; }
+
+        /// <summary>
+        ///     Whether any file searched was read with reduced guarantees, so the result says so once.
+        /// </summary>
+        public bool ReducedGuarantees { get; set; }
     }
 }

@@ -90,21 +90,22 @@ governed by the supplied policy for the rest of its life.
    cosmetic: a parameter with no default is required by the function factory, and an omitted
    argument then fails inside the factory before this step is reached, leaving the model an
    opaque framework error rather than a refusal it can act on
-2. `policy.TryResolveRead(path, …)` — a refusal is returned as `PathNotPermitted` carrying the
-   policy's own message unchanged. **A relative path is interpreted against the workspace here**,
-   using the same policy the text file family uses, so a name a text file listing reported is
-   directly usable. This step normalizes the
-   path, so a request outside
-   the permitted location is refused here without this unit reasoning about containment
+2. `policy.Open()` creates the call's `PathAccess` and `ImageAdmission.TryOpenInput` opens the input
+   through it: the policy's lexical `TryResolveRead`, then the file system's confinement of the file
+   actually opened at the policy's security level. A refusal is returned as `PathNotPermitted` carrying
+   the policy's own message (outside the permitted locations) or the access's message (a link or hard link
+   the level refuses, which states how to resolve it). **A relative path is interpreted against the workspace
+   here**, using the same policy the text file family uses, so a name a text file listing reported is
+   directly usable. A request outside the permitted location is refused here without this unit
+   reasoning about containment
 3. An existing directory is refused as `InvalidRequest`, stating the fact and prescribing nothing
 4. `ImageMediaTypes.TryResolveMediaType` — an unsupported type is refused through
    `ImageMediaTypes.DenyUnsupportedType`, which names a sibling reader only where doing so states
-   what the file is. The type is judged
-   before the file system is consulted for size or content, so a file is never read only to be
-   discarded
+   what the file is. The type is judged from the name, so a file is never read only to be
+   discarded, and a missing file of an unsupported type is reported as that type
 5. A non-existent file is refused as `TargetNotFound`, stating the fact and prescribing nothing
 6. A file larger than `MaxBinaryBytes` is refused as `ResourceTooLarge`, naming the ceiling. The
-   file is opened once and its size read from that open handle, before any content is read, so
+   size is read from the handle the access opened, before any content is read, so
    nothing is loaded merely to discover a file was oversized and no file can grow between the size
    being judged and the bytes being taken. Exactly the number of bytes the ceiling admitted is
    then read; a file that shrinks under the read ends it early, which surfaces as an
@@ -113,10 +114,10 @@ governed by the supplied policy for the rest of its life.
    header yields it, the image's pixel dimensions: an `image/*` type through `ToolResult.Image`,
    and `application/pdf` through `ToolResult.Binary`. The header probe runs on the bytes already
    read, after the ceiling check, and its failure costs the caption its dimensions and nothing
-   else
+   else. A file read with reduced guarantees adds the fixed reduced-guarantees note to the caption
 
-The policy decision precedes every observation of the file system, so a refused path never discloses
-whether it exists.
+The policy and file system decisions precede every observation of the file's content, so a refused path never discloses
+whether it exists beyond the plain not-found and directory statements.
 
 ##### Image versus binary dispatch
 
@@ -147,25 +148,26 @@ expects.
 detect; it would then reason confidently about a picture it never wholly saw. Refusing with the
 ceiling named lets it narrow the request instead.
 
-Disclosure depends on which unit composes the refusal. A `PathNotPermitted` refusal carries the `PathPolicy` message
-unchanged: it states what was requested, how a relative request was interpreted, and the permitted locations with their
-access levels, relative to the working directory, so a confined model learns where it may read instead of guessing.
-Refusals this unit composes itself — including unsupported media types, directory requests, missing or unreadable files,
-and the oversized-image ceiling — are constants or interpolate only a media type, a sibling tool name, or an integer
-ceiling. **Each refusal states a fact and stops** — it does not prescribe a course of action, because a denial that
-suggested one was measured driving a model into a destructive workaround the user had explicitly forbidden. The
-directory and missing-file refusals therefore say only what is so. Naming a sibling tool survives that rule in exactly
-one place — the unsupported-type refusal `ImageMediaTypes` composes — because there the naming *is* the statement of
-what the file is, on the same basis as `TextFileReadTool`'s binary-content refusal naming `image_read`.
+Disclosure depends on which unit composes the refusal. A `PathNotPermitted` refusal from the lexical decision carries
+the `PathPolicy` message unchanged: it states what was requested, how a relative request was interpreted, and the
+permitted locations with their access levels, relative to the working directory, so a confined model learns where it may
+read instead of guessing. A refusal the file system causes (a link or hard link the security level refuses) is worded by
+`PathAccess`, states how to resolve it, and names no host absolute path. Refusals this unit composes itself — including
+unsupported media types, directory requests, missing or unreadable files, and the oversized-image ceiling — are
+constants or interpolate only a media type, a sibling tool name, or an integer ceiling. **Each refusal states a fact and
+stops** — it does not prescribe a course of action, because a denial that suggested one was measured driving a model
+into a destructive workaround the user had explicitly forbidden. The directory and missing-file refusals therefore say
+only what is so. Naming a sibling tool survives that rule in exactly one place — the unsupported-type refusal
+`ImageMediaTypes` composes — because there the naming *is* the statement of what the file is, on the same basis as
+`TextFileReadTool`'s binary-content refusal naming `image_read`.
 
 #### Dependencies
 
-`PathPolicy` and `ToolLimits` for the decision and the ceiling, `ImageMediaTypes` for the type
-resolution and the unsupported-type refusal, `ImageProbe` for the header read that yields the
-caption's pixel dimensions, `ToolResult` for every result it returns, and
-`GuardedToolFactory` for construction. From the Base Class Library: `File`, `FileStream` and
-`Directory`. `AIFunction` and the content types, from `Microsoft.Extensions.AI.Abstractions`, are
-the form the constructed tool and its result take.
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `PathRefusal`) and `ToolLimits` for the decision and the
+ceiling, `ImageMediaTypes` for the type resolution and the unsupported-type refusal, `ImageAdmission` for the shared
+input open and the ceiling read, `ImageProbe` for the header read that yields the caption's pixel dimensions,
+`ToolResult` for every result it returns, and `GuardedToolFactory` for construction. `AIFunction` and the content types,
+from `Microsoft.Extensions.AI.Abstractions`, are the form the constructed tool and its result take.
 
 #### Callers
 

@@ -253,37 +253,29 @@ public static class TextFileReadTool
             return ToolResult.Denied(DenialReason.InvalidRequest, InvalidRange);
         }
 
-        // The single read decision. Resolution and containment both happen inside the policy, so a
-        // path outside the permitted location, or one a deny pattern excludes, is refused here
-        // without this tool making any path judgment of its own.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // The single read decision. The policy's lexical check, then the file system's confinement
+        // of the file actually opened (links, hard links, protected names), so this tool makes no
+        // path judgment of its own. A refusal states how to resolve it.
+        using var access = policy.Open();
+        if (!access.TryOpenRead(path, out var file, out var refusal))
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
+            return refusal.ToResult(FileNotFound, PathIsDirectory);
         }
 
-        // A directory is not a file; the refusal states only that.
-        if (Directory.Exists(realPath))
+        using (file)
         {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
+            return await ReadPermittedFileAsync(policy, path, file, startLine, lineCount, cancellationToken)
+                .ConfigureAwait(false);
         }
-
-        // A missing file is reported as a plain fact, naming no other tool.
-        if (!System.IO.File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        return await ReadPermittedFileAsync(policy, path, realPath, startLine, lineCount, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Reads a file already known to exist and to be permitted, observing the policy's ceilings
-    ///     and paging to the requested window.
+    ///     Reads a file already opened under the policy, observing the policy's ceilings and paging
+    ///     to the requested window.
     /// </summary>
     /// <param name="policy">The access policy whose ceilings apply.</param>
     /// <param name="requested">The path the model requested, used to mirror its dialect.</param>
-    /// <param name="realPath">The real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="startLine">The 1-based line to begin at, or null for the first line.</param>
     /// <param name="lineCount">The number of lines to read, or null for the rest of the file.</param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
@@ -291,21 +283,22 @@ public static class TextFileReadTool
     private static async Task<object> ReadPermittedFileAsync(
         PathPolicy policy,
         string requested,
-        string realPath,
+        PathFile file,
         int? startLine,
         int? lineCount,
         CancellationToken cancellationToken)
     {
+        var realPath = file.Path;
         try
         {
-            // The length is a stat, not a read; it feeds the binary sniff's end-of-file decision and
-            // is never used to gate the whole file, so a file larger than the read ceiling can still
-            // be paged one window at a time.
-            var length = new FileInfo(realPath).Length;
+            // The length was taken when the file was opened; it feeds the binary sniff's end-of-file
+            // decision and is never used to gate the whole file, so a file larger than the read
+            // ceiling can still be paged one window at a time.
+            var length = file.Length;
 
             // A binary file is refused before its bytes are ever decoded into text, from a leading
             // sniff that never materializes the whole file.
-            if (await TextFileBinaryGuard.IsBinaryAsync(realPath, length, cancellationToken)
+            if (await TextFileBinaryGuard.IsBinaryAsync(file.Stream, length, cancellationToken)
                 .ConfigureAwait(false))
             {
                 return ImageExtensions.Contains(Path.GetExtension(realPath))
@@ -332,14 +325,12 @@ public static class TextFileReadTool
             // A long, so a file of more than int.MaxValue lines still reports its true total.
             long total = 0;
 
-            await using var stream = new FileStream(
-                realPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
+            using var reader = new StreamReader(
+                file.Stream,
+                Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true,
                 bufferSize: StreamBufferSize,
-                useAsync: true);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                leaveOpen: true);
 
             // Stream every line so the true total is exact, but materialize only the requested
             // window; MaxReadBytes bounds the window's bytes rather than the file's.
@@ -390,7 +381,10 @@ public static class TextFileReadTool
                     + "-character result limit.");
             }
 
-            return ToolResult.Text(rendered);
+            // A file read with reduced guarantees says so, so the model and the host can weigh it.
+            return ToolResult.Text(file.ReducedGuarantees
+                ? rendered + "\n" + PathFile.ReducedGuaranteesNote
+                : rendered);
         }
         catch (Exception exception) when (IsAccessFailure(exception))
         {

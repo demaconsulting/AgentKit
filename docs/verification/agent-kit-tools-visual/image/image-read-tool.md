@@ -24,6 +24,14 @@ Unit tests reside in `Image/ImageReadToolTests.cs`, reusing the shared temporary
 from `TempDirectoryFixture.cs` and the shared fixture builder from
 `Image/ImageTestImages.cs`, within the `DemaConsulting.AgentKit.Tools.Visual.Tests` project.
 
+The input file is opened through a per-call `PathAccess`, so the file system and the policy's security level decide
+whether a link may be followed. That confinement is shared by the four tools that open an image
+(`image_read`, `image_view`, `image_crop` and `image_auto_crop`) and is verified once for all of them in
+`Image/ImageInputLinkTests.cs`, where each scenario is a theory over the published tool name and runs against this
+tool as one row, using `VisualLinkConfinement.cs` and `Shared/LinkFixture.cs`. A link to an outside location, a link
+to another granted location, a file symbolic link and a hard-linked file are each opened under all three levels, with
+real links created before the policy is built, and every refusal must carry the level's remedy and no host path.
+
 The dimension-reporting scenarios are run against **real image files built by the test**, of sizes
 chosen so that no default, no fixture constant and no coincidence could produce the asserted
 numbers. The degrade scenarios are run against content whose header genuinely cannot be read — a
@@ -38,18 +46,22 @@ than treated as one.
 - **Dependencies**: No external services or network access required
 - **File system**: Each scenario creates and deletes its own temporary tree containing a permitted
   root and a sibling directory outside it, writing binary files directly
+- **Links**: The link scenarios create a junction (Windows) or a symbolic link (elsewhere), a file symbolic link and a
+  hard link through `Shared/LinkFixture.cs`; a link kind the machine cannot create skips the test unless
+  `FILESCOPE_REQUIRE_LINKS=1`, which CI sets, in which case it fails
 - **Isolation**: Each test constructs its own policy, tool and tree; no state is shared
 
 #### Acceptance Criteria
 
-A unit test run passes when all twenty-five scenarios below pass without error or exception beyond
+A unit test run passes when all twenty-six scenarios below pass without error or exception beyond
 those explicitly asserted. Image content arriving as a `JsonElement`, a permitted file that does not
 read, a relative name that is not read from the working directory, a refused file whose content
 leaks, a PDF routed through the image result path, a truncated result where a refusal was required,
 an exception or framework error raised at a malformed or omitted request, a refusal offering no way
 forward, a caption stating a size the tool did not read, a readable image whose size is omitted, a
-file refused because only its *header* was unreadable, or a policy refusal that omits the request,
-permitted location, or access level constitutes a failure.
+file refused because only its *header* was unreadable, a policy refusal that omits the request,
+permitted location, or access level, a link followed that the security level forbids or refused that it
+permits, or a link refusal without the level's remedy or naming a host path constitutes a failure.
 
 #### Test Scenarios
 
@@ -253,3 +265,23 @@ path should take.
 
 Disclosure behavior: the refused request is echoed, and the permitted working directory is named
 with its `(read-write)` access level so a confined model learns where it may look instead.
+
+##### AgentKitToolsVisual-Image-ReadTool-LinkConfinement: Link Confinement
+
+**Test**: `ImageInput_Open_PlainPath_IsReadAtEveryLevel`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1`
+
+**Test**: `ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2`
+
+**Test**: `ImageInput_Open_FileSymlink_IsRefusedAtLevel3`
+
+**Test**: `ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed`
+
+Each is a theory over the four image tools, and the `image_read` rows are this unit's evidence. A plain picture is
+opened at all three levels; a link inside the grant to an outside location is refused at levels 3 and 2 with the
+level's remedy and no host path, and followed at level 1; a link to another granted location is refused at level 3 and
+followed at level 2; a file symbolic link is refused at level 3; and a hard-linked picture is refused at levels 3 and 2
+by default and read when the policy allows hard links.

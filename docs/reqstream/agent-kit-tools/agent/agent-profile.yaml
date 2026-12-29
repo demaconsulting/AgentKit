@@ -55,3 +55,33 @@ sections:
                   life.
                 tests:
                   - AgentProfile_Constructor_SourceCollections_AreCopied
+
+              - id: AgentKitTools-Agent-Profile-Security
+                title: >-
+                  A profile shall carry the security level the application stated, or none, in which
+                  case the child inherits its parent's.
+                tags: [security]
+                justification: |
+                  How a child's reads treat links, hard-linked files and weaker file systems is part
+                  of what it is allowed to do, so the application states it in the profile that
+                  states the rest, and only when it wants a child to differ from its parent. Carrying
+                  no level, rather than a default one, is what lets the pack tell "inherit" from
+                  "state the strictest level", which would otherwise silently tighten a child whose
+                  parent was set looser on purpose.
+                tests:
+                  - AgentProfile_Constructor_Security_IsKept
+                  - AgentProfile_Constructor_NoSecurity_SecurityIsNull
+
+              - id: AgentKitTools-Agent-Profile-Access
+                title: >-
+                  A profile shall carry the access cap the application stated, or none, in which
+                  case the child inherits its parent's access.
+                tags: [security]
+                justification: |
+                  Whether a child may write is part of what it is allowed to do, and the one
+                  least-privilege shape under an unrestricted parent (the parent's reach, read
+                  only) cannot be stated with grants, which are always rooted. Carrying no cap,
+                  rather than a default one, lets the pack tell "inherit" from "state read-only".
+                tests:
+                  - AgentProfile_Constructor_Access_IsKept
+                  - AgentProfile_Constructor_NoAccess_AccessIsNull

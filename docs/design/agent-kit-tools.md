@@ -109,7 +109,10 @@ family composes through the same currency Core publishes without this package ch
 or restating a dependency Core already owns. Its integration is recorded in *OTS Integration
 Design* (`docs/design/ots.md`) and its dedicated
 *Microsoft.Extensions.AI.Abstractions Design*, where the transitive path through Core is
-documented.
+documented. `DemaConsulting.FileScope`, the library whose file scope confines every read, reaches this package the
+same way, transitively through Core: the read tools open files through Core's `PathAccess`, and `AgentPack`
+compares link modes (`LinkMode`) to refuse a child that is looser than its parent. It is recorded in *FileScope
+Design*.
 
 The package references no imaging library. The image family, which decodes and encodes pictures
 with `CanvasNet`, ships in the AgentKitToolsVisual package, so the imaging library reaches an
@@ -142,9 +145,12 @@ AgentKitCore, which this package composes through unchanged. Each tool family th
 controls by constructing its tools through Core's single guarded construction path and governing them with the one
 access policy the composing application supplies; the risk controls specific to a family are described in that family's
 design when the family is introduced. For the TextFile family, that containment control is the `PathPolicy` decision
-applied to every read, every write and every enumeration it performs — the read decision for reads and listings, the
-write decision for writes — with enumeration going through the policy so a listing can never advertise a file a read
-would refuse. The risk controls of the image family are described with the AgentKitToolsVisual package that ships it.
+applied to every read, every write and every enumeration it performs — for reads and listings the lexical read
+decision followed by the file system's confinement of the file actually opened through `PathAccess` at the policy's
+security level (links, hard links and protected names refused with a message that says how to resolve it), for writes
+the lexical write decision — with enumeration going through the access so a listing does not advertise a file a read
+would refuse for its path, its link or its name. The write side keeps its own link guards until a following release.
+The risk controls of the image family are described with the AgentKitToolsVisual package that ships it.
 
 ## Data Flow
 

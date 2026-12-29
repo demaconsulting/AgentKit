@@ -12,10 +12,11 @@ namespace DemaConsulting.AgentKit.Core;
 ///     values of that form.
 ///     </para>
 ///     <para>
-///     <b>Links are not resolved.</b> Symbolic links, directory junctions and other reparse
-///     points are not followed and are not detected. A path that leaves a granted location
-///     through such a link is judged on the location it is spelled as, so it is not a protection
-///     boundary; see the note in the README.
+///     <b>Links are not resolved, and this is not the boundary.</b> Symbolic links, directory
+///     junctions and other reparse points are not followed and are not detected here: this type is
+///     the lexical step. The boundary a link cannot cross is the file system's decision on the file
+///     actually opened, made by <see cref="PathAccess"/> under the policy's <see cref="PathSecurity"/>
+///     level.
 ///     </para>
 ///     <para>
 ///     The class is stateless and therefore safe for concurrent use from any number of threads.

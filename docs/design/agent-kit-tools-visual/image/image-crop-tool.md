@@ -148,20 +148,24 @@ the next allocates anything:
    file-system ones** because it is a judgment about the request: a destination named for another
    format is asking for PNG bytes under a name that claims otherwise, which needs no file to
    diagnose
-6. `policy.TryResolveRead(path, …)` — a refusal is returned as `PathNotPermitted` carrying the
-   policy's own message unchanged. A relative path is interpreted against the workspace here,
-   using the same policy the read tool and the text file family use
+6. `policy.Open()` creates the call's `PathAccess` and `ImageAdmission.TryOpenInput` opens the input
+   through it: the policy's lexical `TryResolveRead`, then the file system's confinement of the file
+   actually opened at the policy's security level. A refusal is returned as `PathNotPermitted`
+   carrying the policy's own message unchanged or, for a link or hard link the level refuses, the
+   access's message, which states how to resolve it. A relative path is interpreted against the
+   workspace here, using the same policy the read tool and the text file family use
 7. An existing directory is refused as `InvalidRequest`, stating the fact and prescribing nothing
 8. `ImageMediaTypes.TryResolveCroppableMediaType` — a type no region can be taken from is refused
-   through `ImageMediaTypes.DenyNonCroppableType`. The type is judged before the file system is
-   consulted for size or content, matching the read tool's documented order
+   through `ImageMediaTypes.DenyNonCroppableType`. The type is judged from the name before any
+   content is read, matching the read tool's documented order
 9. A non-existent file is refused as `TargetNotFound`
 10. When a destination was named: `policy.TryResolveWrite` refuses as `PathNotPermitted` with the
     policy's own message; an existing directory refuses as `InvalidRequest`; an existing file
-    refuses as `InvalidRequest`; an absent parent directory refuses as `TargetNotFound`. See
+    refuses as `InvalidRequest`; an absent parent directory refuses as `TargetNotFound`. The write
+    decision is still lexical, and independent of the read that admitted the source. See
     *The Destination* below for why this step sits here
 11. A file larger than `MaxBinaryBytes` is refused as `ResourceTooLarge`, naming the ceiling. The
-    file is opened once and its size read from that open handle, before any content is read, so
+    size is read from the handle the access opened, before any content is read, so
     nothing is loaded to discover a file was oversized and no file can grow between the size being
     judged and the bytes being taken. Exactly the number of bytes the ceiling admitted is then
     read; a file that shrinks under the read ends it early, which surfaces as an
@@ -178,8 +182,8 @@ the next allocates anything:
     `ResourceTooLarge`, and otherwise the region is returned as image content. **Written**: the
     file is created and a text confirmation returned
 
-The policy decision precedes every observation of the file system, so a refused path never discloses
-whether it exists.
+The policy and file system decisions precede every observation of the file's content, so a refused path never discloses
+whether it exists beyond the plain not-found and directory statements.
 
 #### The Destination
 
@@ -437,21 +441,17 @@ which is the entire purpose of writing one. The requirement states the rule the 
 
 #### Dependencies
 
-`PathPolicy` and `ToolLimits` for the read decision, the write decision, the output dialect
-(`PathPolicy.EmitRelative` and `PathPolicy.WorkingDirectory`) and both ceilings, `ImageMediaTypes`
-for the croppable-type resolution, `ImageAdmission` for the read within the binary ceiling, the
-header triage — including the declared size and whether the decoder expects to decode it, which it
-obtains from `ImageProbe` — the decode budget and the decode itself, `ImageDestination` for the
-destination's extension check, its write decision, its remaining refusals and its
-`FileMode.CreateNew` write, `ToolResult` for every result it
-returns, and
-`GuardedToolFactory` for construction. From the Base Class Library: `File`, `Directory` and
-`MemoryStream`. From the `CanvasNet` OTS item: the pixel buffer's
-rectangular
-sub-region copy and the encoder; see *CanvasNet Design*. **No type
-from that library appears in this unit's signatures**, so the dependency stays an implementation
-detail of the family. `AIFunction` and the content types, from
-`Microsoft.Extensions.AI.Abstractions`, are the form the constructed tool and its result take.
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `PathRefusal`) and `ToolLimits` for the read decision,
+the write decision, the output dialect (`PathPolicy.EmitRelative` and `PathPolicy.WorkingDirectory`) and both ceilings,
+`ImageMediaTypes` for the croppable-type resolution, `ImageAdmission` for the shared input open, the read within the
+binary ceiling, the header triage — including the declared size and whether the decoder expects to decode it, which it
+obtains from `ImageProbe` — the decode budget and the decode itself, `ImageDestination` for the destination's extension
+check, its write decision, its remaining refusals and its `FileMode.CreateNew` write, `ToolResult` for every result it
+returns, and `GuardedToolFactory` for construction. From the Base Class Library: `File`, `Directory` and `MemoryStream`.
+From the `CanvasNet` OTS item: the pixel buffer's rectangular sub-region copy and the encoder; see *CanvasNet Design*.
+**No type from that library appears in this unit's signatures**, so the dependency stays an implementation detail of the
+family. `AIFunction` and the content types, from `Microsoft.Extensions.AI.Abstractions`, are the form the constructed
+tool and its result take.
 
 `ImageAdmission` and `ImageDestination` are shared helpers of this subsystem rather than units, on
 the precedent `ImageProbe` sets; see *Image Subsystem Design*. This unit keeps its own control flow,

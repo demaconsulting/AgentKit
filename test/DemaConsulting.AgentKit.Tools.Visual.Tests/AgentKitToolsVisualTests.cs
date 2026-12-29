@@ -20,7 +20,7 @@ public class AgentKitToolsVisualTests
     public void AgentKitToolsVisual_SystemComposition_EmptyBuilder_ContributesNoTools()
     {
         // Arrange: a policy governing an otherwise empty composition
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: build the tool list before any family has been attached
         var tools = new ToolPackBuilder(policy).Build();
@@ -37,7 +37,7 @@ public class AgentKitToolsVisualTests
     public void AgentKitToolsVisual_SystemComposition_ImagePack_ContributesTheImageFamily()
     {
         // Arrange: a vision host governing a composition with the image family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new ImagePack());
@@ -61,7 +61,7 @@ public class AgentKitToolsVisualTests
     {
         // Arrange: a host that declares no capability, governing a composition with the image
         // family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new ImagePack());
 
         // Act: build the tool list
@@ -84,7 +84,7 @@ public class AgentKitToolsVisualTests
     {
         // Arrange: every grant is read-only, on a vision host so the capability gate is satisfied
         // and the policy is the only filter in play
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
             .Add(new ImagePack());
@@ -106,7 +106,7 @@ public class AgentKitToolsVisualTests
     public void AgentKitToolsVisual_SystemComposition_DiagramPack_VisionHost_ContributesImagePreview()
     {
         // Arrange: a vision host with the diagram family chosen for it
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var pack = DiagramPack.For(HostCapabilities.Vision);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision)
@@ -129,7 +129,7 @@ public class AgentKitToolsVisualTests
     public void AgentKitToolsVisual_SystemComposition_DiagramPack_NonVisionHost_ContributesTextPreview()
     {
         // Arrange: a host declaring no capability, with the diagram family chosen for it
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var pack = DiagramPack.For(HostCapabilities.None);
         var builder = new ToolPackBuilder(policy).Add(pack);
 
@@ -151,7 +151,7 @@ public class AgentKitToolsVisualTests
     public void AgentKitToolsVisual_SystemComposition_DiagramPack_ReadOnlyTextPreview_WithholdsRender()
     {
         // Arrange: every grant read-only, on a host that cannot see
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
         var builder = new ToolPackBuilder(policy).Add(DiagramPack.For(HostCapabilities.None));
 
         // Act: build the tool list

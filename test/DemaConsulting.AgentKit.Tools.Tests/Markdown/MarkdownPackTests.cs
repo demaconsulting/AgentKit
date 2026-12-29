@@ -34,7 +34,7 @@ public class MarkdownPackTests
     [Fact]
     public void MarkdownPack_CreateTools_RegistersTheOutlineTool()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new MarkdownPack().CreateTools(policy).ToList();
 
         Assert.Equal(["markdown_outline"], tools.Select(tool => tool.Name));
@@ -48,7 +48,7 @@ public class MarkdownPackTests
     public void MarkdownPack_CreateTools_ReadOnlyPolicy_PublishesItsTool()
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: create the family's tools under that policy
         var tools = new MarkdownPack().CreateTools(policy).ToList();

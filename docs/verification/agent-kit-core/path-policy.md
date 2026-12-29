@@ -33,6 +33,14 @@ collapsed, and the permitted locations are enumerated with access levels or repo
 
 Unit tests reside in `PathPolicyTests.cs` within the `DemaConsulting.AgentKit.Core.Tests` project.
 
+`TryResolveRead` and `TryResolveWrite` are the **lexical pre-check**: they judge the normalized text of a request and
+nothing the file system holds, so a link inside a grant is deliberately not a subject of these tests. A read is
+confined against links by the per-call `PathAccess` the policy opens, which is verified against a real file system and
+real links in *PathAccess Unit Verification Design*; the three security levels, the `PathPolicy.Unrestricted` factory
+and the `Security` a policy carries are verified in *PathSecurity Unit Verification Design*. The enumeration of files
+that used to be a method of the policy moved with the read to `PathAccess.EnumerateFiles`, and its scenarios moved with
+it; the write side stays lexical until its own migration.
+
 ### Test Environment
 
 - **Framework**: xUnit v3 running under the .NET SDK
@@ -46,8 +54,8 @@ Unit tests reside in `PathPolicyTests.cs` within the `DemaConsulting.AgentKit.Co
 
 ### Acceptance Criteria
 
-A unit test run passes when all fifty-nine scenarios below pass without error or exception beyond those explicitly
-asserted. Any escaping path that is permitted, any excluded file that appears in a listing, any relative request
+A unit test run passes when all sixty-one scenarios below pass without error or exception beyond those explicitly
+asserted. Any escaping path that is permitted, any relative request
 resolved against the process working directory, any missing working directory accepted, any null grant accepted, any
 empty grant set permitting access, any read-only grant authorizing a write, any denial that fails to echo and enumerate
 as specified, any denial stating a host absolute path the request did not supply, or any exception escaping a refusal
@@ -184,9 +192,9 @@ would silently lose its editing tools even though writing is genuinely possible.
 
 **Test**: `PathPolicy_AnyLocationIsWritable_UnrestrictedReadWriteGrant_IsTrue`
 
-Constructs a policy whose single grant is unrestricted and read-write, and asserts it reports a
-writable location. Confirms the report reads the grant's access level rather than its root, so a
-grant with no root restriction is not mistaken for no grant.
+Constructs a policy through `PathPolicy.Unrestricted` with read-write access (a single grant with no
+root), and asserts it reports a writable location. Confirms the report reads the grant's access level
+rather than its root, so a grant with no root restriction is not mistaken for no grant.
 
 #### AgentKitCore-PathPolicy-WriteGrantVisible: A Read-Write Grant Away From the Anchor Reports Writable
 
@@ -459,6 +467,73 @@ Proves the relative map is usable: a denial under an ungranted working directory
 `../outside (read-only)`, and a read of `../outside/notes.txt` — the spelling the map suggests — is
 permitted and reaches the file.
 
+#### AgentKitCore-PathPolicy-DenialDisclosesAndEnumerates: A Protected-Pattern Denial States Its Remedy
+
+**Test**: `PathPolicy_TryResolve_ProtectedPattern_DenialStatesRemedy`
+
+A read-write grant withholding `*.pem`. A read and a write of `key.pem` are each refused with the headline
+`matches a protected pattern`, followed by the remedy (`Ask the host to narrow the pattern`), and neither names the host
+path.
+
+#### AgentKitCore-PathPolicy-Narrowed: Nothing Stated Returns the Same Policy
+
+**Test**: `PathPolicy_Narrowed_NothingStated_ReturnsTheSamePolicy`
+
+No grants, the same security, and a read-write cap on a writable policy change nothing, so `Narrowed` returns the very
+policy and a profile that states nothing adds no level to a chain.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Looser Security Level Is Refused
+
+**Test**: `PathPolicy_Narrowed_LooserSecurity_ThrowsArgumentException`
+
+A theory over level 2 under level 3, adding hard links under a policy that refuses them, and level 1 under level 2: each
+throws `ArgumentException`.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Level-1 Parent Needs Grants and a Stricter Level Together
+
+**Test**: `PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether`
+
+Under a level-1 policy withholding `*.key`: grants alone, a level alone, and grants with `Follow` each throw; grants
+with level 3 yield a rooted policy that permits a file in the grant, refuses a `*.key` file with the protected-pattern
+reason although the grant states no pattern, and refuses a location outside the grant.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Read-Only Cap Covers the Whole Policy
+
+**Test**: `PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy`
+
+A read-write contained policy with an exclusion capped with inherited grants and with a stated read-write grant, and a
+read-write level-1 policy capped: none can write, each reads, the inherited grant keeps its pattern and the level-1
+result still follows links and reads outside the working directory.
+
+#### AgentKitCore-PathPolicy-Narrowed: Write Access Is Refused or Inert Where the Parent Cannot Write
+
+**Test**: `PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert`
+
+Under a read-only policy, asking for read-write access throws, and a stated read-write grant yields a policy that cannot
+write anywhere (`AnyLocationIsWritable` is false) but still reads.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Read-Write Grant on a Missing Root Is Not Writable Under a Read-Only Parent
+
+**Test**: `PathPolicy_Narrowed_ReadWriteGrantOnAMissingRootUnderAReadOnlyParent_IsNotWritable`
+
+Under a read-only policy, a stated read-write grant on a root that does not exist yet, below the parent or outside it,
+writes nowhere: `AnyLocationIsWritable` is false and a write beneath either root is refused. The composition-time probe
+skips a grant that does not exist, and the parent deciding every write is what keeps that safe.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Grant Outside the Parent Is Refused by the Parent
+
+**Test**: `PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent`
+
+A narrowed policy states a read-write grant outside its parent: a read and a write there are refused, and the reason is
+that the location is outside every permitted location.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Parent's Pattern Cannot Be Dropped
+
+**Test**: `PathPolicy_Narrowed_ParentDenyPattern_StillWithholds`
+
+The parent withholds `secret`; the narrowed policy's grant over the same root states no pattern. A read in `secret` is
+refused with the remedy, and an ordinary file is permitted.
+
 #### AgentKitCore-PathPolicy-DenialDisclosesAndEnumerates: An Absolute Denial Echoes Only the Request
 
 **Test**: `PathPolicy_TryResolveRead_AbsoluteDenial_EchoesOnlyTheRequest`
@@ -466,51 +541,3 @@ permitted and reaches the file.
 An absolute request outside the working directory. Asserts the request is echoed verbatim — the one
 absolute path, which the model supplied — the working directory's absolute location does not
 appear, and the working directory is listed as `. (read-write)`.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: Permitted Files Are Listed
-
-**Test**: `PathPolicy_EnumerateFiles_PermittedFiles_AreListed`
-
-Normal operation: files at the top of the permitted location and nested within it both appear, so
-the filtering is not over-broad.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: A File Matching a Deny Pattern Is Not Listed
-
-**Test**: `PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed`
-
-Grants one location while withholding `*.pem`, places an ordinary file and a matching file inside
-it, and enumerates. The withheld file lies **inside** the permitted location, so containment alone
-would admit it and only the per-candidate read decision can exclude it — which is what makes this
-the scenario that pins the exclusion half of the requirement. Asserts the ordinary file appears
-and the withheld one does not.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: A Hidden Dot-Prefixed File Is Listed
-
-**Test**: `PathPolicy_EnumerateFiles_HiddenDotPrefixedFile_IsListed`
-
-Creates a `.gitignore` in the permitted location and, on Windows, sets the hidden attribute the
-Unix platform derives from the leading dot, so the same scenario is stated on both platforms. The
-scenario proves discovery reports what direct access would permit: a listing narrower than the
-access it describes would hide `.github`, `.gitignore` and everything beneath a dot-prefixed
-directory while leaving those files writable by direct path.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: A Refused Directory Lists Nothing
-
-**Test**: `PathPolicy_EnumerateFiles_DeniedDirectory_ReturnsEmpty`
-
-Error path: listing a populated directory outside the permitted location yields an empty result
-rather than an exception.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: An Omitted Directory Lists the Working Directory
-
-**Test**: `PathPolicy_EnumerateFiles_OmittedDirectory_ListsTheAnchor`
-
-Asserts the first question an agent asks about a workspace it has not seen is answered with the
-working directory when that directory is granted.
-
-#### AgentKitCore-PathPolicy-EnumerationFiltered: A Relative Directory Lists That Directory
-
-**Test**: `PathPolicy_EnumerateFiles_RelativeDirectory_ListsThatDirectory`
-
-Asserts a relative directory name narrows enumeration to that subdirectory rather than widening it to
-the whole working directory.

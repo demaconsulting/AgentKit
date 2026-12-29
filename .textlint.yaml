@@ -121,6 +121,8 @@ words:
   - TOCTOU
   - canvasnet
   - helpcards
+  - filescope
+  - FILESCOPE
   - mathml
   - grayscale
   - truecolor

@@ -134,31 +134,22 @@ public static class DocStatsWordCountTool
             return Discover(policy);
         }
 
-        // The single read decision. Resolution happens inside the policy, so a path escaping the
-        // permitted location through a link is refused here without this tool knowing links exist.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // The single read decision. The policy's lexical check, then the file system's confinement of
+        // the file actually opened, so a path escaping the permitted location through a link is
+        // refused here, with how to resolve it, without this tool knowing links exist.
+        using var access = policy.Open();
+        if (!access.TryOpenRead(path, out var file, out var refusal))
         {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
-        }
-
-        // A directory has no text to count; refuse plainly rather than enumerating it.
-        if (Directory.Exists(realPath))
-        {
-            return ToolResult.Denied(
-                DenialReason.InvalidRequest,
+            // A directory and a missing file keep this tool's own plain wording.
+            return refusal.ToResult(
+                "The requested file does not exist.",
                 "The requested path is a directory, not a file.");
         }
 
-        // A missing file is a target-not-found refusal, not an exception: the model can list to
-        // discover the name it should have asked for.
-        if (!File.Exists(realPath))
+        using (file)
         {
-            return ToolResult.Denied(
-                DenialReason.TargetNotFound,
-                "The requested file does not exist.");
+            return ReadCounts(policy, path, file);
         }
-
-        return ReadCounts(policy, path, realPath);
     }
 
     /// <summary>
@@ -202,17 +193,17 @@ public static class DocStatsWordCountTool
     /// </remarks>
     /// <param name="policy">The access policy whose ceilings apply.</param>
     /// <param name="requested">The path the model requested, used to mirror its dialect.</param>
-    /// <param name="realPath">The resolved real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <returns>The structured count, or a refusal naming the ceiling it exceeded.</returns>
-    private static object ReadCounts(PathPolicy policy, string? requested, string realPath)
+    private static object ReadCounts(PathPolicy policy, string? requested, PathFile file)
     {
+        var realPath = file.Path;
         string text;
         try
         {
-            // Size is judged before the file is opened, so an oversized file is never read into
-            // memory merely to discover it was oversized.
-            var length = new FileInfo(realPath).Length;
-            if (length > policy.Limits.MaxReadBytes)
+            // Size is judged from the open handle before anything is read, so an oversized file is
+            // never read into memory merely to discover it was oversized.
+            if (file.Length > policy.Limits.MaxReadBytes)
             {
                 return ToolResult.Denied(
                     DenialReason.ResourceTooLarge,
@@ -221,7 +212,8 @@ public static class DocStatsWordCountTool
                     + "-byte read limit.");
             }
 
-            text = File.ReadAllText(realPath);
+            using var reader = new StreamReader(file.Stream);
+            text = reader.ReadToEnd();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

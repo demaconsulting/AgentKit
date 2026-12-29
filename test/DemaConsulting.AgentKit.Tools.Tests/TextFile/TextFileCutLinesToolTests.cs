@@ -26,7 +26,7 @@ public class TextFileCutLinesToolTests
     public void TextFileCutLinesTool_Create_NullArguments_ThrowArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => TextFileCutLinesTool.Create(null!, new TextFileLineBuffers()));
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         Assert.Throws<ArgumentNullException>(() => TextFileCutLinesTool.Create(policy, null!));
     }
 

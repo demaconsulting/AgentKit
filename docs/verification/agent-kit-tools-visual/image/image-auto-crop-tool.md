@@ -74,11 +74,22 @@ Substituting the read decision for the write decision inside the shared destinat
 grant scenarios here *and* the corresponding scenarios of `ImageCropTool`, which is what proves the
 sharing is real rather than coincidental.
 
+**The input file is confined by the file system, not by the text of its path.** The tool opens its input through a
+per-call `PathAccess`, so the policy's security level decides whether a link may be followed. That confinement is
+shared by the four tools that open an image and is verified once for all of them in `Image/ImageInputLinkTests.cs`,
+where each scenario is a theory over the published tool name and runs against this tool as one row (the tool is given
+a region inside the test picture and no destination, so only the input side is exercised), using
+`VisualLinkConfinement.cs` and `Shared/LinkFixture.cs`. The destination side is unchanged and still decided
+lexically; the scenarios above verify it.
+
 #### Test Environment
 
 The standard test runner, with no external service, no network access and no configuration beyond
 the repository's own. Each scenario creates and disposes its own temporary directory tree, so no
-scenario observes another's files and the suite is order-independent. One scenario provokes a
+scenario observes another's files and the suite is order-independent. The link scenarios create a junction (Windows)
+or a symbolic link (elsewhere), a file symbolic link and a hard link through `Shared/LinkFixture.cs`; a link kind the
+machine cannot create skips the test unless `FILESCOPE_REQUIRE_LINKS=1`, which CI sets, in which case it fails.
+One scenario provokes a
 file-system refusal with a file name longer than a single path component may be — 255 characters on
 NTFS, ext4 and APFS alike — which is the component limit rather than the total path length, so the
 scenario does not depend on a host's long-path configuration. The test project multi-targets
@@ -110,6 +121,9 @@ confirmation; a directory materialized on the way to a destination whose parent 
 destination the file system refuses reported with the operating system's own wording or not refused
 at all; and a destination refusal this unit composes that names a host path.
 
+The input-confinement scenario adds these failures: a link followed that the security level forbids or refused that it
+permits, and a link refusal without the level's remedy or naming a host path.
+
 The admission scenarios add these failures: a file beyond the binary ceiling read before being
 refused; an inline result beyond that ceiling returned rather than refused; an oversized declared
 image decoded before being refused; a decode budget that accepts a palette-indexed image it would
@@ -120,10 +134,13 @@ refusal carrying the decoding library's own wording; a non-trimmable type refuse
 tool named where none is honest; an exception or framework error raised at a malformed or omitted
 request; or a policy refusal that omits the permitted location.
 
-This document lists **65** scenarios, each naming exactly one test method entry, for a total of
-**65** test method entries. Two of those methods are parameterized — the non-PNG destination over
-five destinations and the blank path over two — so a single-framework run executes **70** test
-cases, and the project's three target frameworks bring one full run to **210** executions.
+This document lists **67** scenarios. Sixty-six each name exactly one test method entry of
+`ImageAutoCropToolTests.cs`, for a total of **66** test method entries of that file; the last scenario, the input-file
+confinement, names six test methods of `Image/ImageInputLinkTests.cs` that are shared with the other image tools and
+run for this tool as theory rows, and those rows are not counted here. Four of the methods in
+`ImageAutoCropToolTests.cs` are parameterized (thirteen rows in all, among them the non-PNG destination over five
+destinations and the blank path over two), so a single-framework run executes **75** test cases of that file, and the
+project's two target frameworks bring one full run to **150** executions.
 
 #### Test Scenarios
 
@@ -609,3 +626,23 @@ naming what to supply.
 
 Parameterized over an empty string and whitespace, under an unrestricted policy so only the request
 is at fault.
+
+##### AgentKitToolsVisual-Image-AutoCropTool-LinkConfinement: The Input File Is Confined Under Each Level
+
+**Test**: `ImageInput_Open_PlainPath_IsReadAtEveryLevel`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2`
+
+**Test**: `ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1`
+
+**Test**: `ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2`
+
+**Test**: `ImageInput_Open_FileSymlink_IsRefusedAtLevel3`
+
+**Test**: `ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed`
+
+Each is a theory over the four image tools, and the `image_auto_crop` rows are this unit's evidence. A plain picture is
+trimmed at all three levels; a link to an outside location is refused at levels 3 and 2 with the level's remedy and no
+host path and followed at level 1; a link to another granted location is refused at level 3 and followed at level 2; a
+file symbolic link is refused at level 3; and a hard-linked picture is refused by default and trimmed when the policy
+allows hard links.

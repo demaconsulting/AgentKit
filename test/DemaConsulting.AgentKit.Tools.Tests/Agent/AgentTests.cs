@@ -112,10 +112,10 @@ public class AgentTests
     {
         // Arrange: a ceiling of two, and a profile that may itself delegate. The host runs each
         // child by calling that child's own agent_run tool, so the chain is a real one.
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxAgentDepth: 2));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxAgentDepth: 2));
 
         var profile = new AgentProfile("worker", "You work, or delegate.", [AgentRunTool.ToolName]);
 
@@ -208,6 +208,6 @@ public class AgentTests
     /// <returns>A policy granting unrestricted read-write access with default limits.</returns>
     private static PathPolicy Policy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
     }
 }

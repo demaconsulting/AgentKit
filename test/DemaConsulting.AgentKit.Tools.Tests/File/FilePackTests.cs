@@ -40,7 +40,7 @@ public class FilePackTests
     [Fact]
     public void FilePack_CreateTools_WriteGrantingPolicy_RegistersEveryToolInOrder()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new FilePack().CreateTools(policy).ToList();
 
         Assert.Equal(7, tools.Count);
@@ -66,7 +66,7 @@ public class FilePackTests
     public void FilePack_CreateTools_ReadOnlyPolicy_PublishesOnlyTheListTool()
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: ask the pack what it publishes under that policy
         var tools = new FilePack().CreateTools(policy).ToList();
@@ -126,7 +126,7 @@ public class FilePackTests
     [Fact]
     public void FilePack_CreateTools_EveryTool_CarriesAValidatedNameAndDescription()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new FilePack()).Build();
 
         Assert.All(tools, tool =>

@@ -14,8 +14,10 @@ includes:
   - docs/reqstream/agent-kit-core.yaml
   - docs/reqstream/agent-kit-core/guarded-tool-factory.yaml
   - docs/reqstream/agent-kit-core/image-promoting-chat-client.yaml
+  - docs/reqstream/agent-kit-core/path-access.yaml
   - docs/reqstream/agent-kit-core/path-policy.yaml
   - docs/reqstream/agent-kit-core/path-rule.yaml
+  - docs/reqstream/agent-kit-core/path-security.yaml
   - docs/reqstream/agent-kit-core/real-path-resolver.yaml
   - docs/reqstream/agent-kit-core/tool-limits.yaml
   - docs/reqstream/agent-kit-core/tool-name.yaml
@@ -111,7 +113,6 @@ includes:
   - docs/reqstream/agent-kit-tools-visual/rendering.yaml
   - docs/reqstream/agent-kit-tools-visual/rendering/render-destination.yaml
   - docs/reqstream/agent-kit-tools-visual/rendering/render-error-shaper.yaml
-  - docs/reqstream/agent-kit-tools-visual/rendering/visual-access.yaml
   - docs/reqstream/agent-kit-tools-visual/rendering/visual-renderer.yaml
   - docs/reqstream/agent-kit-tools-visual/visual-options.yaml
   - docs/reqstream/agent-kit-agents-chat-client.yaml
@@ -159,6 +160,7 @@ includes:
   - docs/reqstream/ots/tools/textlint.yaml
   - docs/reqstream/ots/tools/yamllint.yaml
   - docs/reqstream/ots/canvasnet.yaml
+  - docs/reqstream/ots/filescope.yaml
   - docs/reqstream/ots/helpcards.yaml
   - docs/reqstream/ots/microsoft-extensions-ai-abstractions.yaml
   - docs/reqstream/ots/microsoft-agents-ai.yaml

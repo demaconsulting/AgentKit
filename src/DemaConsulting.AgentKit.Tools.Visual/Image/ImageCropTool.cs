@@ -206,21 +206,6 @@ public static class ImageCropTool
         + "zero.";
 
     /// <summary>
-    ///     The refusal used when the request names a directory rather than a file.
-    /// </summary>
-    /// <remarks>
-    ///     States the fact and stops, for the same reason <see cref="ImageReadTool"/>'s does.
-    /// </remarks>
-    private const string PathIsDirectory =
-        "The requested path is a directory, not a file.";
-
-    /// <summary>
-    ///     The refusal used when the requested file does not exist.
-    /// </summary>
-    private const string FileNotFound =
-        "The requested file does not exist.";
-
-    /// <summary>
     ///     The refusal used when a permitted destination cannot be written.
     /// </summary>
     /// <remarks>
@@ -362,63 +347,55 @@ public static class ImageCropTool
             return ToolResult.Denied(DenialReason.InvalidRequest, ImageDestination.MustBePng);
         }
 
-        // The single read decision. Resolution and containment both happen inside the policy, so
-        // a path outside the permitted location is refused here without this tool making any path
-        // judgment of its own.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
-        {
-            return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
-        }
-
-        // A directory has no image content to take a region of.
-        if (Directory.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
-        }
-
-        // The type is decided from the extension before the file system is consulted for size or
-        // content, matching the read tool's documented order. A type the family reads but cannot
-        // decode, and a type it cannot read at all, are both answered by the one map that owns
-        // the question.
-        if (!ImageMediaTypes.TryResolveCroppableMediaType(realPath, out var mediaType))
-        {
-            return ImageMediaTypes.DenyNonCroppableType(realPath);
-        }
-
-        // A missing file is refused as such. System.IO.File is qualified because the sibling File
-        // tool family occupies the unqualified 'File' name within this assembly.
-        if (!System.IO.File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        // The destination's own governance decision, taken only when one was named, and taken
-        // independently of the read that admitted the source. The shared helper owns the whole
-        // taxonomy, so this family answers "may a new file go here" in exactly one place.
-        ImageDestination.Destination? target = null;
-        if (destination is not null
-            && !ImageDestination.TryResolve(policy, destination, out target, out var destinationDenial))
-        {
-            return destinationDenial;
-        }
-
-        return await CropPermittedFileAsync(
+        // The single read decision. The policy's lexical check, then the file system's confinement
+        // of the file actually opened, so this tool makes no path judgment of its own. A directory
+        // has no image content to take a region of. The type is decided from the extension before
+        // any content is read, matching the read tool's documented order. A type the family reads
+        // but cannot decode, and a type it cannot read at all, are both answered by the one map
+        // that owns the question.
+        using var access = policy.Open();
+        if (!ImageAdmission.TryOpenInput(
                 policy,
-                realPath,
-                mediaType,
-                new Region(x.Value, y.Value, width.Value, height.Value),
-                target,
-                cancellationToken)
-            .ConfigureAwait(false);
+                access,
+                path,
+                name => ImageMediaTypes.TryResolveCroppableMediaType(name, out _) ? null : ImageMediaTypes.DenyNonCroppableType(name),
+                out var file,
+                out var inputDenial))
+        {
+            return inputDenial;
+        }
+
+        using (file)
+        {
+            // The destination's own governance decision, taken only when one was named, and taken
+            // independently of the read that admitted the source. The shared helper owns the whole
+            // taxonomy, so this family answers "may a new file go here" in exactly one place.
+            ImageDestination.Destination? target = null;
+            if (destination is not null
+                && !ImageDestination.TryResolve(policy, destination, out target, out var destinationDenial))
+            {
+                return destinationDenial;
+            }
+
+            ImageMediaTypes.TryResolveCroppableMediaType(file.Path, out var mediaType);
+            return await CropPermittedFileAsync(
+                    policy,
+                    file,
+                    mediaType!,
+                    new Region(x.Value, y.Value, width.Value, height.Value),
+                    target,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    ///     Extracts a region from a file already known to exist, to be permitted, and to carry a
+    ///     Extracts a region from a file already opened under the policy and known to carry a
     ///     type a region can be taken from.
     /// </summary>
     /// <remarks>
     ///     The read is delegated to <see cref="ImageAdmission.ReadWithinCeilingAsync"/>, which
-    ///     opens the file once and judges its size from that open handle, so the ceiling is bound
+    ///     judges the size from the open handle the bytes are read from, so the ceiling is bound
     ///     to the very bytes the read then takes: an oversized file is still never read into
     ///     memory merely to discover it was oversized, and a file that grows or is replaced after
     ///     the size was taken cannot enlarge what is loaded. An
@@ -429,7 +406,7 @@ public static class ImageCropTool
     ///     file on disk is handed to none.
     /// </remarks>
     /// <param name="policy">The access policy whose ceilings apply.</param>
-    /// <param name="realPath">The real location of the permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="mediaType">The media type the file's extension resolved to.</param>
     /// <param name="region">The region the model asked for.</param>
     /// <param name="destination">
@@ -440,7 +417,7 @@ public static class ImageCropTool
     /// <returns>The region's content, a confirmation, or a refusal naming its reason.</returns>
     private static async Task<object> CropPermittedFileAsync(
         PathPolicy policy,
-        string realPath,
+        PathFile file,
         string mediaType,
         Region region,
         ImageDestination.Destination? destination,
@@ -450,7 +427,7 @@ public static class ImageCropTool
         // the bytes or the refusal that stopped it. The result is a union discriminated by type,
         // because an asynchronous method cannot report through an out parameter.
         var read = await ImageAdmission
-            .ReadWithinCeilingAsync(policy, realPath, cancellationToken)
+            .ReadWithinCeilingAsync(policy, file, cancellationToken)
             .ConfigureAwait(false);
         if (read is not byte[] data)
         {

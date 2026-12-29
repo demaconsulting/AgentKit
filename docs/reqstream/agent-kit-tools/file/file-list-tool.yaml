@@ -60,7 +60,7 @@ sections:
                   recursive prefix.
                 justification: |
                   A glob keeps a listing focused; a recursive prefix is accepted for the model's
-                  convenience because the policy enumeration walks the whole subtree anyway.
+                  convenience because the enumeration walks the whole subtree anyway.
                 tests:
                   - FileListTool_List_GlobPattern_RestrictsToMatchingFiles
 
@@ -94,3 +94,29 @@ sections:
                   Retained, every file stays discoverable by paging or searching the listing.
                 tests:
                   - FileListTool_List_ListingBeyondTheResultCeilingWithRetention_IsRetainedForPaging
+
+              - id: AgentKitTools-File-ListTool-LinkConfinement
+                title: >-
+                  The list tool shall list a directory only when it lies under a granted location at
+                  the policy's security level, shall never enter a linked folder, shall list a link
+                  to a file only where that level would let the file be read, and shall not list a
+                  file whose real name carries a denied pattern.
+                tags: [security]
+                justification: |
+                  A listing that entered a linked folder would carry the model, and the names it
+                  learns, outside the granted locations, and one that advertised a file a read would
+                  refuse would invite a request that can only fail or disclose the file's existence.
+                  A directory the model names that is a link is refused at the level that does not
+                  follow it, in the words of every read tool; a hard-linked file is listed because
+                  nothing in its name tells it apart, and reading it is refused with the reason.
+                tests:
+                  - FileListTool_List_PlainPath_ListsAtEveryLevel
+                  - FileListTool_List_DirectoryHoldingAnOutsideLink_NeverEntersTheLink
+                  - FileListTool_List_DirectoryNamesAnOutsideLink_IsRefusedAtLevels3And2
+                  - FileListTool_List_DirectoryNamesAnOutsideLink_IsFollowedAtLevel1
+                  - FileListTool_List_DirectoryNamesALinkToAGrantedLocation_IsRefusedAtLevel3
+                  - FileListTool_List_DirectoryNamesALinkToAGrantedLocation_IsFollowedAtLevel2
+                  - FileListTool_List_FileSymbolicLinkToAGrantedFile_IsListedOnlyWhereTheLevelFollowsIt
+                  - FileListTool_List_HardLinkedFile_IsListedWhetherOrNotHardLinksAreAllowed
+                  - FileListTool_List_LinkToADeniedRealName_IsNotListedAtLevel2
+                  - FileListTool_List_FileSymbolicLinkToADeniedRealName_IsNotListedAtLevel2

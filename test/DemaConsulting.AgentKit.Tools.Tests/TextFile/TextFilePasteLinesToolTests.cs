@@ -27,7 +27,7 @@ public class TextFilePasteLinesToolTests
     public void TextFilePasteLinesTool_Create_NullArguments_ThrowArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => TextFilePasteLinesTool.Create(null!, new TextFileLineBuffers()));
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         Assert.Throws<ArgumentNullException>(() => TextFilePasteLinesTool.Create(policy, null!));
     }
 

@@ -17,7 +17,11 @@ Copilot runtime, reads the real user's Copilot CLI home or touches a credential 
   list, or fails, hangs until canceled, or cancels the caller. The real `DeleteHelperHome` deletes
   each helper home, so the tests observe that nothing is left behind.
 - **`LookUpCopilotCliAccount` and `ReadCopilotCliAccount`** read real files under the test's root, so
-  missing, malformed, oversized and partial configurations are exercised as the user's files would be.
+  missing, malformed, oversized and partial configurations are exercised as the user's files would be. They decide
+  whether `COPILOT_HOME` is AgentKit's own data directory **by file identity through FileScope, not by comparing
+  spellings**, and read `config.json` through a read-only file scope, so the scenarios that matter create real links:
+  a `COPILOT_HOME` that is a link to the data directory, a home that does not exist and is named through a link, and a
+  configuration file that is a link into the data directory. The links are real and are created before the lookup.
 - **`BuildHelperEnvironment` and `BuildHelperOptions`** take the host environment and a fake machine
   for the GitHub CLI and `node` lookups, and return the environment and the SDK client options, which
   the tests inspect.
@@ -58,6 +62,10 @@ project.
   framework
 - **File system**: A root folder under the system temporary folder per test, holding the fake user's
   profile, the data directory and every helper home, deleted afterwards
+- **Links**: The link scenarios create a junction (Windows) or a symbolic link (elsewhere) and a file symbolic link
+  through `Shared/LinkFixture.cs`; a link kind the machine cannot create skips the test unless
+  `FILESCOPE_REQUIRE_LINKS=1`, which CI sets, in which case it fails. The scenario for a differently cased home runs
+  only where FileScope's path identity ignores case, and is skipped where it does not
 - **Isolation**: No test reads or changes the user's own profile. Tests that pass no sign-in let the code read the
   process environment's secret variables, so it can redact their values, and no assertion depends on them. Only
   `CopilotSignIn_Redact_WithoutAPlan_RemovesTheProcessEnvironmentsSecrets` changes the environment: it is in the
@@ -70,7 +78,10 @@ A unit test run passes when every scenario below passes without error or excepti
 explicitly asserted. A source that wins out of order; a helper run when a host or environment token
 applies, or when the host turned the Copilot CLI sign-in off; a provider asked for another host, as a
 refresh, or more than once at start; a provider failure, a missing token or a cancellation not
-surfaced as specified; a Copilot CLI account used on a host other than the one requested; a host not
+surfaced as specified; a Copilot CLI account used on a host other than the one requested; a `COPILOT_HOME` that is
+AgentKit's data directory
+by a link, a trailing separator or case, or a configuration link into it, read as a Copilot CLI account; a link to
+another folder not followed; a host not
 given to the runtime as specified; a helper home holding anything but the account entry and an empty
 GitHub CLI folder; a helper environment carrying a token or host variable, the host's Copilot
 configuration, or a `PATH` folder holding the GitHub CLI (other than one holding `node` for a script
@@ -161,6 +172,18 @@ unset.
 
 - `CopilotSignIn_LookUpCopilotCliAccount_ReadsCopilotHomeOrTheProfileDefault`
 - `CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryAsHome_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_LinkToDataDirectoryAsHome_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_DifferentlyCasedDataDirectoryAsHome_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_DataDirectoryWithTrailingSeparatorAsHome_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_UnrelatedFolderAsHome_IsRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_MissingHome_ReportsNoConfiguration`
+- `CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkToMissingDataDirectory_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkElsewhere_ReportsNoConfiguration`
+- `CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount`
+- `CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkToOtherFolder_ReadsTheAccount`
+- `CopilotSignIn_LookUpCopilotCliAccount_ConfigurationLinkIntoDataDirectory_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_ConfigurationHardLinkToDataDirectoryFile_IsNotRead`
+- `CopilotSignIn_LookUpCopilotCliAccount_SeparateConfigurationBesideDataDirectory_IsRead`
 - `CopilotSignIn_ReadCopilotCliAccount_SingleAccountWithCommentsAndTrailingCommas_IsRead`
 - `CopilotSignIn_ReadCopilotCliAccount_UnusableConfiguration_ReportsWhy`
 - `CopilotSignIn_ReadCopilotCliAccount_TooLarge_IsNotRead`
@@ -171,8 +194,16 @@ unset.
 - `CopilotSignIn_ResolveAsync_AccountList_TakesOnlyTheAccountsUserEntry`
 
 Normal operation, boundaries and error paths. The account is read from `COPILOT_HOME` when set and
-from the profile's `.copilot` otherwise, and never from a `COPILOT_HOME` naming the data directory
-(compared as a path; a link to the data directory is a documented known limitation, not tested). A
+from the profile's `.copilot` otherwise, and never from a `COPILOT_HOME` that is AgentKit's own data
+directory. That identity is decided by the file system through FileScope and not by spelling: the data directory
+spelled with a trailing separator, spelled with different case on a file system that ignores case, and reached through
+a link are each recognized (the refusal names the home as the host wrote it); a home that does not exist is compared
+by the real location it would occupy, so a missing home named through a link to the data directory's missing parent is
+the data directory and one named through a link elsewhere is merely a missing home (`no Copilot CLI configuration`);
+and a sibling whose name begins with the data directory's is a different folder and is read. A home that is a link to
+another folder holding a configuration is followed and its account read, and so is a `config.json` that is a link
+to a file in another folder, while a `config.json` that is a link to a file inside the data directory is not read even
+though its home is another folder. A
 configuration with comments, trailing commas and only a single `loggedInUsers` entry yields that
 account, its host normalized. No file, invalid JSON, a non-object, no account, several accounts and no
 last one, an `http` host, a host with a path, a blank login, a login with a control character and a
@@ -183,7 +214,8 @@ variables and the host's Copilot configuration, keeps `HOME`, names the empty Gi
 keeps only rooted `PATH` folders without the GitHub CLI — except a folder holding `node` when the CLI
 is a `.js` script. A helper not signed in, signed in through the GitHub CLI, or signed in as another
 login is never asked for its account list; the token is taken from the matching account's entry and
-not another login's, and an account list without one is a finding.
+not another login's, and an account list without one is a finding. These scenarios are also the evidence for
+`AgentKitAgentsCopilot-CopilotSignIn-HomeIdentity`.
 
 #### AgentKitAgentsCopilot-CopilotSignIn-SharesOnlyTheAccountEntry: Only the Login Crosses Over
 

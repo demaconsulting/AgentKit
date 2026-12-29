@@ -35,8 +35,8 @@ pack that claims its family prefix.
 | `MarkdownPack` | Outbound | AgentKitCore `IToolPack` | Prefix `markdown`; no capability |
 | `MarkdownOutlineTool.ToolName` | Outbound | `string` constant | `markdown_outline` |
 | Structured outline result | Outbound | ToolResult structured object | Path, section count and sections |
-| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction |
-| File system | Inbound | Base Class Library file APIs | Reached only where policy permits |
+| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction; `Open` per read |
+| File system | Inbound | The `PathAccess` scope | Reached only through `PathAccess` |
 
 The subsystem consumes `PathPolicy`, `ToolLimits`, `ToolResult`, `GuardedToolFactory`, `IToolPack`
 and `HostCapabilities` from AgentKitCore, and `AIFunction` from
@@ -63,11 +63,13 @@ subheadings.
 fenced code block and not indented as code count as headings. Hashes inside triple-backtick or
 triple-tilde fences, and hashes on lines indented four or more spaces, are content.
 
-**Policy and ceilings match text reading.** The outline tool uses the read decision, checks
-`MaxReadBytes` before reading, and checks `MaxResultCharacters` against the serialized structured
-result before returning it. Oversized inputs or results are refused rather than truncated; when the
+**Policy and ceilings match text reading.** The outline tool opens the file through the policy's per-call
+`PathAccess` (the lexical read decision, then the file system's confinement of the file actually opened, so a link
+or hard link the policy's security level refuses is refused with a message that says how to resolve it), streams
+it rather than gating it by `MaxReadBytes`, and checks `MaxResultCharacters` against the serialized structured
+result before returning it. Oversized results are refused rather than truncated; when the
 composition retains large tool outputs, an oversized outline is retained, indented, and previewed
-instead.
+instead. A file read under reduced guarantees adds a `reducedGuarantees` property to the structured result.
 
 **No host capability is required.** Reading Markdown structure needs no model vision or other special
 host support, so `MarkdownPack.RequiredCapabilities` is `HostCapabilities.None`.

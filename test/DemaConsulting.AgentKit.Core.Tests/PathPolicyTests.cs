@@ -1,3 +1,5 @@
+using DemaConsulting.FileScope;
+
 namespace DemaConsulting.AgentKit.Core.Tests;
 
 /// <summary>
@@ -309,11 +311,11 @@ public class PathPolicyTests
     [Fact]
     public void PathPolicy_TryResolveWrite_ReadableButNotWritablePath_ReturnsDenial()
     {
-        // Arrange: reads are unrestricted, writes confined to the root
+        // Arrange: reads are wide (a read-only grant over the whole fixture), writes confined to the root
         using var fixture = new TempDirectoryFixture();
         var policy = new PathPolicy(
             fixture.Root,
-            [PathRule.Unrestricted(AccessLevel.ReadOnly), PathRule.ReadWrite(fixture.Root)]);
+            [PathRule.ReadOnly(Path.GetDirectoryName(fixture.Root)!), PathRule.ReadWrite(fixture.Root)]);
         var requested = TempDirectoryFixture.WriteFile(fixture.Outside, "readable.txt", "content");
 
         // Act: read and then attempt to write the same outside location
@@ -342,7 +344,7 @@ public class PathPolicyTests
     {
         // Act & Assert: the library will not anchor relative paths at a value nobody supplied
         Assert.ThrowsAny<ArgumentException>(
-            () => new PathPolicy(workingDirectory!, [PathRule.Unrestricted(AccessLevel.ReadWrite)]));
+            () => PathPolicy.Unrestricted(workingDirectory!, AccessLevel.ReadWrite));
     }
 
     /// <summary>
@@ -392,7 +394,7 @@ public class PathPolicyTests
     {
         // Arrange & Act: construct a policy without stating any ceilings
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
 
         // Assert: the shared default instance, not a copy of it
         Assert.Same(ToolLimits.Default, policy.Limits);
@@ -409,8 +411,8 @@ public class PathPolicyTests
         var limits = new ToolLimits(maxBinaryBytes: 1024);
 
         // Act: construct a policy carrying those ceilings
-        var policy = new PathPolicy(
-            fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)], limits);
+        var policy = PathPolicy.Unrestricted(
+            fixture.Root, AccessLevel.ReadWrite, limits: limits);
 
         // Assert: the tools this policy governs observe the host's budget
         Assert.Same(limits, policy.Limits);
@@ -425,7 +427,7 @@ public class PathPolicyTests
         // Act & Assert: ceilings are required whenever they are stated explicitly
         using var fixture = new TempDirectoryFixture();
         Assert.Throws<ArgumentNullException>(
-            () => new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)], null!));
+            () => new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root)], null!));
     }
 
     /// <summary>
@@ -656,24 +658,27 @@ public class PathPolicyTests
     }
 
     /// <summary>
-    ///     Proves that discovery roots list one location per grant, substituting the working directory
-    ///     for an unrestricted grant.
+    ///     Proves that discovery roots list one location per grant, and that a level-1 policy, which has
+    ///     no roots, lists the working directory instead.
     /// </summary>
     [Fact]
     public void PathPolicy_DiscoveryRoots_ListOneLocationPerGrant()
     {
-        // Arrange: a rooted grant and an unrestricted grant
+        // Arrange: a rooted policy with two grants, and a level-1 policy
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(
+        var rooted = new PathPolicy(
             fixture.Root,
-            [PathRule.ReadWrite(fixture.Root), PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+            [PathRule.ReadWrite(fixture.Root), PathRule.ReadOnly(fixture.Outside)]);
+        var unrestricted = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadOnly);
 
-        // Act: enumerate the discovery roots
-        var roots = policy.DiscoveryRoots();
+        // Act: enumerate the discovery roots of each
+        var rootedRoots = rooted.DiscoveryRoots();
+        var unrestrictedRoots = unrestricted.DiscoveryRoots();
 
-        // Assert: the rooted grant's location, and the anchor standing in for the unrestricted one
-        Assert.Contains(RealPathResolver.Resolve(fixture.Root), roots);
-        Assert.Contains(policy.WorkingDirectory, roots);
+        // Assert: one location per rooted grant, and the anchor standing in for the unrestricted one
+        Assert.Contains(RealPathResolver.Resolve(fixture.Root), rootedRoots);
+        Assert.Contains(RealPathResolver.Resolve(fixture.Outside), rootedRoots);
+        Assert.Equal([unrestricted.WorkingDirectory], unrestrictedRoots);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1146,144 +1151,6 @@ public class PathPolicyTests
     }
 
     // ---------------------------------------------------------------------------------------------
-    // Enumeration (unchanged single-decision filtering).
-    // ---------------------------------------------------------------------------------------------
-
-    /// <summary>
-    ///     Proves that enumeration lists permitted files at any depth.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_PermittedFiles_AreListed()
-    {
-        // Arrange: two contained files, one of them nested
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "nested"), "deep.txt", "deep");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the permitted subtree
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: every permitted file appears, at any depth
-        Assert.Contains("top.txt", files);
-        Assert.Contains("deep.txt", files);
-    }
-
-    /// <summary>
-    ///     Proves that a dot-prefixed file the platform reports as hidden still appears in a
-    ///     listing.
-    /// </summary>
-    /// <remarks>
-    ///     On Unix, .NET derives <see cref="FileAttributes.Hidden"/> from a leading dot, so the
-    ///     <see cref="EnumerationOptions"/> default of skipping hidden entries would drop
-    ///     <c>.gitignore</c>, <c>.github</c> and everything beneath a dot-prefixed directory from
-    ///     every listing while leaving them readable and writable by direct path. Windows does not
-    ///     derive the attribute from the name, so the attribute is set explicitly there to state
-    ///     the same scenario on both platforms. Excluding a name is the author's decision, made
-    ///     through a grant's deny patterns.
-    /// </remarks>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_HiddenDotPrefixedFile_IsListed()
-    {
-        // Arrange: a dot-prefixed file the platform reports as hidden
-        using var fixture = new TempDirectoryFixture();
-        var dotFile = TempDirectoryFixture.WriteFile(fixture.Root, ".gitignore", "bin/");
-        if (OperatingSystem.IsWindows())
-        {
-            File.SetAttributes(dotFile, File.GetAttributes(dotFile) | FileAttributes.Hidden);
-        }
-
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the permitted subtree
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: discovery reports what direct access would permit, hidden or not
-        Assert.Contains(".gitignore", files);
-    }
-
-    /// <summary>
-    ///     Proves that a file matching a grant's deny pattern is excluded from a listing, so a
-    ///     name the operator withheld is not advertised by discovery.
-    /// </summary>
-    /// <remarks>
-    ///     The excluded file lies inside the permitted location, so only the per-candidate read
-    ///     decision can keep it out of the listing: a containment check alone would admit it.
-    /// </remarks>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed()
-    {
-        // Arrange: a grant over one location that withholds a protected pattern, holding one
-        // ordinary file and one file matching that pattern
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "notes.txt", "notes");
-        TempDirectoryFixture.WriteFile(fixture.Root, "secret.pem", "key-material");
-        var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.pem"])]);
-
-        // Act: enumerate the permitted location
-        var files = policy.EnumerateFiles(policy.WorkingDirectory, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the listing shows what a read would permit and nothing a read would refuse
-        Assert.Contains("notes.txt", files);
-        Assert.DoesNotContain("secret.pem", files);
-    }
-
-    /// <summary>
-    ///     Proves that enumerating a refused directory returns nothing rather than throwing.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_DeniedDirectory_ReturnsEmpty()
-    {
-        // Arrange: a populated directory outside the permitted location
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Outside, "secret.txt", "outside-content");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the directory outside the permitted location
-        var files = policy.EnumerateFiles(fixture.Outside, "*");
-
-        // Assert: an empty listing, with no exception
-        Assert.Empty(files);
-    }
-
-    /// <summary>
-    ///     Proves that an omitted directory enumerates the working directory.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_OmittedDirectory_ListsTheAnchor()
-    {
-        // Arrange: a working directory holding one file
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate with no directory supplied
-        var files = policy.EnumerateFiles(null, "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the working directory is what "no directory" means
-        Assert.Contains("top.txt", files);
-    }
-
-    /// <summary>
-    ///     Proves that a relative directory enumerates that directory beneath the anchor.
-    /// </summary>
-    [Fact]
-    public void PathPolicy_EnumerateFiles_RelativeDirectory_ListsThatDirectory()
-    {
-        // Arrange: one file in a subdirectory and one outside it but still in the workspace
-        using var fixture = new TempDirectoryFixture();
-        TempDirectoryFixture.WriteFile(Path.Join(fixture.Root, "sub"), "deep.txt", "deep");
-        TempDirectoryFixture.WriteFile(fixture.Root, "top.txt", "top");
-        var policy = CreateRootedPolicy(fixture.Root);
-
-        // Act: enumerate the subdirectory by its relative name
-        var files = policy.EnumerateFiles("sub", "*").Select(Path.GetFileName).ToArray();
-
-        // Assert: the named subdirectory, not the whole workspace
-        Assert.Equal(["deep.txt"], files);
-    }
-
-    // ---------------------------------------------------------------------------------------------
     // Whole-policy write visibility: the question a pack asks before it has any path to test.
     // ---------------------------------------------------------------------------------------------
 
@@ -1359,7 +1226,7 @@ public class PathPolicyTests
     {
         // Arrange: a grant with no root that permits reading and writing anywhere
         using var fixture = new TempDirectoryFixture();
-        var policy = new PathPolicy(fixture.Root, [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
 
         // Act: ask the whole-policy write question
         var writable = policy.AnyLocationIsWritable;
@@ -1386,6 +1253,227 @@ public class PathPolicyTests
         // Assert: the two whole-policy facts are independent of one another
         Assert.True(writable);
         Assert.False(anchorIsGranted);
+    }
+
+    /// <summary>
+    ///     Proves a read or a write refused by a deny pattern states what the model can do next and
+    ///     names no host path.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_TryResolve_ProtectedPattern_DenialStatesRemedy()
+    {
+        // Arrange: a read-write grant withholding *.pem
+        using var fixture = new TempDirectoryFixture();
+        var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.pem"])]);
+
+        // Act: read and write a protected name
+        var readable = policy.TryResolveRead("key.pem", out _, out var readDenial);
+        var writable = policy.TryResolveWrite("key.pem", out _, out var writeDenial);
+
+        // Assert: both refusals carry the reason and the remedy, and no host path
+        Assert.False(readable);
+        Assert.False(writable);
+        foreach (var denial in new[] { readDenial, writeDenial })
+        {
+            Assert.Contains("matches a protected pattern", denial, StringComparison.Ordinal);
+            Assert.Contains("Ask the host to narrow the pattern", denial, StringComparison.Ordinal);
+            Assert.DoesNotContain(fixture.Root, denial, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    ///     Proves narrowing with nothing to change returns the same policy, so a profile that states
+    ///     nothing adds no level to the chain.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_NothingStated_ReturnsTheSamePolicy()
+    {
+        // Arrange: a contained policy
+        using var fixture = new TempDirectoryFixture();
+        var policy = CreateRootedPolicy(fixture.Root);
+
+        // Act & Assert: no grants, the same security and no cap change nothing
+        Assert.Same(policy, policy.Narrowed());
+        Assert.Same(policy, policy.Narrowed([], PathSecurity.Default, AccessLevel.ReadWrite));
+    }
+
+    /// <summary>
+    ///     Proves a narrowed policy may not be looser than its parent, in the level or in either opt-in.
+    /// </summary>
+    /// <param name="mode">The link mode of the parent.</param>
+    /// <param name="allowHardLinks">Whether the parent allows hard links.</param>
+    /// <param name="childMode">The link mode asked for.</param>
+    /// <param name="childAllowsHardLinks">Whether the child asks to allow hard links.</param>
+    [Theory]
+    [InlineData(LinkMode.Block, false, LinkMode.Within, false)]
+    [InlineData(LinkMode.Block, false, LinkMode.Block, true)]
+    [InlineData(LinkMode.Within, false, LinkMode.Follow, false)]
+    public void PathPolicy_Narrowed_LooserSecurity_ThrowsArgumentException(
+        LinkMode mode,
+        bool allowHardLinks,
+        LinkMode childMode,
+        bool childAllowsHardLinks)
+    {
+        // Arrange: a contained parent
+        using var fixture = new TempDirectoryFixture();
+        var policy = new PathPolicy(
+            fixture.Root,
+            [PathRule.ReadWrite(fixture.Root)],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = mode, AllowHardLinks = allowHardLinks });
+
+        // Act & Assert: a looser level is refused
+        Assert.Throws<ArgumentException>(
+            () => policy.Narrowed(security: new PathSecurity { LinkMode = childMode, AllowHardLinks = childAllowsHardLinks }));
+    }
+
+    /// <summary>
+    ///     Proves a policy with no roots (level 1) is narrowed to a contained one only with grants and a
+    ///     stricter level together, and that the result is confined by both its grants and the parent's
+    ///     deny patterns.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether()
+    {
+        // Arrange: a level-1 parent withholding *.key, and a folder to confine a child to
+        using var fixture = new TempDirectoryFixture();
+        var parent = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite, ["*.key"]);
+        PathRule[] grants = [PathRule.ReadOnly(fixture.Root)];
+        var strict = new PathSecurity { LinkMode = LinkMode.Block };
+
+        // Act: the three shapes that do not fit, and the one that does
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(grants));
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(security: strict));
+        Assert.Throws<ArgumentException>(
+            () => parent.Narrowed(grants, new PathSecurity { LinkMode = LinkMode.Follow }));
+        var child = parent.Narrowed(grants, strict);
+
+        // Assert: rooted and read-only, and the parent's pattern still withholds
+        Assert.Equal(LinkMode.Block, child.Security.LinkMode);
+        Assert.True(child.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        Assert.False(child.TryResolveRead(Path.Join(fixture.Root, "server.key"), out _, out var denial));
+        Assert.Contains("matches a protected pattern", denial, StringComparison.Ordinal);
+        Assert.False(child.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a read-only cap makes the whole narrowed policy read-only, inherited and stated grants
+    ///     alike, and under a level-1 parent yields a level-1 read-only policy.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy()
+    {
+        // Arrange: a read-write contained parent with an exclusion, and a read-write level-1 parent
+        using var fixture = new TempDirectoryFixture();
+        var contained = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, [".git"])]);
+        var unrestricted = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
+
+        // Act: cap each, and cap the contained one with a stated grant too
+        var inherited = contained.Narrowed(access: AccessLevel.ReadOnly);
+        var stated = contained.Narrowed([PathRule.ReadWrite(fixture.Root)], access: AccessLevel.ReadOnly);
+        var level1 = unrestricted.Narrowed(access: AccessLevel.ReadOnly);
+
+        // Assert: nothing is writable, reads still work, and the level-1 policy keeps following links
+        foreach (var policy in new[] { inherited, stated, level1 })
+        {
+            Assert.False(policy.AnyLocationIsWritable);
+            Assert.False(policy.TryResolveWrite(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+            Assert.True(policy.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        }
+
+        Assert.Equal([".git"], Assert.Single(inherited.Grants).DenyPatterns);
+        Assert.Equal(LinkMode.Follow, level1.Security.LinkMode);
+        Assert.True(level1.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a narrowed policy cannot be asked to write where its parent cannot, and that a stated
+    ///     read-write grant under a read-only parent writes nowhere.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert()
+    {
+        // Arrange: a read-only parent
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
+
+        // Act: ask for write access, and state a read-write grant
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(access: AccessLevel.ReadWrite));
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Root)]);
+
+        // Assert: the stated grant writes nowhere, because the parent decides every write too
+        Assert.False(child.AnyLocationIsWritable);
+        Assert.False(child.TryResolveWrite(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        Assert.True(child.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a stated read-write grant on a root that does not exist yet writes nowhere when its
+    ///     parent is read-only, under it or outside it, so a grant the composition-time probe skips
+    ///     because it cannot be asked about is still never writable.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadWriteGrantOnAMissingRootUnderAReadOnlyParent_IsNotWritable()
+    {
+        // Arrange: a read-only parent, and read-write grants on roots that do not exist, below and outside it
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
+        var below = Path.Join(fixture.Root, "later");
+        var outside = Path.Join(fixture.Outside, "later");
+        Assert.False(Path.Exists(below));
+        Assert.False(Path.Exists(outside));
+
+        // Act
+        var child = parent.Narrowed([PathRule.ReadWrite(below), PathRule.ReadWrite(outside)]);
+
+        // Assert: neither is writable, because the read-only parent decides every write too
+        Assert.False(child.AnyLocationIsWritable);
+        Assert.False(child.TryResolveWrite(Path.Join(below, "new.txt"), out _, out _));
+        Assert.False(child.TryResolveWrite(Path.Join(outside, "new.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a grant a narrowed policy states outside its parent is inert: the parent refuses what
+    ///     the grant permits, so the narrowed policy never reaches further than its parent.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent()
+    {
+        // Arrange: a parent over Root, and a child stating a grant over Outside
+        using var fixture = new TempDirectoryFixture();
+        var parent = CreateRootedPolicy(fixture.Root);
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Outside)]);
+
+        // Act: read and write inside the stated grant
+        var readable = child.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out var denial);
+        var writable = child.TryResolveWrite(Path.Join(fixture.Outside, "notes.txt"), out _, out _);
+
+        // Assert: refused, and as being outside what is permitted
+        Assert.False(readable);
+        Assert.False(writable);
+        Assert.Contains("outside every permitted location", denial, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves the parent's deny pattern withholds in a narrowed policy that states its own grant
+    ///     without it, so a pattern can be neither dropped nor replaced.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ParentDenyPattern_StillWithholds()
+    {
+        // Arrange: a parent withholding "secret", and a child grant over the same root with no patterns
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["secret"])]);
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Root)]);
+
+        // Act: read a file in the withheld folder, and one beside it
+        var withheld = child.TryResolveRead(Path.Join(fixture.Root, "secret", "key.txt"), out _, out var denial);
+        var ordinary = child.TryResolveRead(Path.Join(fixture.Root, "open.txt"), out _, out _);
+
+        // Assert: the pattern keeps withholding, with its remedy
+        Assert.False(withheld);
+        Assert.Contains("Ask the host to narrow the pattern", denial, StringComparison.Ordinal);
+        Assert.True(ordinary);
     }
 
     /// <summary>

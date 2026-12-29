@@ -70,3 +70,25 @@ sections:
                 tests:
                   - TextFileCopyLinesTool_Copy_ReadOnlyLocation_Succeeds
                   - TextFileCopyLinesTool_Copy_NonPermittedPath_ReturnsDenial
+
+              - id: AgentKitTools-TextFile-CopyTool-LinkConfinement
+                title: >-
+                  The copy-lines tool shall read its source file only when it lies under a granted
+                  location at the policy's security level, refusing a link that level does not
+                  follow, a hard-linked file unless the policy allows it, and a file whose real name
+                  carries a denied pattern, so a refused source captures nothing.
+                tags: [security]
+                justification: |
+                  A copy reads its source exactly as a read does, so it must be confined by the same
+                  decision, or it becomes the way to read through a link a read refuses: the
+                  captured lines would then be pasted anywhere the model may write. A refused source
+                  captures nothing and the refusal states how to resolve it without a host path.
+                tests:
+                  - TextFileCopyLinesTool_Copy_PlainPath_CopiesAtEveryLevel
+                  - TextFileCopyLinesTool_Copy_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - TextFileCopyLinesTool_Copy_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - TextFileCopyLinesTool_Copy_FolderLinkToAGrantedLocation_IsRefusedAtLevel3
+                  - TextFileCopyLinesTool_Copy_FolderLinkToAGrantedLocation_IsFollowedAtLevel2
+                  - TextFileCopyLinesTool_Copy_FileSymbolicLink_IsRefusedAtLevel3
+                  - TextFileCopyLinesTool_Copy_HardLinkedFile_IsRefusedByDefaultAndCopiedWhenAllowed
+                  - TextFileCopyLinesTool_Copy_LinkToADeniedRealName_IsRefusedAtLevel2

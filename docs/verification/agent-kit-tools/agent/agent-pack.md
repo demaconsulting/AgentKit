@@ -18,6 +18,19 @@ properties under verification — that the narrowing rules match real `PathPolic
 the child composition runs through a real `ToolPackBuilder`, and that a null policy is rejected
 before any composition — are properties of the real thing.
 
+A child may only be as strict as its parent, so the scenarios cover the security level the same way they cover grants.
+A profile that states no security level reads under its parent's, a profile may be stricter (level 3 under level 2,
+dropping hard links or reduced guarantees) and is refused when it is looser (level 2 or level 1 under level 3, adding
+either opt-in), and a level-1 parent, which has no roots, needs a stricter level and stated grants together. The
+comparison itself is verified in *PathSecurity Unit Verification Design*; these scenarios verify that the pack applies
+it at composition and that the child policy it builds carries the result.
+
+The scenarios that concern reach build a real scratch tree through `ScratchDirectory` with real links (`LinkFixture`, a
+junction on Windows and a symbolic link elsewhere), because reach is decided by the file system: a grant over a link
+that leads outside the parent, a parent's deny pattern a profile drops or re-cases, and a grant that becomes such a link
+after composition. They read through the child's own access (`policy.Open()`), so the assertion is what a tool would
+observe.
+
 Unit tests reside in `Agent/AgentPackTests.cs` within the `DemaConsulting.AgentKit.Tools.Tests`
 project, and use the shared `StubToolPack` and `TemporaryDirectory` helpers alongside.
 
@@ -32,17 +45,18 @@ project, and use the shared `StubToolPack` and `TemporaryDirectory` helpers alon
 
 #### Acceptance Criteria
 
-A unit test run passes when all thirty-two scenarios below pass without error or exception
-beyond those explicitly asserted. A prefix that differs between the constant and the contract,
-a capability requirement other than delegation, a tool count other than one, a malformed
-registration accepted, a null policy accepted, a child's tools drawn from the parent's list
-rather than composed against the child's policy, a widening profile accepted at the
-application's own composition, a narrowing profile refused, a delegation refused or thrown over
-a sibling profile the child cannot reach, a profile stating no grants that fails to inherit
-the parent's policy, a result ceiling below the retention minimum accepted for retaining
-children, a retaining child admitted an over-long, reserved or duplicate tool name started or
-thrown rather than refused, or the
-constructor that predates retention missing from the compiled assembly each constitute a failure.
+A unit test run passes when all forty-five scenarios below pass without error or exception beyond those explicitly
+asserted. A prefix that differs between the constant and the contract, a capability requirement other than delegation, a
+tool count other than one, a malformed registration accepted, a null policy accepted, a child's tools drawn from the
+parent's list rather than composed against the child's policy, a grant that leads outside the parent accepted at the
+application's own composition or readable by the child, a parent's deny pattern that a profile can drop or re-case, a
+profile looser than its parent's security level accepted, a stricter one refused or not carried to the child, a profile
+stating no security level that fails to inherit its parent's, a narrowing profile refused, a read-only cap that leaves
+anything writable, a delegation refused or thrown over a sibling profile the child can still be narrowed by, a profile
+stating no grants that fails to inherit the parent's policy, a result ceiling below the retention minimum accepted for
+retaining children, a retaining child admitted an over-long, reserved or duplicate tool name started or thrown rather
+than refused, or the constructor that predates retention missing from the compiled assembly each constitute a failure. A
+link kind the machine cannot create skips a link scenario unless `FILESCOPE_REQUIRE_LINKS` is `1`.
 
 #### Test Scenarios
 
@@ -170,21 +184,76 @@ Error path: a profile whose grant states a write where the parent holds only a r
 at composition, naming the profile. A write over a read-only location is a widening whatever
 the location.
 
-##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: An Unrestricted Grant Under a Rooted Parent Is Refused
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: Following Links Under a Blocking Parent Is Refused
 
-**Test**: `AgentPack_CreateTools_ProfileGrantingUnrestrictedReach_Throws`
+**Test**: `AgentPack_CreateTools_BlockParentWithFollowProfile_Throws`
 
-Error path: a profile whose grant is unrestricted while the parent's grant is rooted throws
-at composition, because a rooted parent grant can never contain "everywhere".
+Error path: a profile that asks for level 1 (`LinkMode.Follow`) under a confined, level-3 parent throws at composition
+with a message naming the security level. A profile can no longer state an unrestricted grant, so the only way left to
+ask for the whole machine's reach is a looser security level, and a child may only be as strict as its parent or
+stricter. This replaces the scenario for an unrestricted grant under a rooted parent.
 
-##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: Dropping a Parent Exclusion Is Refused
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: Loosening to Level 2 Under a Blocking Parent Is Refused
 
-**Test**: `AgentPack_CreateTools_ProfileDroppingAParentExclusion_Throws`
+**Test**: `AgentPack_CreateTools_BlockParentWithWithinProfile_Throws`
 
-Error path and the subtle one: a profile whose grant sits at the same location as the
-parent's but drops a deny pattern the parent imposes is a strictly wider grant wearing a
-narrower shape, and is refused at composition. This is the check that is easy to overlook
-and matters most.
+Error path: a profile asking for level 2 under a level-3 parent throws at composition, because a child that followed
+links to another granted location would reach what its parent could not.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: Allowing Hard Links Is Stricter-Only
+
+**Test**: `AgentPack_CreateTools_AllowHardLinks_IsStricterOnly`
+
+A parent that allows hard links and a profile that drops the allowance yields a child that does not allow them; a
+parent that does not allow them and a profile that adds the allowance throws at composition.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: Accepting Reduced Guarantees Is Stricter-Only
+
+**Test**: `AgentPack_CreateTools_AcceptReducedGuarantees_IsStricterOnly`
+
+The same two-direction check for accepting reduced guarantees (a network share, a FAT file system or a file system
+not known to be local): dropping it composes and takes effect, adding it is refused.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: A Level-1 Parent With Grants and No Stricter Level Is Refused
+
+**Test**: `AgentPack_CreateTools_FollowParentWithGrantsAndNoSecurity_Throws`
+
+**Test**: `AgentPack_CreateTools_FollowParentWithGrantsAndFollowSecurity_Throws`
+
+**Test**: `AgentPack_CreateTools_FollowParentWithStricterSecurityAndNoGrants_Throws`
+
+A level-1 parent has no roots. A profile that states grants without a stricter level (or with the same following
+level) would be a rooted policy that still follows links, and a profile that states a stricter level without the grants
+it is confined to has no roots to be contained by; each throws at composition, the first two with the message
+that a profile may only narrow.
+
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: Dropping or Re-Casing a Parent Exclusion Does Not Widen the Child
+
+**Test**: `AgentPack_CreateTools_ProfileDroppingOrChangingTheCaseOfAParentExclusion_StillWithheld`
+
+A theory over a profile whose grant sits at the same location as the parent's but states no deny pattern, and one that
+states the parent's pattern in another case. Both compose (no comparison of patterns exists to refuse them), and the
+child's access refuses a read in the folder the parent withholds with the protected-pattern wording while an ordinary
+file is read: the parent's own patterns apply to every read of the child, so a pattern can be neither dropped nor
+replaced. On a case-sensitive file system (Linux) the second row is what a case-incorrect pattern comparison would
+have accepted. This replaces the scenario in which dropping an exclusion was refused at composition.
+
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: A Grant Over a Link Leading Outside the Parent Is Refused
+
+**Test**: `AgentPack_CreateTools_ProfileGrantOverLinkLeadingOutsideTheParent_Throws`
+
+A theory over a level-3 and a level-2 parent. A link inside the parent's folder leads to an ungranted folder and is the
+profile's grant. Its location is lexically inside the parent, so a comparison of locations accepts it; the composition
+probe asks the parent's own access, which refuses the link, and the profile is refused at composition with the message
+that a profile may only narrow. Skipped nowhere: a junction on Windows and a symbolic link elsewhere need no privilege.
+
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: A Grant Linked Outside After Composition Is Refused on Each Read
+
+**Test**: `AgentPack_Child_GrantRootLinkedOutsideTheParentAfterComposition_ReadIsRefused`
+
+A theory over levels 3 and 2. The profile's grant location does not exist at composition, so the probe skips it; it then
+becomes a link to an ungranted folder and a child is composed. The child's access refuses a read through it with a path
+denial, which proves the parent's own per-call check, and not the advisory probe, is what bounds the child.
 
 ##### AgentKitTools-Agent-Pack-PolicyNarrowingAccepted: A Narrowing Profile Reaches the Child
 
@@ -202,6 +271,27 @@ Normal operation: a profile that states no grants leaves the child on the parent
 unchanged, so the common case — most children differ from their parent in what they are
 told and which tools they hold, not in where they may work — reaches the child without
 restatement.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: A Profile Without Security Inherits the Parent's
+
+**Test**: `AgentPack_CreateTools_ProfileWithoutSecurity_InheritsTheParentSecurity`
+
+Normal operation: under a level-2 parent, a profile stating nothing and a profile narrowing only the grants both
+produce a child that reads at level 2, so a child is never looser than its parent by omission.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: A Stricter Profile Keeps the Parent's Grants
+
+**Test**: `AgentPack_CreateTools_WithinParentWithBlockProfile_ChildBlocksOverTheParentGrants`
+
+Normal operation: a level-2 parent and a profile that states only level 3 give a child at level 3 over the
+parent's own grants and anchor, which still permits a read of a plain file in the workspace.
+
+##### AgentKitTools-Agent-Pack-StricterSecurityOnly: A Level-1 Parent Delegates to a Rooted Child
+
+**Test**: `AgentPack_CreateTools_FollowParentWithGrantsAndStricterSecurity_ChildIsRooted`
+
+A theory over levels 3 and 2. A level-1 parent and a profile that states one read-only grant with the stricter level
+give a child rooted at that grant at that level, which permits a read inside the grant and refuses one beside it.
 
 ##### AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach: Delegating to the Narrower of Two Profiles Succeeds
 
@@ -222,14 +312,43 @@ profile admits `agent_run`, the scenario invokes the child's own run tool, and a
 grandchild request arrives at depth two on a policy that still refuses the editor's location.
 Validating only the delegated-to profile would pass the first delegation and fail here.
 
-##### AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach: An Unreachable Sibling Draws the Ordinary Refusal
+##### AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach: A Looser Sibling Draws the Ordinary Refusal
 
-**Test**: `AgentPack_CreateTools_ChildNamingAnUnreachableSiblingProfile_IsRefused`
+**Test**: `AgentPack_CreateTools_ChildNamingALooserSiblingProfile_IsRefused`
 
-Error path: the child names the sibling profile its own policy cannot cover and receives the
-unknown-profile refusal naming the profiles it does have. The absent profile is a fact about
-the child's own state, stated the way every other refusal in the family is stated, and it is
-what confirms the child cannot reach through a sibling to something its parent narrowed away.
+Error path: under a level-2 parent a level-3 reviewer may delegate and a sibling states level 2. The child, at level 3,
+can no longer be narrowed by the sibling and receives the unknown-profile refusal naming the profiles it does have. The
+absent profile is a fact about the child's own state, stated the way every other refusal in the family is stated.
+
+##### AgentKitTools-Agent-Pack-PolicyNarrowingRejected: A Wider Sibling Reaches Only What the Child Does
+
+**Test**: `AgentPack_CreateTools_ChildNamingAWiderSiblingProfile_ReachesOnlyWhatTheChildDoes`
+
+The reviewer is confined read-only to a folder and may delegate; the editor states a read-write grant over the whole
+workspace. The child delegates to the editor, which composes, and the editor's policy can write nowhere, reads inside
+the reviewer's folder and cannot read beside it: the wider grant is inert because every decision is also the reviewer
+child's.
+
+##### AgentKitTools-Agent-Pack-AccessCap: A Read-Only Cap Rebuilds Inherited Grants Read-Only
+
+**Test**: `AgentPack_CreateTools_ContainedParentWithAccessReadOnly_RebuildsGrantsReadOnly`
+
+A read-write parent with an exclusion and a profile that states only `Access = ReadOnly`. The child's single grant has
+the same location and exclusion, is read-only, and nothing is writable.
+
+##### AgentKitTools-Agent-Pack-AccessCap: Read-Write Under a Read-Only Parent Is Refused
+
+**Test**: `AgentPack_CreateTools_ProfileAccessReadWriteUnderReadOnlyParent_Throws`
+
+Error path: a profile asking for read-write access under a policy that cannot write throws at composition with the
+message that a profile may only narrow.
+
+##### AgentKitTools-Agent-Pack-UnrestrictedParentChildren: A Level-1 Parent Delegates to a Read-Only Level-1 Child
+
+**Test**: `AgentPack_CreateTools_FollowParentWithAccessReadOnly_ChildIsLevel1ReadOnly`
+
+A level-1 read-write parent and a profile stating only `Access = ReadOnly`: the child still follows links and reads a
+file outside the working directory, can write nowhere, and publishes no writing tool.
 
 ##### AgentKitTools-Agent-Pack-ChildToolOutputOptIn: A Retaining Child Receives the Readers After Its Tools
 

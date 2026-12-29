@@ -228,6 +228,27 @@ sections:
                 tests:
                   - ImageCropTool_Crop_PathOutsideTheReadRoot_ReturnsDenial
 
+              - id: AgentKitToolsVisual-Image-CropTool-LinkConfinement
+                title: >-
+                  The crop tool shall read the image it takes a region of only when it lies under a
+                  granted location at the policy's security level, refusing a link that level does
+                  not follow and a hard-linked file unless the policy allows it, and reading an
+                  ordinary file at every level unchanged.
+                tags: [security]
+                justification: |
+                  A tool that returns part of a file escapes none of the threat of a link out of a
+                  granted location: a region of a picture the operator never granted is still that
+                  picture. The tool opens its input under the policy's level, the one the sibling
+                  read tool uses, so the two cannot disagree about a link. The destination the tool
+                  writes is judged by the write decision, which is not yet confined this way.
+                tests:
+                  - ImageInput_Open_PlainPath_IsReadAtEveryLevel
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ImageInput_Open_FileSymlink_IsRefusedAtLevel3
+                  - ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed
+
               - id: AgentKitToolsVisual-Image-CropTool-DirectoryRefused
                 title: >-
                   The crop tool shall refuse a request naming a directory with a plain fact that

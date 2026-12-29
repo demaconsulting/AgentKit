@@ -4,7 +4,9 @@ This document describes the overall Off-The-Shelf (OTS) integration strategy for
 
 ## Overview
 
-AgentKit Core carries exactly one runtime NuGet dependency, `Microsoft.Extensions.AI.Abstractions`. `AgentKitTools`
+AgentKit Core carries exactly two runtime NuGet dependencies of its own: `Microsoft.Extensions.AI.Abstractions` and
+`DemaConsulting.FileScope`, the file-scope library that confines every read to the grants and whose `LinkMode` and
+`IResourceResolver` types are on Core's public surface. `AgentKitTools`
 carries none of its own. `AgentKitToolsVisual` carries one, `CanvasNet` (taken through its Viewer package), the managed
 imaging library the image family reads dimensions, extracts regions and draws documents with, and through the Viewer
 `HelpCards`, the help-card engine of the Viewer's drawing help, which the diagram family serves; both are runtime
@@ -36,6 +38,7 @@ those packages.
 | OTS Item | Used By (`DemaConsulting.AgentKit.*`) | Purpose |
 | --- | --- | --- |
 | CanvasNet | Tools.Visual | Image decoding, cropping, encoding; drawing documents; drawing help cards |
+| FileScope | Core, Tools, Tools.Visual, Agents.Copilot | Confined reads, references, file identity |
 | HelpCards | Tools.Visual | Filtering, finding and rendering the drawing help cards |
 | Microsoft.Agents.AI | Agents.ChatClient | `ChatClientAgent`, an `AIAgent` built from an `IChatClient` |
 | Microsoft.Agents.AI.Abstractions | Agents.ChatClient, Agents.Copilot | `AIAgent`, `AgentSession`, context providers |

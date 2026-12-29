@@ -138,6 +138,25 @@ sections:
               - TextFile_Family_ReadWideWriteNarrow_PermitsTheReadAndRefusesTheEdit
               - TextFile_Family_PathOutsideRoot_IsRefusedByEveryTool
 
+          - id: AgentKitTools-TextFile-LinkConfinement
+            title: >-
+              The text file family's reading tools - search, read and copy-lines - shall read a
+              file only when it lies under a granted location at the access policy's security
+              level, treating a link, a hard-linked file and a file whose real name carries a denied
+              pattern as that level decides, and shall state in a refusal how it is resolved.
+            tags: [security]
+            justification: |
+              The write-narrow, read-wide configuration is only a boundary if a path that reads as
+              inside a granted location cannot lead out of it. The three reading tools ask the file
+              system to open each file under one level chosen for the whole policy, so an operator's
+              answer to "can the agent read through a link?" is the same for every tool of the
+              family and for every sub-agent that inherits the policy. The writing tools are not yet
+              confined this way.
+            children:
+              - AgentKitTools-TextFile-ReadTool-LinkConfinement
+              - AgentKitTools-TextFile-SearchTool-LinkConfinement
+              - AgentKitTools-TextFile-CopyTool-LinkConfinement
+
           - id: AgentKitTools-TextFile-NavigationAndPaging
             title: >-
               The text file family shall let a model navigate a file by line number — paging a read

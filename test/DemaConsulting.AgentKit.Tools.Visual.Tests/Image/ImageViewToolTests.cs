@@ -41,7 +41,7 @@ public class ImageViewToolTests
     public void ImageViewTool_Create_ConstructedTool_CarriesTheToolNameAndADescription()
     {
         // Arrange: a policy and a renderer
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
         var renderer = new VisualRenderer(VisualOptions.Default);
 
         // Act: construct the tool

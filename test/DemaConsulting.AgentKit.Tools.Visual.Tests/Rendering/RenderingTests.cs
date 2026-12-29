@@ -28,10 +28,11 @@ public class RenderingTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Root, "ok.png", ImageTestImages.Png(40, 20));
         var policy = RenderSamples.Policy(fixture.Root);
+        using var access = policy.Open(fixture.Root);
 
-        // Act: map the policy, draw, and decode the result
+        // Act: draw, and decode the result
         var outcome = await new VisualRenderer(VisualOptions.Default).RenderAsync(
-            RenderSamples.Request(RenderSamples.SvgWithImage("ok.png"), "figure.svg", policy, fixture.Root),
+            RenderSamples.Request(RenderSamples.SvgWithImage("ok.png"), "figure.svg", policy, access),
             TestContext.Current.CancellationToken);
         using var surface = RenderSamples.Decode(outcome.Png!);
 
@@ -77,10 +78,11 @@ public class RenderingTests
         using var fixture = new TempDirectoryFixture();
         TempDirectoryFixture.WriteBytes(fixture.Outside, "secret.png", ImageTestImages.Png(40, 20));
         var policy = RenderSamples.Policy(fixture.Root);
+        using var access = policy.Open(fixture.Root);
 
         // Act: draw a document escaping to it, then shape the failure
         var outcome = await new VisualRenderer(VisualOptions.Default).RenderAsync(
-            RenderSamples.Request(RenderSamples.SvgWithImage("../outside/secret.png"), "figure.svg", policy, fixture.Root),
+            RenderSamples.Request(RenderSamples.SvgWithImage("../outside/secret.png"), "figure.svg", policy, access),
             TestContext.Current.CancellationToken);
         var text = RenderErrorShaper.Shape(outcome.Failure!, new ShapeContext(policy, fixture.Root, null, "figure.svg", null));
 

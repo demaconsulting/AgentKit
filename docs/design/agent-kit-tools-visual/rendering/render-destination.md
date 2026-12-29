@@ -39,8 +39,9 @@ is used by every later step, the write and the reported form:
 2. `PathPolicy.TryResolveWrite` must permit it; otherwise `PathNotPermitted` with the policy's own
    refusal unchanged, which names the writable locations. The write decision is taken alone, never
    derived from a read. The decision is lexical: a symbolic link or junction inside a grant can lead
-   the destination outside the grants, the same as for `text_file_write`; see *AgentKitToolsVisual
-   System Design*, *Known Limitations*.
+   the destination outside the grants, the same as for `text_file_write`, until the file system's
+   confinement of writes is adopted in a following release (only reads are confined by the policy's security
+   level today); see *AgentKitToolsVisual System Design*, *Known Limitations*.
 3. It must not be a directory; otherwise `InvalidRequest`.
 4. Its parent directory must already exist; otherwise `TargetNotFound`. No directory is ever
    created: on a mistyped path that would scatter directories the agent then believes are real.

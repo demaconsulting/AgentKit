@@ -23,7 +23,7 @@ public class TextFileTests
     [Fact]
     public void TextFile_Family_ComposedThroughBuilder_PublishesTheEightContentTools()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TextFilePack()).Build();
 
         Assert.Equal(8, tools.Count);
@@ -47,7 +47,7 @@ public class TextFileTests
     [Fact]
     public void TextFile_Family_HostDeclaringNoCapability_StillReceivesTheFamily()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.None)
             .Add(new TextFilePack())
@@ -62,7 +62,7 @@ public class TextFileTests
     [Fact]
     public void TextFile_Family_EveryTool_CarriesAValidatedNameAndDescription()
     {
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TextFilePack()).Build();
 
         Assert.All(tools, tool =>

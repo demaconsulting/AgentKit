@@ -142,11 +142,14 @@ existing file: a cropped figure is a one-off product, while a diagram is redrawn
 A document or diagram can reference other files — an embedded picture, an included PlantUML file, a
 Vega-Lite data file. Both drawing tools keep those references inside the application's grants:
 
-- **The input file is checked like any other read**, by the policy, before anything is learned about
-  it, and a refusal is the policy's own. The check is on the path as it is spelled; see
-  *Known Limitations*.
-- **Every referenced file must be readable under the policy**, deny patterns included. A reference
-  that escapes by `..`, an absolute path, a `file:` URI, a symbolic link or a junction is refused,
+- **The input file is checked like any other read**, by the policy at its security level, before
+  anything is learned about it, and a refusal is the policy's own. A link is refused at the default
+  level, followed only to a granted location at level 2, and followed at level 1; see *Security
+  Levels* in the introduction. The output of `diagram_render` (`save_as`) is still checked as it is
+  spelled; see *Known Limitations*.
+- **Every referenced file must be readable under the policy**, deny patterns included, and follows the
+  same level as the input. A reference that escapes by `..`, an absolute path, a `file:` URI, or a
+  symbolic link or a junction the level refuses is refused,
   and the refusal states that the file lies outside the locations the agent may read without
   disclosing where on the host it is.
 - **Nothing is fetched from the network.** An `http:` or `https:` reference is never followed.
@@ -270,12 +273,13 @@ file.
 limits, for example at most 2,000 nodes in a Mermaid diagram, and a source beyond one is reported as
 `budget-exceeded`. The pixel budget, the largest side and the render timeout bound every drawing.
 
-One more limitation belongs to the access policy rather than the library. The policy judges a path
-lexically, as it is spelled, so a symbolic link or junction inside a grant can lead `image_view` to
-draw a file outside the grants, or `diagram_render` to save its `save_as` picture outside them. The
-same holds for `text_file_read` and `text_file_write` (see *Path Policy*). Files referenced from
-inside a picture stay confined, because their real path is checked. Link-following confinement for
-all path tools is tracked as a follow-up.
+One more limitation belongs to the access policy rather than the library. The policy judges the
+destination of a written picture lexically, as it is spelled, so a symbolic link or junction inside a
+write grant can lead `diagram_render` to save its `save_as` picture, or `image_crop` and
+`image_auto_crop` to write their `destination`, outside the grants. The same holds for `text_file_write` and
+the other write tools (see *Path Policy*). Reading is not affected: `image_view`, `image_read`, the
+crop inputs and every file referenced from inside a picture are confined by the policy's security
+level. Link-following confinement for the write side is tracked as a follow-up.
 
 ## Migrating from `DemaConsulting.AgentKit.Tools`
 

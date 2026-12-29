@@ -24,7 +24,7 @@ public class TodoTests
     public void Todo_Family_ComposedThroughBuilder_PublishesTheFamily()
     {
         // Arrange / Act: attach the family
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TodoPack()).Build();
 
         // Assert: three tools, in the order the pack states
@@ -40,7 +40,7 @@ public class TodoTests
     public void Todo_Family_EveryTool_CarriesAValidatedNameAndDescription()
     {
         // Arrange / Act: attach the family
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TodoPack()).Build();
 
         // Assert: each name is well formed, carries the family prefix, and is described
@@ -61,7 +61,7 @@ public class TodoTests
     public async Task Todo_Family_MultiPhasePlan_IsRecordedAdvancedAndClosedOut()
     {
         // Arrange: the family as an agent receives it
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TodoPack()).Build();
         var list = tools.Single(tool => tool.Name == TodoListTool.ToolName);
         var set = tools.Single(tool => tool.Name == TodoSetTool.ToolName);
@@ -108,7 +108,7 @@ public class TodoTests
     public async Task Todo_Family_RefusedRequests_AreReturnedValues()
     {
         // Arrange: the family as an agent receives it
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var tools = new ToolPackBuilder(policy).Add(new TodoPack()).Build();
 
         // Act: ask for two things the family cannot do

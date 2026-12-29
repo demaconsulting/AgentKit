@@ -23,6 +23,13 @@ recursive-deletion guard: what an application relies on is that no tool it *rece
 content the request never named, so that property is verified at the composed boundary as well as
 inside the unit.
 
+The list tool is the one tool of the family that reads, and it confines what it lists through the policy's per-call
+access: it never enters a link folder, lists a file link only where the security level follows it, and never names a
+file outside the grants. Those scenarios, under all three levels with real links, are verified in *FileListTool Unit
+Verification Design*, and their shared unit scenarios in *PathAccess Unit Verification Design*. The copy, move, delete
+and directory tools are the write side and are still decided lexically with the pre-flight guard described below, and
+the scenarios that verify them are unchanged.
+
 Subsystem tests reside in `File/FileTests.cs` within the `DemaConsulting.AgentKit.Tools.Tests`
 project; the real-link helper they share with the unit tests is `File/DirectoryLink.cs`.
 

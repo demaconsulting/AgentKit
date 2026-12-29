@@ -210,22 +210,30 @@ home created is deleted.
 **Purpose:** Find the account the user last signed in to the Copilot CLI with — its host and login
 only.
 
-**Algorithm:** The home is `COPILOT_HOME` from the host's environment (made full), else `.copilot` in
-the profile. A `COPILOT_HOME` the platform cannot make full — `Path.GetFullPath` throws
-`ArgumentException`, `NotSupportedException`, `PathTooLongException` or `SecurityException`, for
-example for a value holding a null character — is a `Problem` naming the variable and the exception
-type, not the value, and the next source applies. A home whose full path equals the data directory's
-(compared case-insensitively on Windows) is not read. `config.json` is read when it
-exists and is at most `ConfigurationSizeLimit` bytes, parsed with comments and trailing commas
-allowed; a file the platform cannot open (an I/O, access, argument or not-supported failure) is a
-`Problem` too. `lastLoggedInUser` is the account; when it is missing, a `loggedInUsers` array of exactly one
-entry is. The host must normalize (`TryNormalizeHost`) and the login must be non-blank, at most
-`MaximumLoginLength` characters, with no control characters. Every other key is ignored. Each failure
-is a `Problem` naming the file.
+**Algorithm:** The home is `COPILOT_HOME` from the host's environment (made full), else `.copilot` in the profile. A
+`COPILOT_HOME` the platform cannot make full — `Path.GetFullPath` throws `ArgumentException`, `NotSupportedException`,
+`PathTooLongException` or `SecurityException`, for example for a value holding a null character — is a `Problem` naming
+the variable and the exception type, not the value, and the next source applies. One trusted file scope (FileScope's
+`Scope.Trusted()`, which follows links) is created for the lookup, and a home that is the same folder as the data
+directory is not read: the two are compared by file identity (`TryIsSameFile`), so a `COPILOT_HOME` that is a symbolic
+link or junction to the data directory, a differently cased spelling on a file system that ignores case, and a trailing
+separator all count as the same folder. When one of the two does not exist, so there is no identity to compare, their
+real locations (or, for a folder that does not exist, their full paths) are compared as far as they resolve, with
+FileScope's platform-aware identity rule for case. `config.json` is opened through the same scope and read when it
+exists and its length, taken from the opened file, is at most `ConfigurationSizeLimit` bytes, parsed with comments and
+trailing commas allowed; the opened file is compared with the data directory too, by its folder and by file identity
+with the data directory's own `config.json`, so a `config.json` that is a link, or a hard link, into the data directory
+is not read either. A file the scope cannot open (a refusal other than not found or not a regular file, or an I/O,
+access, argument or not-supported failure) is a `Problem` too. `lastLoggedInUser` is the account; when it is missing, a
+`loggedInUsers` array of exactly one entry is. The host must normalize (`TryNormalizeHost`) and the login must be
+non-blank, at most `MaximumLoginLength` characters, with no control characters. Every other key is ignored. Each failure
+is a `Problem` naming the file. A home that is the data directory is a `Problem` that also says how to resolve it: set
+`COPILOT_HOME` to the Copilot CLI's own folder, or unset it.
 
-**Known limitation.** Links are not resolved when the homes are compared: a `COPILOT_HOME` that is a
-symbolic link or junction to the data directory is not recognized as the data directory, so its
-`config.json` would be read. The link-confinement follow-up tracks this.
+**Why trusted, and why identity.** The lookup reads one file the host's own environment points at, so there are no
+grants to confine it to and the scope is level 1 by nature; what matters is that two spellings of one folder are
+recognized as one. A string comparison of the paths could not do that, which is the reason the earlier comparison by
+text left a link to the data directory unrecognized.
 
 #### ReadCopilotCliTokenAsync(account, hostEnvironment, cliPath, context, secrets, logger, cancellationToken)
 
@@ -425,6 +433,7 @@ an enabled level.
 | Provider canceled | `OperationCanceledException` propagates unchanged |
 | Caller canceled while the helper runs | Relayed redacted; helper stopped, home deleted |
 | `COPILOT_HOME` not a valid path | Finding naming the variable, not its value; next source |
+| `COPILOT_HOME` is the data directory, however spelled | Finding saying how to resolve it; next source |
 | No, unreadable, oversized or malformed Copilot CLI configuration; no or invalid account | Finding; next source |
 | Copilot CLI account on another host than the one requested | Finding; next source |
 | Helper home cannot be created or written | Finding; next source |
@@ -452,6 +461,9 @@ of it, and keeping it lets the host recognize its own failure type.
   Design*.
 - **Microsoft.Copilot.SDK** — the helper's client, its status and account-list reads, the session
   token provider types; see *Microsoft.Copilot.SDK Design*.
+- **FileScope** — the trusted scope the `COPILOT_HOME` identity comparison and the `config.json` read go through
+  (`Scope.Trusted`, `TryIsSameFile`, `TryGetRealPath`, `TryOpenRead`, `PathIdentity`); it reaches this package
+  transitively through AgentKitCore; see *FileScope Design*.
 
 ### Callers
 

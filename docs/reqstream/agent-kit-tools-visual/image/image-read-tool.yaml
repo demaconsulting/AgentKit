@@ -115,6 +115,28 @@ sections:
                 tests:
                   - ImageReadTool_Read_PathOutsideTheReadRoot_ReturnsDenial
 
+              - id: AgentKitToolsVisual-Image-ReadTool-LinkConfinement
+                title: >-
+                  The read tool shall read an image or PDF only when it lies under a granted
+                  location at the policy's security level, refusing a link that level does not
+                  follow and a hard-linked file unless the policy allows it, and reading an ordinary
+                  file at every level unchanged.
+                tags: [security]
+                justification: |
+                  A link inside a granted location can lead anywhere, and a model that can create
+                  files can make one, so judging the path as written cannot keep a read inside what
+                  the operator granted. The tool opens the file under the policy's level, the one
+                  the text tools read under, so the answer to "can the agent read through a link?" is
+                  the same for a picture as for a text file. The refusal states how to resolve it
+                  and discloses no host path.
+                tests:
+                  - ImageInput_Open_PlainPath_IsReadAtEveryLevel
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ImageInput_Open_FileSymlink_IsRefusedAtLevel3
+                  - ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed
+
               - id: AgentKitToolsVisual-Image-ReadTool-UnsupportedTypeDenied
                 title: >-
                   The read tool shall refuse a permitted file whose type the family cannot read,

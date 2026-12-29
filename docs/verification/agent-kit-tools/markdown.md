@@ -18,6 +18,12 @@ The boundary the subsystem is exercised at is deliberately the composed tool lis
 units' internal factories, because that list is what an application actually attaches. A tool that
 could not be reached that way would not be reachable by an agent either.
 
+The outline tool opens its file through the policy's per-call access, so a link is judged by the file system and the
+security level and not by the text of a path. The family-level scenario below shows the composed tool refuses a path
+outside the grants; the link, hard-link and protected-real-name scenarios under all three levels are in
+*MarkdownOutlineTool Unit Verification Design*, with the shared unit scenarios in *PathAccess Unit Verification
+Design*.
+
 Subsystem tests reside in `Markdown/MarkdownTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Tests` project.
 

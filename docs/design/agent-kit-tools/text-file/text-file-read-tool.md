@@ -11,8 +11,12 @@ read, and to refuse — in a way the agent can act on — every request it canno
 opens with a `path lines A-B of N` header, where `N` is the file's true line count, so a model can
 page through a large file without guessing how far it extends.
 
-The unit does no containment reasoning of its own. It asks the policy, checks the file is text, and
-shapes the answer into a display form that composes with the search, replace and cut tools.
+The unit does no containment reasoning of its own. It opens the file through the policy's per-call
+`PathAccess`, which has the policy's lexical decision and then the file system (at the policy's security
+level) confine the file actually opened, checks the file is text, and shapes the answer into a display form that
+composes with the search, replace and cut tools. A link, a hard link or a protected name is refused by that
+access with a message that says how to resolve it, and a file read under reduced guarantees says so in one fixed
+note line at the end of the result.
 
 #### Data Model
 
@@ -25,7 +29,7 @@ The class is static and holds no state. A constructed tool holds exactly one cap
 | `ToolDescription` | `string` | Non-empty; the basis on which a model chooses this tool |
 | `LineNumberDelimiter` | `string` | `\|`; display delimiter, never part of file content |
 | `StreamBufferSize` | `int` | Byte buffer used while streaming a file's lines |
-| Denial messages | `string` | Tool-composed constants; policy denials come from policy |
+| Denial messages | `string` | Constants for a directory, a missing file; the rest come from the access |
 
 Two ceilings from `PathPolicy.Limits` bound the operation. `MaxReadBytes` bounds the bytes
 materialized to satisfy the requested read window — not the size of the file, which is streamed so
@@ -58,28 +62,34 @@ governed by the supplied policy for the rest of its life.
 1. An absent, empty or whitespace `path` is refused as `InvalidRequest`, naming the form a request
    should take.
 2. A `startLine` less than one, or a `lineCount` less than zero, is refused as `InvalidRequest`.
-3. `policy.TryResolveRead(path, …)` is called. A refusal is returned as `PathNotPermitted` carrying
-   the policy's own message unchanged.
-4. An existing directory is refused as `InvalidRequest` with a plain statement of what was wrong,
-   naming no other tool.
-5. A non-existent file is refused as `TargetNotFound` with the same plain statement, naming no other
-   tool.
-6. A file whose leading bytes indicate binary content is refused as `UnsupportedMediaType` before
-   decode. The sniff reads only a leading window, so it never materializes a large file. When the
+3. `policy.Open()` creates the call's `PathAccess`, and `TryOpenRead(path, …)` runs the policy's lexical
+   decision and then opens the file through the file system under the policy's security level. A
+   refusal is returned as the access words it, with the tool's own text kept for the two plain cases
+   below: a path that is a directory is refused as `InvalidRequest` with a plain statement of what was
+   wrong, naming no other tool, and a non-existent file is refused as `TargetNotFound` with the same
+   plain statement. Every other refusal (outside the grants, a protected pattern, a link, a hard link, a
+   location with reduced guarantees) is `PathNotPermitted` carrying the access's message, which states how
+   to resolve it and discloses no host absolute path.
+4. A file whose leading bytes indicate binary content is refused as `UnsupportedMediaType` before
+   decode. The sniff reads only a leading window of the already-open stream and seeks back to its start,
+   so it never materializes a large file. When the
    extension is one the image family recognizes, the refusal redirects to `image_read`.
-7. The file is streamed line by line. Every line is counted so the header's `N` is the file's true
+5. The file is streamed line by line from the open stream. Every line is counted so the header's `N` is
+   the file's true
    total, but only the lines of the requested window are materialized, and their accumulated UTF-8
    bytes are bounded by `MaxReadBytes`.
-8. If the window's bytes exceed `MaxReadBytes` — which an unranged read of a large file always does,
+6. If the window's bytes exceed `MaxReadBytes` — which an unranged read of a large file always does,
    because its window is the whole file — the request is refused as `ResourceTooLarge`. The refusal
    names the byte ceiling **and** the file's true total line count **and** directs the model to page
    with `startLine` and `lineCount`, so a large file is never a dead end.
-9. Otherwise the window is rendered as a numbered listing. A rendered result longer than
+7. Otherwise the window is rendered as a numbered listing. A rendered result longer than
    `MaxResultCharacters` is refused as `ResourceTooLarge`, naming the character ceiling.
-10. Otherwise the rendered text is returned.
+8. Otherwise the rendered text is returned, followed by the fixed reduced-guarantees note line when the
+   file was opened with reduced guarantees under `PathSecurity.AcceptReducedGuarantees`.
 
-The policy decision precedes every observation of the file system, so a refused path never discloses
-whether it exists.
+The policy and file system decisions precede every observation of the file's content, so a refused path never
+discloses whether it exists beyond the plain not-found and directory cases the tool states. The reported path is
+the one the policy resolved (as spelled), never the real location a link leads to.
 
 ##### RenderWindow(...)
 
@@ -129,16 +139,15 @@ unreadable-file refusal rather than a thrown exception.
 
 #### Dependencies
 
-`PathPolicy` and `ToolLimits` for the decision and the ceilings, `ToolResult` for every result it
-returns, and `GuardedToolFactory` for construction. It streams lines through `TextLines` and detects
-binary content through `TextFileBinaryGuard`. For the binary image redirect — the one redirect it
-still offers, because it states what the file is — it holds the name `image_read` and the extensions
-that tool reads (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.pdf`, compared without regard to case)
-as private literals, because the image family ships in the separate AgentKitToolsVisual package and
-this package references no imaging library.
-From the Base Class Library: `File`, `FileInfo`, `Directory`, `FileStream`, `StreamReader`,
-`StringBuilder`, and `Encoding` from `System.Text`. `AIFunction`, from
-`Microsoft.Extensions.AI.Abstractions`, is the form the constructed tool takes.
+`PathPolicy` (through its per-call `PathAccess`, `PathFile` and `PathRefusal`) and `ToolLimits` for the decision and the
+ceilings, `ToolResult` for every result it returns, and `GuardedToolFactory` for construction. It streams lines through
+`TextLines` and detects binary content through `TextFileBinaryGuard`. For the binary image redirect — the one redirect
+it still offers, because it states what the file is — it holds the name `image_read` and the extensions that tool reads
+(`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.pdf`, compared without regard to case) as private literals, because the
+image family ships in the separate AgentKitToolsVisual package and this package references no imaging library. From the
+Base Class Library: `StreamReader`, `StringBuilder`, and `Encoding` from `System.Text`; it probes the file system
+through nothing but the access. `AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the form the constructed
+tool takes.
 
 #### Callers
 

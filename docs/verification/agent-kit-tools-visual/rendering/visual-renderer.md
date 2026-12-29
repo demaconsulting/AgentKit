@@ -11,9 +11,20 @@ because they are deterministic for a vector source of a known size.
 
 **No scenario asserts a duration.** The timeout scenario asserts the `render-timeout` outcome only,
 for a model that loops without drawing far longer than its 100 ms timeout. The render a scenario
-must hold in progress is held **deterministically** by a file-access delegate that blocks until the
+must hold in progress is held **deterministically** by a resource resolver that blocks until the
 test releases it, ignoring the render's token — so the grace-period abandonment and the gate are
 exercised by a render that is known not to stop, rather than by one assumed to be slow.
+
+The renderer reads no file itself. A relative reference in a document resolves against the folder of the document's
+logical file name, and each referenced file is read through the `IResourceResolver` the request carries: the
+`Resources` of a per-call `PathAccess`, which applies the policy's grants, deny patterns and security level (see
+*PathAccess Unit Verification Design*). A request without a resolver reads no file, so every reference fails closed,
+and the warm-up render passes none. The scenarios that draw a reference use a real access over a real temporary tree
+and a real document, so a reference that is drawn or refused is asserted through the picture or the failure the
+library returns. What the grants, the levels and the links do to each reference format is verified through
+the tools, in *ImageViewTool Unit Verification Design* and *DiagramRenderTool Unit Verification Design*, where the
+scenarios draw a real document of each format; the renderer's own concern, verified here, is that it hands the
+resolver to the library and the folder of the document's name as the base.
 
 Unit tests reside in `Rendering/VisualRendererTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Visual.Tests` project, using `Rendering/RenderSamples.cs` and
@@ -24,7 +35,8 @@ Unit tests reside in `Rendering/VisualRendererTests.cs` within the
 - **Framework**: xUnit v3 running under the .NET SDK
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
 - **Dependencies**: The CanvasNet Viewer, in process
-- **File system**: A temporary tree for scenarios that reference a file
+- **File system**: A temporary tree for scenarios that reference a file; no link is created here, because the links are
+  verified at the tools that own the access (see *ImageViewTool Unit Verification Design*)
 - **Isolation**: Each test creates its own renderer, so no gate is shared between tests
 
 #### Acceptance Criteria
@@ -94,7 +106,7 @@ under a 100 ms timeout.
 **Test**: `VisualRenderer_RenderAsync_RenderIgnoringCancellation_IsAbandonedAndHoldsTheGate`
 
 With one gate place and a 3-second timeout, a render is started and the test waits until it has
-reached the blocking delegate. A second render then times out waiting for the gate; the held render
+reached the blocking resolver. A second render then times out waiting for the gate; the held render
 is reported as `render-timeout` while it is still inside the library — abandoned, not finished —
 and once it is released and ends, a third render succeeds. Every wait the test makes is bounded, so
 a regression fails rather than hangs the run.
@@ -116,7 +128,8 @@ note at line 1 naming the module.
 
 **Test**: `VisualRenderer_RenderAsync_RefusedPicture_IsPromotedToAFailure`
 
-An SVG escaping to a picture outside the grant fails as `file-access-denied` with the detail
+An SVG escaping to a picture outside the grant, resolved through the grants of a per-call access, fails as
+`file-access-denied` with the detail
 `image-access-denied`, and the outcome keeps the note that reported the refusal.
 
 ##### AgentKitToolsVisual-Rendering-VisualRenderer-EmptyPicturePromoted: An Empty Picture Fails the Render

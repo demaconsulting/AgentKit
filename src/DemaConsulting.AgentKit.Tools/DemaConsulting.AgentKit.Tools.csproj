@@ -109,6 +109,8 @@
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
     <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.3.0, 0.4.0)" Declared="MIT"
+                      License="MIT" Reason="nuspec MIT expression, no dependencies, upstream LICENSE (MIT) reviewed 2026-12-29" />
   </ItemGroup>
 
   <!-- A stale review (SBM3046 or SBM3049) stays a visible warning, so that a dependency bump is not a failed build -->

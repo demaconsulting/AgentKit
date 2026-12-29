@@ -129,6 +129,79 @@ API remains 0.x:
   time, is logged as a warning to the logger given to `CopilotRuntimeOptions` and the run ends as before.
 - **`ICopilotTurnChannel` gains `AbortAsync`.** The interface is internal, so no public API changes.
 
+## Breaking and Behavioral Changes: Path Confinement (read side)
+
+Release 0.5.0 confines the files the tools **read** through the file system instead of the path as spelled (issue
+45, step A). The API remains 0.x. A `PathPolicy` now has one security level, chosen by an optional `PathSecurity`:
+level 1 trusts the file system (`PathPolicy.Unrestricted`), level 2 follows a link only to another granted location
+(`LinkMode.Within`), and level 3, the default, refuses links. The checks use the DemaConsulting.FileScope package.
+
+**The write side is unchanged in this release, except for the source of `file_copy`.** `text_file_write`,
+`text_file_create`, `text_file_replace`, `text_file_cut_lines`, `text_file_paste_lines`, `file_copy` (its
+destination), `file_move`, `file_delete`, `file_create_directory`,
+`file_delete_directory`, `file_move_directory`, the `save_as` of `diagram_render` and the output of `image_crop` and
+`image_auto_crop` still decide lexically and keep their own link pre-flight checks, so a link inside a write grant is
+not yet a boundary. They move to the same levels in the next release. These changes can affect existing code, and
+each has a remedy:
+
+- **`file_copy` reads its source through the confined read.** The source was checked by its spelling and copied by
+  path, so a link inside a grant carried the copy to any file the process can read. It is now opened like every
+  other read: a link the level does not follow, a hard-linked file (unless allowed) and a file whose real name a deny
+  pattern protects are refused, and the content is copied from the file opened. The destination is still decided
+  lexically, but a destination that is itself a link (existing or dangling) is now refused, with or without
+  `overwrite`, and so is a copy of a file onto itself, which is detected by file identity (a destination reached
+  through a folder link or a hard link of the source is refused, and nothing is truncated), not by spelling. A link in
+  a destination ancestor is otherwise not confined yet (next release, with the other write tools). With `overwrite`,
+  a copy that fails mid-stream leaves the existing destination truncated or partial; that is accepted until the write
+  side is confined. Name the real file instead of a link, or use `PathPolicy.Unrestricted(...)` for a source link the
+  level refuses.
+- **A listing omits a link a read would refuse.** `file_list` and the listing behind it named a link to a file that
+  the level followed even when a parent policy of a narrowed (sub-agent) policy would refuse the file it leads to;
+  every parent now confirms a link entry, as it does a read.
+- **Links and junctions in a grant** were silently followed on reads. A read through one is now refused, with a
+  message that names the remedy: `new PathPolicy(workingDirectory, grants, limits, new PathSecurity { LinkMode =
+  LinkMode.Within })`, or `PathPolicy.Unrestricted(...)`.
+- **`PathRule.Unrestricted(access, deny)`** is removed from the public surface. Use
+  `PathPolicy.Unrestricted(workingDirectory, access, deny, limits)`, read-write or read-only.
+- **An unrestricted read grant next to a rooted read-write grant** is no longer expressible, because there is one
+  level per policy. Choose one level, and use `ReadOnly` and `ReadWrite` grants at level 2 or 3.
+- **Hard-linked files** were readable. They are refused at levels 2 and 3: set `AllowHardLinks = true`, or use
+  level 1.
+- **A workspace on a network share, FAT or exFAT, or a file system not known to be local** is refused. Set
+  `AcceptReducedGuarantees = true`; results read there are marked as reduced.
+- **A grant root** did not need to exist. A read needs the root to exist; a missing root is not granted, and the
+  message names it. Create the folder.
+- **`PathPolicy.EnumerateFiles`** is removed. Call `policy.Open().EnumerateFiles(...)`.
+- **`file_list` and `text_file_search`** could enter a link folder. They never do now; a hard-linked file is listed
+  and refused when it is read.
+- **Files referenced from a picture** (an SVG image, a PlantUML include, Vega-Lite data, an OpenSCAD include) were
+  always confined with links refused. The level decides now, and the default is as strict as before.
+- **A sub-agent profile** could not choose its security. `AgentProfile` takes optional `security` and `access`
+  arguments: the level may only be stricter than the parent's, and `access: AccessLevel.ReadOnly` caps the whole child
+  at read-only (including a child of a level-1 parent).
+- **A sub-agent is composed with its parent.** Every read a child makes must pass its own policy and its parent's,
+  each decided by the file system on the file opened, so a profile grant outside the parent, or leading outside it
+  through a link, reaches nothing, and a parent's deny pattern keeps withholding whether or not the profile repeats it.
+  Profile grants are no longer compared with the parent's: a profile that did not repeat the parent's patterns used to
+  be refused at composition and now composes, and `CreateTools` instead throws when a grant location that exists is not
+  reachable through the parent. `PathPolicy.Narrowed(grants, security, access)` is the public method behind it.
+- **Write tools** are unchanged in this release and still lexical; they move to the levels in the next release.
+- **Reduced guarantees are marked.** A text result read under `AcceptReducedGuarantees` ends with one fixed note
+  line, an image result carries the note in its caption, and the `markdown_outline` result carries
+  `"reducedGuarantees": true`.
+- **Deny patterns are globs that ignore case.** `*`, `?` and `[...]` patterns are matched against every name on the
+  path, on every platform ignoring case (a case-sensitive file system withholds `KEY.PEM` for `*.pem` too), and a
+  pattern that is not a valid glob throws an `ArgumentException` when the grant is created. They only narrow what the
+  level allows, are applied to the path as written and to the real path of the file that was opened, and every refusal
+  they cause states the remedy. The filter is AgentKit's own; at level 1 it stays so after FileScope offers deny
+  patterns for the other levels.
+- **The Copilot sign-in recognizes its own data directory by identity.** A `COPILOT_HOME` that is a link to AgentKit's
+  data directory, that differs from it only in case or by a trailing separator, or whose `config.json` is a hard link
+  to the data directory's own, is no longer read as a Copilot CLI home.
+- **A deny pattern that names a grant's own folder is honored through a link.** Reading a file through a link to the
+  grant's root, or through another grant's link, is refused when a pattern matches the root's real name, as a direct
+  read already was; names above the root are still not held against the grant.
+
 ## Generation Source
 
 This report is automatically generated by the BuildMark tool, analyzing the

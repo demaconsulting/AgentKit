@@ -85,20 +85,18 @@ family whose prefix protects it from collision.
 | `ImageViewTool.ToolName` | Outbound | `string` constant | The name the view tool carries |
 | `ImagePack(VisualOptions?)` | Inbound | `VisualOptions` | Rendering bounds; validated at construction |
 | `ImageMediaTypes` | Outbound | Media-type maps and refusals | Extension-driven; states content kind |
-| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction |
-| File system | Inbound | Base Class Library file APIs | Reached only where policy permits |
+| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction; `Open` per read |
+| File system | Inbound | `PathAccess` scope; BCL for writes | Inputs confined at the policy's level |
 
-The subsystem consumes `PathPolicy`, `ToolLimits`, `ToolResult`, `GuardedToolFactory`, `IToolPack`
-and `HostCapabilities` from AgentKitCore, `AIFunction` and the content types (`AIContent`,
-`DataContent`, `TextContent`) from `Microsoft.Extensions.AI.Abstractions` reached through Core. The
-one classification an unsupported `.svg` earns names `image_view`, a tool of this same family, so
-the package names no tool of the AgentKitTools text family and depends on that package in no way.
-The view tool draws through the Rendering subsystem (`VisualRenderer`, `VisualAccess`,
-`RenderErrorShaper`), and `ImagePack` owns the one renderer its view tool shares. The region tools
-additionally consume the `CanvasNet` raster imaging library directly; the Viewer that draws
-documents is reached only through the Rendering subsystem. Both are the one OTS runtime dependency
-this package takes; see *CanvasNet Design*. It exposes nothing of its own that another package
-would depend on.
+The subsystem consumes `PathPolicy`, `PathAccess`, `PathFile`, `PathRefusal`, `ToolLimits`, `ToolResult`,
+`GuardedToolFactory`, `IToolPack` and `HostCapabilities` from AgentKitCore, `AIFunction` and the content types
+(`AIContent`, `DataContent`, `TextContent`) from `Microsoft.Extensions.AI.Abstractions` reached through Core. The one
+classification an unsupported `.svg` earns names `image_view`, a tool of this same family, so the package names no tool
+of the AgentKitTools text family and depends on that package in no way. The view tool draws through the Rendering
+subsystem (`VisualRenderer`, `RenderErrorShaper`), and `ImagePack` owns the one renderer its view tool shares. The
+region tools additionally consume the `CanvasNet` raster imaging library directly; the Viewer that draws documents is
+reached only through the Rendering subsystem. Both are the one OTS runtime dependency this package takes; see *CanvasNet
+Design*. It exposes nothing of its own that another package would depend on.
 
 **No type from the imaging library crosses the subsystem's boundary.** `ImageProbe` takes bytes
 and reports integers and booleans; nothing in the subsystem's public surface mentions the library,
@@ -259,15 +257,19 @@ relative name is measured against. An absolute path remains expressible and rema
 same containment decision.
 
 **One read decision per source, one independent write decision per destination.** All four tools
-consult `TryResolveRead` for the file they are asked to look at, and both region tools —
+open the file they are asked to look at through the call's `PathAccess` (`ImageAdmission.TryOpenInput`):
+the policy's lexical `TryResolveRead`, then the file system's confinement of the file actually opened at the
+policy's security level, so a link or hard link the level refuses is refused with a message that says how to
+resolve it. Both region tools —
 `ImageCropTool` and `ImageAutoCropTool` — additionally consult `TryResolveWrite` for a destination
-they are asked to write. The two are taken separately
+they are asked to write, which is still the lexical write decision alone (the file system's confinement of
+writes follows in a later release, so a link inside a write grant is not yet a boundary). The two are taken separately
 and neither is derived from the other, so a path an agent may read is refused for writing unless a
 write grant permits that as well — which is what keeps a read-wide, write-narrow configuration
 meaningful. Nothing in the subsystem combines the two decisions or re-implements either. Each is
-made on the path's normalized location, so a request outside the permitted location is refused
-without the tool having to reason about containment, and each is made before anything is learned
-about the file, so a refused path never discloses whether it exists.
+made before anything is learned about the file's content, so a refused path never discloses whether it
+exists beyond the plain not-found and directory statements; a file read with reduced guarantees says so in
+its caption.
 
 **The type is decided from the extension.** `ImageMediaTypes` maps an extension to the media type
 the family reads it as, because the media type is what a provider is told the content is and a
@@ -297,13 +299,15 @@ permitted location, a directory, an unsupported type, a missing file, an oversiz
 `ToolResult.Denied` naming its reason. Nothing is thrown at a model, because an exception raised
 during a tool call ends the agent's turn and strands it. A refusal the tool composes itself — an
 absent path, a directory, an unsupported type, a ceiling overrun — is fixed text carrying at most an
-integer naming a ceiling and the resolved media type in a caption. A refusal the policy composes — a
-path outside a permitted location — deliberately discloses the request, its interpretation and the
+integer naming a ceiling and the resolved media type in a caption. A refusal the access composes — a
+path outside a permitted location, a link or hard link the level refuses — states how to resolve it and
+discloses the request as written or relative to the working directory, never a host absolute path; a refusal the
+policy's lexical decision composes deliberately discloses the request, its interpretation and the
 permitted locations, stated relative to the working directory, so a confined model learns where it
 may work without the host's absolute layout being disclosed.
 
 **The ceiling refuses, it does not truncate.** `MaxBinaryBytes` bounds what the tool may return;
-the tool opens the file once, judges its size from that open handle before reading any content, and
+the tool takes the file's size from the handle the access opened before reading any content, and
 refuses an overrun with the ceiling named,
 never returning a truncated image, because a partial image is corruption the model cannot detect and
 will reason past. Reading exactly the count the ceiling admitted, from the handle the size was read
@@ -326,11 +330,12 @@ tool refuses because a provider cannot render it, so the read tool's refusal of 
 tool the model actually has. That is why the pack creates all four in the one place the family
 prefix is claimed, rather than leaving the pairing to each application's composition code.
 
-**Drawing a file the provider cannot render.** `ImageViewTool` takes the read decision for the file
-itself first — the rendering library never judges the file it is asked to draw — then reads it once
+**Drawing a file the provider cannot render.** `ImageViewTool` opens the file through the call's
+`PathAccess` first — the rendering library never judges the file it is asked to draw — then reads it once
 within the binary ceiling and hands those same bytes, never the path, to the pack's
 `VisualRenderer`. The file's own folder is the base its references resolve against, and
-`VisualAccess` confines every file it references to what the agent may read. A picture is returned
+the access's resolver (`Resources`) confines every file it references to what the agent may read at the policy's
+security level. A picture is returned
 as `image/png` content with a caption naming the format, the page of the page count for a
 multi-page document, the size and every note; a file the library cannot draw is returned as the text
 `RenderErrorShaper` composes, because the model can fix what it wrote; and a picture larger than the

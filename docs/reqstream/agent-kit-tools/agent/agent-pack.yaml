@@ -132,57 +132,140 @@ sections:
 
               - id: AgentKitTools-Agent-Pack-PolicyNarrowingRejected
                 title: >-
-                  The agent pack shall reject at composition a profile whose grants would
-                  widen the parent's policy — a location the parent cannot reach, a write
-                  where the parent holds only a read, an unrestricted grant under a rooted
-                  parent, or a deny pattern the parent imposes and the profile drops.
+                  The agent pack shall give a child a policy composed with its parent's, so that
+                  every read the child makes is also decided by the parent's policy and a grant
+                  that lies outside the parent, or leads outside it through a link, reaches
+                  nothing, and shall reject at the application's composition a profile that
+                  cannot narrow the parent's policy, or whose grant location exists and is
+                  refused by the parent's own access.
                 tags: [security]
                 justification: |
                   Delegation is not a route by which an agent acquires reach its operator
-                  did not give it. Every widening shape is a programming error in the
-                  application's configuration, and reporting them at composition — the first
-                  moment both the parent's policy and the profile's grants are known — hands
-                  the mistake to the developer who wrote it rather than to a model at run
-                  time. The deny-pattern check matters because a child grant over the same
-                  root with the parent's exclusions dropped is a strictly wider grant wearing
-                  a narrower shape.
+                  did not give it. Reach is not computed by comparing grants: a comparison is
+                  a second implementation of containment, blind to links and case, and every
+                  such comparison written so far could be bypassed (a grant rooted at a link that
+                  leads outside the parent, a deny pattern re-cased on a case-sensitive file
+                  system). The child therefore keeps its parent, and every path it opens must
+                  pass its own grants and the parent's, each decided by the file system on the
+                  opened file, so a grant outside the parent is inert and the parent's deny
+                  patterns keep withholding whether or not the profile repeats them. Because an
+                  inert grant is almost certainly a mistake, the application's own composition
+                  also asks the parent's access about every grant location that exists and
+                  rejects the profile when the answer is a refusal, reporting the mistake
+                  where it was made; this probe is advisory, and the per-call decision is the
+                  security check. A write where the parent holds only a read, and the shapes
+                  of a profile that cannot narrow, are rejected too. How a child's security
+                  level may differ is stated separately (see
+                  AgentKitTools-Agent-Pack-StricterSecurityOnly).
                 tests:
                   - AgentPack_CreateTools_ProfileGrantingAnUnreachableLocation_Throws
                   - AgentPack_CreateTools_ProfileRaisingTheAccessLevel_Throws
-                  - AgentPack_CreateTools_ProfileGrantingUnrestrictedReach_Throws
-                  - AgentPack_CreateTools_ProfileDroppingAParentExclusion_Throws
+                  - AgentPack_CreateTools_ProfileDroppingOrChangingTheCaseOfAParentExclusion_StillWithheld
+                  - AgentPack_CreateTools_ProfileGrantOverLinkLeadingOutsideTheParent_Throws
+                  - AgentPack_Child_GrantRootLinkedOutsideTheParentAfterComposition_ReadIsRefused
+                  - AgentPack_CreateTools_ChildNamingAWiderSiblingProfile_ReachesOnlyWhatTheChildDoes
+
+              - id: AgentKitTools-Agent-Pack-StricterSecurityOnly
+                title: >-
+                  The agent pack shall give a child the security level of its parent's policy unless
+                  the profile states one, shall reject at composition a profile whose security level
+                  is looser than the parent's - following a link the parent refuses, allowing
+                  hard-linked files the parent refuses, or accepting reduced guarantees the parent
+                  refuses - and shall let a profile state a stricter level over the parent's own
+                  grants.
+                tags: [security]
+                justification: |
+                  Delegation must never widen what an agent can reach, and how links are treated is
+                  part of what it can reach: a child that followed links its parent refuses would read
+                  through a link the operator closed. A child therefore inherits its parent's level
+                  and may only be stricter, in the level and in each opt-in. A profile that states a
+                  stricter level over no grants of its own confines the child to the parent's grants
+                  at that level, the common way to narrow how a child reads without naming where.
+                  The looser case is a programming error in the application's configuration, reported
+                  at composition to the developer who wrote it rather than to a model at run time.
+                tests:
+                  - AgentPack_CreateTools_ProfileWithoutSecurity_InheritsTheParentSecurity
+                  - AgentPack_CreateTools_WithinParentWithBlockProfile_ChildBlocksOverTheParentGrants
+                  - AgentPack_CreateTools_BlockParentWithFollowProfile_Throws
+                  - AgentPack_CreateTools_BlockParentWithWithinProfile_Throws
+                  - AgentPack_CreateTools_AllowHardLinks_IsStricterOnly
+                  - AgentPack_CreateTools_AcceptReducedGuarantees_IsStricterOnly
+
+              - id: AgentKitTools-Agent-Pack-UnrestrictedParentChildren
+                title: >-
+                  Under a parent policy that follows links and has no granted locations (level 1),
+                  the agent pack shall accept a profile that states grants together with a stricter
+                  security level, a profile that caps the child's access at read-only without
+                  naming grants (yielding an unrestricted read-only child), or one that states
+                  neither, and shall reject at composition a profile that
+                  states grants without a stricter level, or a stricter level without grants, naming
+                  the fix.
+                tags: [security]
+                justification: |
+                  A parent with no granted locations has no boundary a child could inherit, so a child
+                  that is to be confined needs both the locations it is confined to and a level that
+                  confines it: grants without a stricter level would state a boundary that does not
+                  apply, and a stricter level without grants would confine the child to nothing. The
+                  mistake is reported at composition, with the way to fix it, rather than producing a
+                  child that is quietly unrestricted or quietly unable to read. A child that is to
+                  keep the parent's reach but never write is the one least-privilege shape that needs
+                  neither: a read-only cap makes the whole child read-only, so it is stricter in
+                  access without a boundary it cannot have.
+                tests:
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndStricterSecurity_ChildIsRooted
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndNoSecurity_Throws
+                  - AgentPack_CreateTools_FollowParentWithGrantsAndFollowSecurity_Throws
+                  - AgentPack_CreateTools_FollowParentWithStricterSecurityAndNoGrants_Throws
+                  - AgentPack_CreateTools_FollowParentWithAccessReadOnly_ChildIsLevel1ReadOnly
+
+              - id: AgentKitTools-Agent-Pack-AccessCap
+                title: >-
+                  The agent pack shall cap the access of a child at read-only when its profile
+                  says so, making every grant it inherits or states read-only, and shall reject at
+                  composition a profile asking for read-write access where the parent cannot write.
+                tags: [security]
+                justification: |
+                  Whether an agent may write is part of its reach, and a profile must be able to
+                  take it away without naming locations: a reviewer or a reader should be given the
+                  parent's reach and no ability to change it. Raising it is refused because a
+                  child can never write where its parent cannot.
+                tests:
+                  - AgentPack_CreateTools_ContainedParentWithAccessReadOnly_RebuildsGrantsReadOnly
+                  - AgentPack_CreateTools_ProfileAccessReadWriteUnderReadOnlyParent_Throws
 
               - id: AgentKitTools-Agent-Pack-ChildProfilesFilteredToReach
                 title: >-
                   The agent pack shall carry into a child only the registered profiles the
-                  child's own policy covers, so delegating to a narrower profile succeeds
-                  whatever grants a sibling profile states, at any delegation depth, and a
-                  profile the child cannot reach is absent from it rather than reported as a
-                  configuration error.
+                  child's own policy can still be narrowed by, so delegating to a narrower
+                  profile succeeds whatever grants a sibling profile states, at any delegation
+                  depth, and a profile the child cannot narrow to is absent from it rather than
+                  reported as a configuration error.
                 tags: [security]
                 justification: |
-                  The widening rule is about the application's own composition, where a
-                  profile reaching past the configured policy is a developer's mistake. A
-                  child holds a narrower policy by design, so a sibling profile that policy no
-                  longer covers is not a mistake anybody made; re-judging it there made
-                  delegating to the narrowest profile fail as soon as any sibling stated wider
-                  grants — exactly the case narrowing exists to serve — and threw out of a
-                  model-invoked call. Filtering the list the child carries, rather than
-                  validating only the delegated-to profile, is what keeps the property at
+                  The narrowing rule is about the application's own composition, where a
+                  profile that cannot narrow the configured policy is a developer's mistake. A
+                  child holds a narrower policy by design, so a sibling profile that policy
+                  can no longer be narrowed by (a looser security level, say) is not a mistake
+                  anybody made; re-judging it there made delegating to the narrowest profile
+                  fail as soon as any sibling stated what the child no longer allows, and threw
+                  out of a model-invoked call. Filtering the list the child carries, rather
+                  than validating only the delegated-to profile, is what keeps the property at
                   every depth: a child holding the full registration would fail the same way
-                  when it composed a grandchild. Nothing is widened, because the filter admits
-                  only profiles the child's own policy already covers, and an unreachable
-                  profile a model names draws the ordinary unknown-profile refusal.
+                  when it composed a grandchild. Nothing is widened, because a sibling whose
+                  grants lie wider than the child is inert (the child's own policy decides
+                  every read it makes too), and a profile the child cannot be narrowed by
+                  draws the ordinary unknown-profile refusal.
                 tests:
                   - AgentPack_CreateTools_DelegatingToTheNarrowerOfTwoProfiles_Succeeds
                   - AgentPack_CreateTools_GrandchildDelegation_Succeeds
-                  - AgentPack_CreateTools_ChildNamingAnUnreachableSiblingProfile_IsRefused
+                  - AgentPack_CreateTools_ChildNamingALooserSiblingProfile_IsRefused
 
               - id: AgentKitTools-Agent-Pack-PolicyNarrowingAccepted
                 title: >-
                   The agent pack shall accept a profile whose grants narrow the parent's
                   policy, reaching the child as its own policy, and shall leave the child on
-                  the parent's policy unchanged when the profile states no grants.
+                  the parent's policy unchanged when the profile states no grants and no
+                  security level.
                 justification: |
                   Most children differ from their parent in what they are told and which
                   tools they hold, not in where they may work, so a profile stating no

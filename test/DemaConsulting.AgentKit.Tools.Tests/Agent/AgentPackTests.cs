@@ -1,5 +1,7 @@
 using DemaConsulting.AgentKit.Core;
+using DemaConsulting.AgentKit.Tests.Shared;
 using DemaConsulting.AgentKit.Tools.Agent;
+using DemaConsulting.FileScope;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Tests.Agent;
@@ -59,7 +61,7 @@ public class AgentPackTests
     public void AgentPack_CreateTools_ReadOnlyPolicy_StillPublishesTheRunTool()
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: compose the family under that policy
         var tools = new AgentPack([], FixedAnswer, []).CreateTools(policy).ToList();
@@ -300,13 +302,16 @@ public class AgentPackTests
     }
 
     /// <summary>
-    ///     Proves a profile asking for unrestricted reach is refused when its parent is confined,
-    ///     since no rooted grant can contain "everywhere".
+    ///     Proves a profile asking to follow links is refused when its parent is confined, since
+    ///     following links is the loosest level and a child may only be as strict as its parent or
+    ///     stricter. This is the successor of the old "unrestricted reach" refusal: a profile can no
+    ///     longer state an unrestricted grant, and the way to ask for the whole machine's reach is a
+    ///     looser security level.
     /// </summary>
     [Fact]
-    public void AgentPack_CreateTools_ProfileGrantingUnrestrictedReach_Throws()
+    public void AgentPack_CreateTools_BlockParentWithFollowProfile_Throws()
     {
-        // Arrange: a confined parent and a profile wanting the whole machine
+        // Arrange: a confined parent and a profile wanting to follow links anywhere
         using var workspace = new TemporaryDirectory();
 
         var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
@@ -314,36 +319,356 @@ public class AgentPackTests
             "wanderer",
             "You roam.",
             [],
-            grants: [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+            security: new PathSecurity { LinkMode = LinkMode.Follow });
 
-        // Act / Assert: refused
+        // Act / Assert: refused, naming the grants and the security level
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+        Assert.Contains("security level", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a profile asking for a looser level than a blocking parent is refused: a child that
+    ///     followed links to another granted location would reach what its parent could not.
+    /// </summary>
+    [Fact]
+    public void AgentPack_CreateTools_BlockParentWithWithinProfile_Throws()
+    {
+        // Arrange: a parent at the default level and a profile loosening it to level 2
+        using var workspace = new TemporaryDirectory();
+
+        var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
+        var profile = new AgentProfile(
+            "linker",
+            "You follow links.",
+            [],
+            security: new PathSecurity { LinkMode = LinkMode.Within });
+
+        // Act / Assert: refused at composition
         Assert.Throws<InvalidOperationException>(
             () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
     }
 
     /// <summary>
-    ///     Proves a profile that drops an exclusion its parent imposes is refused, because a grant
-    ///     over the same root with the parent's exclusions removed is strictly wider while wearing a
-    ///     narrower shape.
+    ///     Proves a profile stating no security level reads under its parent's level, so a child is
+    ///     never looser than its parent by omission.
     /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public void AgentPack_CreateTools_ProfileDroppingAParentExclusion_Throws()
+    public async Task AgentPack_CreateTools_ProfileWithoutSecurity_InheritsTheParentSecurity()
     {
-        // Arrange: a parent that excludes a directory, and a profile that does not
+        // Arrange: a level-2 parent, one profile stating no grants and one narrowing the grants
+        using var workspace = new TemporaryDirectory();
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
+
+        var policy = new PathPolicy(
+            workspace.Path,
+            [PathRule.ReadWrite(workspace.Path)],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = LinkMode.Within });
+        var plain = new AgentProfile("plain", "You work.", ["notes_read"]);
+        var narrowed = new AgentProfile("narrowed", "You read notes.", ["notes_read"], [PathRule.ReadOnly(inner)]);
+
+        // Act: compose a child of each
+        var plainPolicy = await ChildPolicy(policy, plain);
+        var narrowedPolicy = await ChildPolicy(policy, narrowed);
+
+        // Assert: both children read under the parent's level
+        Assert.Same(policy, plainPolicy);
+        Assert.Equal(LinkMode.Within, narrowedPolicy.Security.LinkMode);
+        Assert.Equal(policy.Security, narrowedPolicy.Security);
+    }
+
+    /// <summary>
+    ///     Proves a profile may be stricter than its parent: a level-2 parent delegating to a
+    ///     blocking profile yields a child at level 3 that keeps the parent's grants.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_WithinParentWithBlockProfile_ChildBlocksOverTheParentGrants()
+    {
+        // Arrange: a level-2 parent and a profile that states only the stricter level
         using var workspace = new TemporaryDirectory();
 
         var policy = new PathPolicy(
             workspace.Path,
-            [PathRule.ReadWrite(workspace.Path, [".git"])]);
+            [PathRule.ReadWrite(workspace.Path)],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = LinkMode.Within });
+        var profile = new AgentProfile(
+            "strict",
+            "You work without links.",
+            ["notes_read"],
+            security: new PathSecurity { LinkMode = LinkMode.Block });
+
+        // Act: compose a child
+        var childPolicy = await ChildPolicy(policy, profile);
+
+        // Assert: the stricter level, over the parent's own grants and anchor
+        Assert.NotSame(policy, childPolicy);
+        Assert.Equal(LinkMode.Block, childPolicy.Security.LinkMode);
+        Assert.Equal(policy.WorkingDirectory, childPolicy.WorkingDirectory);
+        var grant = Assert.Single(childPolicy.Grants);
+        Assert.Equal(AccessLevel.ReadWrite, grant.Access);
+        Assert.True(childPolicy.TryResolveRead(Path.Join(workspace.Path, "note.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves allowing hard links is a looseness: a child may drop it, and may not add it.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_AllowHardLinks_IsStricterOnly()
+    {
+        // Arrange: a parent that allows hard links, a parent that does not, and one profile that
+        // states each choice
+        using var workspace = new TemporaryDirectory();
+        var allowing = new PathPolicy(
+            workspace.Path,
+            [PathRule.ReadWrite(workspace.Path)],
+            ToolLimits.Default,
+            new PathSecurity { AllowHardLinks = true });
+        var forbidding = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
+        var dropping = new AgentProfile("dropping", "You work.", ["notes_read"], security: new PathSecurity { AllowHardLinks = false });
+        var adding = new AgentProfile("adding", "You work.", ["notes_read"], security: new PathSecurity { AllowHardLinks = true });
+
+        // Act: the stricter direction composes
+        var childPolicy = await ChildPolicy(allowing, dropping);
+
+        // Assert: dropping is accepted and takes effect; adding is refused
+        Assert.False(childPolicy.Security.AllowHardLinks);
+        Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([adding], FixedAnswer, []).CreateTools(forbidding).ToList());
+    }
+
+    /// <summary>
+    ///     Proves accepting reduced guarantees is a looseness: a child may drop it, and may not add it.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_AcceptReducedGuarantees_IsStricterOnly()
+    {
+        // Arrange: a parent that accepts reduced guarantees, a parent that does not, and one profile
+        // that states each choice
+        using var workspace = new TemporaryDirectory();
+        var accepting = new PathPolicy(
+            workspace.Path,
+            [PathRule.ReadWrite(workspace.Path)],
+            ToolLimits.Default,
+            new PathSecurity { AcceptReducedGuarantees = true });
+        var insisting = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
+        var dropping = new AgentProfile("dropping", "You work.", ["notes_read"], security: new PathSecurity { AcceptReducedGuarantees = false });
+        var adding = new AgentProfile("adding", "You work.", ["notes_read"], security: new PathSecurity { AcceptReducedGuarantees = true });
+
+        // Act: the stricter direction composes
+        var childPolicy = await ChildPolicy(accepting, dropping);
+
+        // Assert: dropping is accepted and takes effect; adding is refused
+        Assert.False(childPolicy.Security.AcceptReducedGuarantees);
+        Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([adding], FixedAnswer, []).CreateTools(insisting).ToList());
+    }
+
+    /// <summary>
+    ///     Proves a level-1 parent, which has no roots, refuses a profile that states grants without
+    ///     a stricter level, since grants stated over a policy that follows links would be a rooted
+    ///     policy that still follows links.
+    /// </summary>
+    [Fact]
+    public void AgentPack_CreateTools_FollowParentWithGrantsAndNoSecurity_Throws()
+    {
+        // Arrange: a level-1 parent and a profile stating grants only
+        using var workspace = new TemporaryDirectory();
+
+        var policy = PathPolicy.Unrestricted(workspace.Path, AccessLevel.ReadWrite);
+        var profile = new AgentProfile(
+            "confined",
+            "You work in the workspace.",
+            [],
+            grants: [PathRule.ReadOnly(workspace.Path)]);
+
+        // Act / Assert: refused at composition
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+        Assert.Contains("may only narrow", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a level-1 parent refuses a profile that states grants together with the same
+    ///     following level, for the same reason.
+    /// </summary>
+    [Fact]
+    public void AgentPack_CreateTools_FollowParentWithGrantsAndFollowSecurity_Throws()
+    {
+        // Arrange: a level-1 parent and a profile stating grants at level 1
+        using var workspace = new TemporaryDirectory();
+
+        var policy = PathPolicy.Unrestricted(workspace.Path, AccessLevel.ReadWrite);
+        var profile = new AgentProfile(
+            "confined",
+            "You work in the workspace.",
+            [],
+            grants: [PathRule.ReadOnly(workspace.Path)],
+            security: new PathSecurity { LinkMode = LinkMode.Follow });
+
+        // Act / Assert: refused at composition
+        Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+    }
+
+    /// <summary>
+    ///     Proves a level-1 parent refuses a profile that states a stricter level without the grants
+    ///     it is confined to, since a contained level has no roots to be contained by.
+    /// </summary>
+    [Fact]
+    public void AgentPack_CreateTools_FollowParentWithStricterSecurityAndNoGrants_Throws()
+    {
+        // Arrange: a level-1 parent and a profile stating only a stricter level
+        using var workspace = new TemporaryDirectory();
+
+        var policy = PathPolicy.Unrestricted(workspace.Path, AccessLevel.ReadWrite);
+        var profile = new AgentProfile(
+            "strict",
+            "You work.",
+            [],
+            security: new PathSecurity { LinkMode = LinkMode.Block });
+
+        // Act / Assert: refused at composition
+        Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+    }
+
+    /// <summary>
+    ///     Proves a level-1 parent accepts a profile that states grants together with a stricter
+    ///     level, and that the child is a rooted policy that no longer follows links.
+    /// </summary>
+    /// <param name="mode">The stricter link mode the profile states.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(LinkMode.Block)]
+    [InlineData(LinkMode.Within)]
+    public async Task AgentPack_CreateTools_FollowParentWithGrantsAndStricterSecurity_ChildIsRooted(LinkMode mode)
+    {
+        // Arrange: a level-1 parent and a profile confined to one directory at a stricter level
+        using var workspace = new TemporaryDirectory();
+        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
+
+        var policy = PathPolicy.Unrestricted(workspace.Path, AccessLevel.ReadWrite);
+        var profile = new AgentProfile(
+            "confined",
+            "You read notes.",
+            ["notes_read"],
+            [PathRule.ReadOnly(inner)],
+            security: new PathSecurity { LinkMode = mode });
+
+        // Act: compose a child
+        var childPolicy = await ChildPolicy(policy, profile);
+
+        // Assert: rooted at the stated grant, at the stated level, and not reaching elsewhere
+        Assert.Equal(mode, childPolicy.Security.LinkMode);
+        Assert.Equal(AccessLevel.ReadOnly, Assert.Single(childPolicy.Grants).Access);
+        Assert.True(childPolicy.TryResolveRead(Path.Join(inner, "note.txt"), out _, out _));
+        Assert.False(childPolicy.TryResolveRead(Path.Join(workspace.Path, "outside.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a profile that drops, or re-cases, an exclusion its parent imposes does not widen
+    ///     the child: the parent's own deny patterns keep withholding the file whatever the profile's
+    ///     grant states, so the child never reads what the parent may not. (Patterns ignore case, so
+    ///     the re-cased exclusion cannot replace the parent's on any platform.)
+    /// </summary>
+    /// <param name="otherCase">Whether the profile's grant states the exclusion in another case.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AgentPack_CreateTools_ProfileDroppingOrChangingTheCaseOfAParentExclusion_StillWithheld(bool otherCase)
+    {
+        // Arrange: a parent that excludes a directory, and a profile over the same root that does not
+        // (or states it in another case)
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("a/secret/key.txt", "secret-content");
+        scratch.WriteText("a/open.txt", "open-content");
+        var policy = new PathPolicy(
+            scratch.PathOf("a"),
+            [PathRule.ReadWrite(scratch.PathOf("a"), ["secret"])]);
         var profile = new AgentProfile(
             "worker",
             "You work.",
-            [],
-            grants: [PathRule.ReadWrite(workspace.Path)]);
+            ["notes_read"],
+            [PathRule.ReadWrite(scratch.PathOf("a"), otherCase ? ["SECRET"] : null)]);
 
-        // Act / Assert: the missing exclusion is a widening
-        Assert.Throws<InvalidOperationException>(
+        // Act: compose a child and read through its policy
+        var childPolicy = await ChildPolicy(policy, profile);
+        using var access = childPolicy.Open();
+
+        // Assert: composition is accepted, the withheld folder stays withheld, an ordinary file is read
+        Assert.False(access.TryOpenRead("secret/key.txt", out _, out var refusal));
+        Assert.Contains("protected pattern", refusal.Message, StringComparison.Ordinal);
+        Assert.True(access.TryOpenRead("open.txt", out var file, out _));
+        file.Dispose();
+    }
+
+    /// <summary>
+    ///     Proves a profile whose grant location exists and leads outside its parent through a link is
+    ///     refused at composition, at levels 3 and 2, so the configuration mistake is reported where it
+    ///     was made rather than being silently inert.
+    /// </summary>
+    /// <param name="mode">The parent's link mode.</param>
+    [Theory]
+    [InlineData(LinkMode.Block)]
+    [InlineData(LinkMode.Within)]
+    public void AgentPack_CreateTools_ProfileGrantOverLinkLeadingOutsideTheParent_Throws(LinkMode mode)
+    {
+        // Arrange: a parent over a, and a profile whose grant is a link inside a that leads to c
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("c/secret.txt", "outside-content");
+        var link = LinkFixture.CreateFolderLink(scratch, "a/out", "c");
+        var policy = new PathPolicy(
+            scratch.PathOf("a"),
+            [PathRule.ReadOnly(scratch.PathOf("a"))],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = mode });
+        var profile = new AgentProfile("linked", "You read.", [], [PathRule.ReadOnly(link)]);
+
+        // Act / Assert: the lexical position inside the parent does not hide where the link leads
+        var exception = Assert.Throws<InvalidOperationException>(
             () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+        Assert.Contains("may only narrow", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a grant location that becomes a link leading outside the parent after composition is
+    ///     refused on each read, so the parent's own check, and not the composition-time probe, is what
+    ///     bounds the child.
+    /// </summary>
+    /// <param name="mode">The parent's link mode.</param>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Theory]
+    [InlineData(LinkMode.Block)]
+    [InlineData(LinkMode.Within)]
+    public async Task AgentPack_Child_GrantRootLinkedOutsideTheParentAfterComposition_ReadIsRefused(LinkMode mode)
+    {
+        // Arrange: a profile whose grant location does not exist yet, so composition accepts it
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("c/secret.txt", "outside-content");
+        var policy = new PathPolicy(
+            scratch.PathOf("a"),
+            [PathRule.ReadOnly(scratch.PathOf("a"))],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = mode });
+        var profile = new AgentProfile("linked", "You read.", ["notes_read"], [PathRule.ReadOnly(scratch.PathOf("a/notes"))]);
+        var pack = new StubToolPack("notes", "read");
+        var tools = new AgentPack([profile], FixedAnswer, [pack]).CreateTools(policy).ToList();
+
+        // Act: the location becomes a link to an ungranted folder, and a child is composed
+        LinkFixture.CreateFolderLink(scratch, "a/notes", "c");
+        await Delegate(tools[0], profile.Name);
+        using var access = Assert.Single(pack.Policies).Open();
+
+        // Assert: the child cannot read the file the link leads to
+        Assert.False(access.TryOpenRead(scratch.PathOf("a/notes/secret.txt"), out _, out var refusal));
+        Assert.Equal(DenialReason.PathNotPermitted, refusal.Reason);
     }
 
     /// <summary>
@@ -488,25 +813,27 @@ public class AgentPackTests
     }
 
     /// <summary>
-    ///     Proves a profile the child's own policy no longer covers is simply absent from the child,
-    ///     so a model naming it receives the ordinary unknown-profile refusal rather than reaching a
-    ///     location its parent narrowed away.
+    ///     Proves a child naming a sibling profile wider than its own policy composes it, and that the
+    ///     result reaches no further than the child itself: the sibling's wider grant is inert because
+    ///     every read and write is also decided by the child's policy.
     /// </summary>
     /// <returns>A task that completes when the scenario has been verified.</returns>
     [Fact]
-    public async Task AgentPack_CreateTools_ChildNamingAnUnreachableSiblingProfile_IsRefused()
+    public async Task AgentPack_CreateTools_ChildNamingAWiderSiblingProfile_ReachesOnlyWhatTheChildDoes()
     {
         // Arrange: as above, a narrow reviewer that may delegate and a wider editor
-        using var workspace = new TemporaryDirectory();
-        var inner = Directory.CreateDirectory(Path.Join(workspace.Path, "notes")).FullName;
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("a/notes/note.txt", "note-content");
+        scratch.WriteText("a/outside.txt", "outside-content");
+        var inner = scratch.PathOf("a/notes");
 
-        var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path)]);
+        var policy = new PathPolicy(scratch.PathOf("a"), [PathRule.ReadWrite(scratch.PathOf("a"))]);
         var reviewer = new AgentProfile(
             "reviewer",
             "You review notes and may delegate.",
             ["notes_read", AgentRunTool.ToolName],
             [PathRule.ReadOnly(inner)]);
-        var editor = new AgentProfile("editor", "You edit the workspace.", ["notes_write"], [PathRule.ReadWrite(workspace.Path)]);
+        var editor = new AgentProfile("editor", "You edit the workspace.", ["notes_read"], [PathRule.ReadWrite(scratch.PathOf("a"))]);
 
         ChildAgentRequest? child = null;
         Func<ChildAgentRequest, CancellationToken, Task<string?>> runner = (request, _) =>
@@ -515,25 +842,149 @@ public class AgentPackTests
             return Task.FromResult<string?>("done");
         };
 
-        var tools = new AgentPack([reviewer, editor], runner, [new StubToolPack("notes", "read", "write")])
+        var pack = new StubToolPack("notes", "read");
+        var tools = new AgentPack([reviewer, editor], runner, [pack]).CreateTools(policy).ToList();
+        await Delegate(tools[0], "reviewer");
+
+        // Act: the child delegates to the editor
+        Assert.NotNull(child);
+        await Delegate(Assert.Single(child.Tools, tool => tool.Name == AgentRunTool.ToolName), "editor");
+        var editorPolicy = pack.Policies[1];
+        using var access = editorPolicy.Open();
+
+        // Assert: the editor's workspace-wide read-write grant yields the reviewer's reach only
+        Assert.False(editorPolicy.AnyLocationIsWritable);
+        Assert.False(editorPolicy.TryResolveWrite(Path.Join(inner, "note.txt"), out _, out _));
+        Assert.True(access.TryOpenRead(Path.Join(inner, "note.txt"), out var note, out _));
+        note.Dispose();
+        Assert.False(access.TryOpenRead(scratch.PathOf("a/outside.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a profile the child's own policy can no longer be narrowed by (here, one stating a
+    ///     looser security level) is simply absent from the child, so a model naming it receives the
+    ///     ordinary unknown-profile refusal.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_ChildNamingALooserSiblingProfile_IsRefused()
+    {
+        // Arrange: a level-2 parent, a level-3 reviewer that may delegate, and a level-2 sibling
+        using var workspace = new TemporaryDirectory();
+
+        var policy = new PathPolicy(
+            workspace.Path,
+            [PathRule.ReadWrite(workspace.Path)],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = LinkMode.Within });
+        var reviewer = new AgentProfile(
+            "reviewer",
+            "You review notes and may delegate.",
+            ["notes_read", AgentRunTool.ToolName],
+            security: new PathSecurity { LinkMode = LinkMode.Block });
+        var roamer = new AgentProfile(
+            "roamer",
+            "You follow links.",
+            ["notes_read"],
+            security: new PathSecurity { LinkMode = LinkMode.Within });
+
+        ChildAgentRequest? child = null;
+        Func<ChildAgentRequest, CancellationToken, Task<string?>> runner = (request, _) =>
+        {
+            child ??= request;
+            return Task.FromResult<string?>("done");
+        };
+
+        var tools = new AgentPack([reviewer, roamer], runner, [new StubToolPack("notes", "read")])
             .CreateTools(policy)
             .ToList();
+        await Delegate(tools[0], "reviewer");
 
-        await tools[0].InvokeAsync(
-            new AIFunctionArguments { ["profile"] = "reviewer", ["task"] = "Read the notes." },
-            TestContext.Current.CancellationToken);
-
-        // Act: the child names the sibling its own policy cannot cover
+        // Act: the child names the sibling it can no longer be narrowed by
         Assert.NotNull(child);
-        var childRunTool = Assert.Single(child.Tools, tool => tool.Name == AgentRunTool.ToolName);
-        var result = await childRunTool.InvokeAsync(
-            new AIFunctionArguments { ["profile"] = "editor", ["task"] = "Edit the workspace." },
+        var result = await Assert.Single(child.Tools, tool => tool.Name == AgentRunTool.ToolName).InvokeAsync(
+            new AIFunctionArguments { ["profile"] = "roamer", ["task"] = "Roam." },
             TestContext.Current.CancellationToken);
 
         // Assert: the ordinary unknown-profile refusal, stating which profiles exist
         var text = Assert.IsType<string>(result);
-        Assert.Contains("No profile is named 'editor'", text, StringComparison.Ordinal);
+        Assert.Contains("No profile is named 'roamer'", text, StringComparison.Ordinal);
         Assert.Contains("'reviewer'", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves a profile can cap a child of a level-1 policy at read-only: the child keeps the
+    ///     parent's reach, follows links like its parent, and can write nowhere.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_FollowParentWithAccessReadOnly_ChildIsLevel1ReadOnly()
+    {
+        // Arrange: a level-1 read-write parent, a file outside its working directory, and a read-only profile
+        using var workspace = new TemporaryDirectory();
+        using var elsewhere = new TemporaryDirectory();
+        await System.IO.File.WriteAllTextAsync(
+            Path.Join(elsewhere.Path, "note.txt"),
+            "note-content",
+            TestContext.Current.CancellationToken);
+
+        var policy = PathPolicy.Unrestricted(workspace.Path, AccessLevel.ReadWrite);
+        var profile = new AgentProfile("reader", "You read.", ["notes_read"], access: AccessLevel.ReadOnly);
+
+        // Act: compose a child
+        var childPolicy = await ChildPolicy(policy, profile);
+        using var access = childPolicy.Open();
+
+        // Assert: still level 1 (no roots, links followed), reads anywhere, writes nowhere
+        Assert.Equal(LinkMode.Follow, childPolicy.Security.LinkMode);
+        Assert.False(childPolicy.AnyLocationIsWritable);
+        Assert.False(childPolicy.TryResolveWrite(Path.Join(elsewhere.Path, "note.txt"), out _, out _));
+        Assert.True(access.TryOpenRead(Path.Join(elsewhere.Path, "note.txt"), out var file, out _));
+        file.Dispose();
+    }
+
+    /// <summary>
+    ///     Proves a read-only cap rebuilds the grants a child inherits as read-only, so the child
+    ///     cannot write where the parent can.
+    /// </summary>
+    /// <returns>A task that completes when the scenario has been verified.</returns>
+    [Fact]
+    public async Task AgentPack_CreateTools_ContainedParentWithAccessReadOnly_RebuildsGrantsReadOnly()
+    {
+        // Arrange: a read-write parent and a profile that states only the cap
+        using var workspace = new TemporaryDirectory();
+
+        var policy = new PathPolicy(workspace.Path, [PathRule.ReadWrite(workspace.Path, [".git"])]);
+        var profile = new AgentProfile("reader", "You read.", ["notes_read"], access: AccessLevel.ReadOnly);
+
+        // Act: compose a child
+        var childPolicy = await ChildPolicy(policy, profile);
+
+        // Assert: the same location and exclusions, read-only, and nothing writable
+        var grant = Assert.Single(childPolicy.Grants);
+        Assert.Equal(AccessLevel.ReadOnly, grant.Access);
+        Assert.Equal(policy.Grants[0].Root, grant.Root);
+        Assert.Equal([".git"], grant.DenyPatterns);
+        Assert.False(childPolicy.AnyLocationIsWritable);
+        Assert.False(childPolicy.TryResolveWrite(Path.Join(workspace.Path, "note.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a profile asking for read-write access is refused where the policy cannot write.
+    /// </summary>
+    [Fact]
+    public void AgentPack_CreateTools_ProfileAccessReadWriteUnderReadOnlyParent_Throws()
+    {
+        // Arrange: a read-only parent and a profile asking for write access
+        using var workspace = new TemporaryDirectory();
+
+        var policy = new PathPolicy(workspace.Path, [PathRule.ReadOnly(workspace.Path)]);
+        var profile = new AgentProfile("editor", "You edit.", [], access: AccessLevel.ReadWrite);
+
+        // Act / Assert: refused at composition
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => new AgentPack([profile], FixedAnswer, []).CreateTools(policy).ToList());
+        Assert.Contains("may only narrow", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -630,10 +1081,10 @@ public class AgentPackTests
     {
         // Arrange: the smallest ceiling retention accepts, and a stub output exceeding it, so each
         // call is retained
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
         var children = new List<ChildAgentRequest>();
         var tools = new AgentPack(
                 [new AgentProfile("worker", "You work.", ["notes_read"])],
@@ -666,10 +1117,10 @@ public class AgentPackTests
     public void AgentPack_CreateTools_ChildToolOutputWithResultCeilingBelowMinimum_ThrowsInvalidOperationException()
     {
         // Arrange: a tiny ceiling, and the same registration with and without retention
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: 2));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: 2));
         var profile = new AgentProfile("worker", "You work.", ["notes_read"]);
         var retaining = new AgentPack(
             [profile],
@@ -851,11 +1302,26 @@ public class AgentPackTests
     }
 
     /// <summary>
+    ///     Composes one child of the profile under the policy and reports the policy its tools were
+    ///     built against.
+    /// </summary>
+    /// <param name="policy">The parent composition's policy.</param>
+    /// <param name="profile">The profile to delegate to; it must admit <c>notes_read</c>.</param>
+    /// <returns>The child's policy.</returns>
+    private static async Task<PathPolicy> ChildPolicy(PathPolicy policy, AgentProfile profile)
+    {
+        var pack = new StubToolPack("notes", "read");
+        var tools = new AgentPack([profile], FixedAnswer, [pack]).CreateTools(policy).ToList();
+        await Delegate(tools[0], profile.Name);
+        return Assert.Single(pack.Policies);
+    }
+
+    /// <summary>
     ///     Builds a permissive policy for scenarios where containment is not the subject.
     /// </summary>
     /// <returns>A policy granting unrestricted read-write access with default limits.</returns>
     private static PathPolicy Policy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
     }
 }

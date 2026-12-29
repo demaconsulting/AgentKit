@@ -15,10 +15,19 @@ it actually holds. This matches the documented contract — `Allows` takes a loc
 been resolved — and keeps the tests independent of how the host's temporary directory is spelled.
 
 The suite also verifies the permission-only part of the model. A `PathRule` carries an
-`AccessLevel` of `ReadOnly` or `ReadWrite`, created through the `ReadOnly`, `ReadWrite`, and
-`Unrestricted(AccessLevel, ...)` factories. That level never changes containment; it is surfaced so
+`AccessLevel` of `ReadOnly` or `ReadWrite`, created through the `ReadOnly` and `ReadWrite` factories
+and, for the single rootless grant of level 1, through the internal `Unrestricted(AccessLevel, ...)`
+factory. That factory is no longer public: a host creates a level-1 policy with
+`PathPolicy.Unrestricted`, and the rule is the policy's internal representation of it, so the
+unrestricted scenarios below verify what the policy relies on, not an API a host calls. That level never
+changes containment; it is surfaced so
 `PathPolicy` can decide whether a grant authorizes a read only or both a read and a write, and so a
 denial can describe a grant as read-only or read-write.
+
+`PathRule` holds no security level and never touches the file system beyond resolving its own root
+at construction: grants carry access only, and whether a link is followed is a property of the
+policy (see *PathSecurity Unit Verification Design*). Containment here is lexical, and a link inside
+a root is verified at the file system in *PathAccess Unit Verification Design*.
 
 Unit tests reside in `PathRuleTests.cs` within the `DemaConsulting.AgentKit.Core.Tests` project.
 
@@ -28,16 +37,16 @@ Unit tests reside in `PathRuleTests.cs` within the `DemaConsulting.AgentKit.Core
 - **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline
 - **File system**: A temporary directory tree created per test through `TempDirectoryFixture`
 - **Mocking**: None; `RealPathResolver` is exercised as a real dependency
+- **Internals**: The test project sees the internal `Unrestricted` factory through the library's `InternalsVisibleTo`
 - **Isolation**: Each test constructs its own grant and its own fixture; no state is shared
 
 ### Acceptance Criteria
 
-A unit test run passes when all nineteen scenarios below pass without error or unexpected
-exception.
-Any permitted location that should have been refused, any refused location that should have been
-permitted, any access level not carried exactly as requested, an access level added or removed from
-the enumeration, any malformed grant accepted, or any
-grant description that omits its location or access level constitutes a failure.
+A unit test run passes when all twenty-two scenarios below pass without error or unexpected exception. Any permitted
+location that should have been refused, any refused location that should have been permitted, a pattern that a
+differently cased name evades, any access level not carried exactly as requested, an access level added or removed from
+the enumeration, any malformed grant (including an invalid glob) accepted, or any grant description that omits its
+location or access level constitutes a failure.
 
 ### Test Scenarios
 
@@ -123,6 +132,29 @@ that patterns apply to enclosing names and not only to the last one.
 
 A read-write grant excluding `*.key` refuses a contained location matching the pattern, verifying
 that patterns override containment.
+
+#### AgentKitCore-PathRule-DenyPatterns: A Pattern Differing Only in Case Still Denies
+
+**Test**: `PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse`
+
+A theory over `*.pem` against `KEY.PEM`, `.git` against `.GIT/config` and `secret` against `nested/SeCrEt/key.txt`. Each
+is refused on every platform, including Linux, where a file system's own rule would call the names different: patterns
+ignore case so that a protected name cannot be reached by respelling it. This scenario fails on a case-sensitive
+platform rule.
+
+#### AgentKitCore-PathRule-DenyPatterns: A Pattern Is a Glob That Matches Whole Names
+
+**Test**: `PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames`
+
+A theory over a character set, a single-character wildcard and a star against a dot name: `[ab].txt` denies `a.txt` and
+not `c.txt`, `key?.pem` denies `key1.pem` and not `key12.pem`, `.env*` denies `.env.local`, and `*.pem` does not deny a
+name that is merely `pem`.
+
+#### AgentKitCore-PathRule-RejectInvalidRule: An Invalid Glob Throws ArgumentException
+
+**Test**: `PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException`
+
+A pattern with an unterminated character class is refused at construction, not when it is first used.
 
 #### AgentKitCore-PathRule-RootNormalizedAtConstruction: A Root Spelled With Relative Segments Permits Its Contents
 

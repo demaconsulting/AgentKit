@@ -10,7 +10,7 @@ package AgentKitTools_FileSubsystem {
     public import AgentKitTools_FilePack::*;
 
     part def File {
-        doc /* The type-agnostic file tool family: policy-governed listing, copying, moving and deletion of files of any type, and creation, moving and recursive deletion of the directories that hold them, published as one pack under the file family prefix. */
+        doc /* The type-agnostic file tool family: policy-governed listing, copying, moving and deletion of files of any type, and creation, moving and recursive deletion of the directories that hold them, published as one pack under the file family prefix; listing goes through the policy's per-call read access, which confines it at the security level, while the destructive and copying tools still decide on the lexical write decision and their own link guards. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.AgentKit.Tools.Tests/File/FileTests.cs");

@@ -18,16 +18,17 @@ namespace DemaConsulting.AgentKit.Tools.File;
 ///     discover what exists before it reads, copies, moves or deletes anything.
 ///     </para>
 ///     <para>
-///     <b>Enumeration goes through <see cref="PathPolicy.EnumerateFiles"/> and never through
+///     <b>Enumeration goes through <see cref="PathAccess.EnumerateFiles"/> and never through
 ///     <see cref="Directory.EnumerateFiles(string, string, SearchOption)"/> or
 ///     <see cref="Directory.GetFiles(string, string)"/>.</b> Recursive enumeration performed by
 ///     the operating system surfaces every file beneath a directory, so an implementation
 ///     that enumerated directly would advertise files lying outside every permitted location even
 ///     though reading them is refused. Disclosing that such a file exists — and inviting the
 ///     agent to ask for it — is itself the leak. The policy filters every candidate through the
-///     same read decision direct access uses, which is why enumeration and access can never
-///     reach different conclusions. This is a design invariant, not an implementation detail:
-///     the call must remain a policy call.
+///     same read decision direct access uses, and a listing never enters a link, which is why
+///     enumeration and access can never reach different conclusions about a file's path. (A
+///     hard-linked file is listed and refused when read.) This is a design invariant, not an
+///     implementation detail: the call must remain a policy call.
 ///     </para>
 ///     <para>
 ///     <b>A listing is grouped under an absolute location header, and names appear beneath it.</b>
@@ -209,10 +210,14 @@ public static class FileListTool
         // the policy enumeration walks the whole subtree already.
         var searchPattern = NormalizePattern(pattern);
 
+        // Every file listed is drawn from the read access of this call, which applies the security
+        // level (links are never entered) as well as the grants and deny patterns.
+        using var access = policy.Open();
+
         string text;
         if (PathPolicy.IsDiscoveryRequest(directory))
         {
-            text = ListEveryLocation(policy, searchPattern);
+            text = ListEveryLocation(policy, access, searchPattern);
         }
         else
         {
@@ -223,7 +228,18 @@ public static class FileListTool
                 return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
             }
 
-            text = ListOneDirectory(policy, directory, realDirectory, searchPattern);
+            // A directory the security level refuses (a link at level 3, a link leading outside the
+            // grants at level 2) is reported with how to resolve it rather than listed as empty. A
+            // directory is "not a file" and a missing one "not found": neither is a refusal here.
+            if (!access.TryOpenRead(directory, out var opened, out var refusal)
+                && refusal.Kind == PathRefusalKind.Denied)
+            {
+                return refusal.ToResult();
+            }
+
+            opened?.Dispose();
+
+            text = ListOneDirectory(policy, access, directory, realDirectory, searchPattern);
         }
 
         // Nothing matched is an answer, not a refusal.
@@ -292,15 +308,16 @@ public static class FileListTool
     ///     followed by its matching names, or a marker naming its access level when it is empty.
     /// </summary>
     /// <param name="policy">The access policy governing the listing.</param>
+    /// <param name="access">The read access of this call, which lists each location.</param>
     /// <param name="pattern">The resolved search pattern.</param>
     /// <returns>The joined discovery listing, empty only when there are no grants.</returns>
-    private static string ListEveryLocation(PathPolicy policy, string pattern)
+    private static string ListEveryLocation(PathPolicy policy, PathAccess access, string pattern)
     {
         var blocks = new List<string>();
 
         foreach (var root in policy.DiscoveryRoots().OrderBy(root => root, StringComparer.Ordinal))
         {
-            var names = policy.EnumerateFiles(root, pattern)
+            var names = access.EnumerateFiles(root, pattern)
                 .Select(file => ToReportedName(root, file))
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .ToList();
@@ -336,12 +353,14 @@ public static class FileListTool
     ///     Builds the listing for a single named directory, mirroring the caller's dialect.
     /// </summary>
     /// <param name="policy">The access policy governing the listing.</param>
+    /// <param name="access">The read access of this call, which lists the directory.</param>
     /// <param name="directory">The directory the model requested.</param>
     /// <param name="realDirectory">The resolved real location of the requested directory.</param>
     /// <param name="pattern">The resolved search pattern.</param>
     /// <returns>The listing block, empty when nothing matched.</returns>
     private static string ListOneDirectory(
         PathPolicy policy,
+        PathAccess access,
         string? directory,
         string realDirectory,
         string pattern)
@@ -352,7 +371,7 @@ public static class FileListTool
             ? policy.WorkingDirectory
             : realDirectory;
 
-        var names = policy.EnumerateFiles(directory, pattern)
+        var names = access.EnumerateFiles(directory, pattern)
             .Select(file => ToReportedName(anchor, file))
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToList();

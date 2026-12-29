@@ -11,6 +11,13 @@ contract directly and compare resolved locations with the locations they must eq
 Each test creates its own temporary tree through `TempDirectoryFixture`, which provides an allowed
 root and a sibling directory outside it.
 
+The resolver is the **lexical step** only: it normalizes and anchors a path and neither follows nor
+detects a symbolic link, a junction or another reparse point. It is therefore not where a link is
+verified, and no scenario here creates one. The boundary a link cannot cross is the file system's
+decision on the file actually opened, made by `PathAccess` under the policy's security level, and
+it is verified against real links in *PathAccess Unit Verification Design*; a scenario that
+asserted a link was resolved here would assert the opposite of the documented contract.
+
 Unit tests reside in `RealPathResolverTests.cs` within the `DemaConsulting.AgentKit.Core.Tests`
 project.
 

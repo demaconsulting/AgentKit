@@ -27,11 +27,17 @@ software items, specifically:
 - **AgentKitCore (System)** — The contract package every other AgentKit package depends upon
 - **RealPathResolver (Unit)** — Reports the absolute, normalized location a path denotes, with
   relative segments collapsed
-- **PathRule (Unit)** — One access grant, unrestricted or confined to a location, carrying an
+- **PathRule (Unit)** — One access grant, confined to a location, carrying an
   access level and its own denied patterns
-- **PathPolicy (Unit)** — Holds the one working directory relative paths are anchored to and the
-  zero-or-more access grants that permit locations, keeping addressing and permission orthogonal,
-  and makes the single containment decision used by both direct access and directory enumeration
+- **PathSecurity (Unit)** — The one security level of a policy: how links are treated (three levels
+  chosen by one link mode), and whether hard-linked files and locations with weaker guarantees are
+  accepted; inherited by a sub-agent, which may only be stricter
+- **PathAccess (Unit)** — The read access of one tool call, which has the file system confine each
+  file a tool opens to the grants at the policy's level, and words every refusal itself
+- **PathPolicy (Unit)** — Holds the one working directory relative paths are anchored to, the
+  zero-or-more access grants that permit locations and the one security level, keeping addressing,
+  permission and traversal orthogonal, and makes the lexical decision on a path as written and
+  creates the per-call access through which reads are confined
 - **ToolLimits (Unit)** — The ceilings every governed tool observes when reading, returning and
   attaching content
 - **ToolResult (Unit)** — The results a guarded tool returns to the model, including refusals and
@@ -190,9 +196,9 @@ software items, specifically:
 - **DiagramRenderTool (Unit)** — Publishes the `diagram_render` tool
 - **DiagramPack (Unit)** — Publishes the diagram family as one pack, in a preview mode that follows
   the host's vision capability
-- **Rendering (Subsystem)** — The internal pieces every visual tool draws through: confinement of
-  referenced files, bounded opaque rendering, failure shaping and saving under the write grant
-- **VisualAccess (Unit)** — Maps the access policy onto the rendering library's file-access policy
+- **Rendering (Subsystem)** — The internal pieces every visual tool draws through: bounded opaque
+  rendering that reads referenced files through the call's confined resolver, failure shaping and
+  saving under the write grant
 - **VisualRenderer (Unit)** — Draws within the pack's bounds on opaque white, promoting misleading
   pictures to failures
 - **RenderErrorShaper (Unit)** — Turns a failed render into text a model can act on
@@ -280,6 +286,9 @@ The following runtime OTS items are also covered:
   decode feasibility, PNG and JPEG decoding with PNG decompression bounded by the declared size,
   rectangular region extraction and PNG encoding, and through its Viewer the confined, bounded
   drawing of documents and diagrams and its drawing help cards
+- **FileScope** — the runtime file-scope library providing link-aware, file-system-confined reads (the
+  three link levels, hard-link and reduced-guarantee handling), folder listing, file identity, and the
+  resolver a document renderer reads referenced files through
 - **HelpCards** — the help-card engine the CanvasNet Viewer's drawing help is written for, providing
   the filtering of a catalog by tag, the lookup of a card by id or alias and the rendering of a card
   and of the index
@@ -488,10 +497,13 @@ src/DemaConsulting.AgentKit.Core/
 ├── ModelInfo.cs                — the provider-neutral model description and its capability flags
 ├── ModelSettings.cs            — persistable settings, their validation, and the validated selection
 ├── ModelSettingsChatClient.cs  — applies a selection to each request through an IChatClient pipeline
-├── PathPolicy.cs               — the working-directory anchor, access grants, the single
-│                                 containment decision, and the limits it carries
-├── PathRule.cs                 — one access grant: unrestricted or rooted, read-only or
-│                                 read-write
+├── PathAccess.cs               — the per-call read access: the file system's confinement of each
+│                                 file opened, its refusals, and PathFile, PathRefusal and
+│                                 PathRefusalKind
+├── PathPolicy.cs               — the working-directory anchor, access grants, the security level,
+│                                 the lexical decision, the per-call access, and the limits it carries
+├── PathRule.cs                 — one access grant: rooted, read-only or read-write
+├── PathSecurity.cs             — the security level: link mode, hard links, reduced guarantees
 ├── ProviderCallMetadata.cs     — what one call did, for audit, with not-reported stated explicitly
 ├── ProviderCallOptions.cs      — per-call options, declared capabilities and the typed refusal
 ├── ProviderCompletion.cs       — single tool-free calls, untyped and typed, and the correction loop
@@ -610,7 +622,6 @@ src/DemaConsulting.AgentKit.Tools.Visual/
     ├── RenderFailure.cs         — supporting type; a classified, located failure
     ├── RenderOutcome.cs         — supporting type; the picture or the failure of one render
     ├── RenderRequest.cs         — supporting type; what one render draws, and under what
-    ├── VisualAccess.cs          — maps the access policy onto the file-access policy
     └── VisualRenderer.cs        — draws within the bounds, on opaque white, through the gate
 ```
 

@@ -12,10 +12,10 @@ package AgentKitTools_TextFileSubsystem {
     public import AgentKitTools_TextFilePack::*;
 
     part def TextFile {
-        doc /* The text file tool family: policy-governed searching, reading and editing of the contents of text files, published as one pack under the text_file family prefix. */
+        doc /* The text file tool family: policy-governed searching, reading and editing of the contents of text files, published as one pack under the text_file family prefix; the tools that read a file open it through the policy's per-call read access, so the file system confines it at the policy's security level, while the write tools still decide on the lexical write decision. */
 
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileTests.cs");
+            testFiles = ("test/DemaConsulting.AgentKit.Tools.Tests/TextFile/TextFileTests.cs", "test/DemaConsulting.AgentKit.Tools.Tests/TextFile/LinkConfinement.cs");
             designFiles = ("docs/design/agent-kit-tools/text-file.md");
             verificationFiles = ("docs/verification/agent-kit-tools/text-file.md");
             requirementFiles = ("docs/reqstream/agent-kit-tools/text-file.yaml");

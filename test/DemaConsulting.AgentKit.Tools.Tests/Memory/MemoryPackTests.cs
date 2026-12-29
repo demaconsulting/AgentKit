@@ -16,7 +16,7 @@ public class MemoryPackTests
     /// <returns>A permissive policy.</returns>
     private static PathPolicy AnyPolicy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public class MemoryPackTests
     public void MemoryPack_CreateTools_ReadOnlyPolicy_PublishesEveryTool()
     {
         // Arrange: every grant is read-only, so nothing anywhere may be written
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
 
         // Act: create the family's tools under that policy
         var tools = new MemoryPack(new StubEmbeddingGenerator()).CreateTools(policy).ToList();

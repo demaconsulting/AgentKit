@@ -26,12 +26,20 @@ constituent software items, specifically:
 - **AgentKitCore (System)** — The contract package every other AgentKit package depends upon
 - **RealPathResolver (Unit)** — Reports the absolute, normalized location a path denotes, with
   relative segments collapsed
-- **PathRule (Unit)** — One access rule, unrestricted or confined to a location, carrying its own
+- **PathRule (Unit)** — One access rule carrying a read-only or read-write access level, confined to
+  a location (the policy's internal rootless rule serves the unrestricted level), carrying its own
   denied patterns
+- **PathSecurity (Unit)** — How strictly a policy confines the files a tool reads: whether links
+  are followed, whether hard-linked files are readable and whether a location that cannot be
+  checked as strictly is accepted, as three levels with a stricter-only comparison for sub-agents
 - **PathPolicy (Unit)** — Anchors relative paths to one required working directory and permits
   locations through zero-or-more read-only or read-write access grants, keeping addressing and
-  permission orthogonal, and makes the single containment decision used by both direct access and
-  directory enumeration
+  permission orthogonal, and makes the lexical containment decision that precedes every read and
+  decides every write
+- **PathAccess (Unit)** — The per-call read access a tool opens from its policy: it opens each file
+  through a read-only file scope so the file system, not the text of a path, decides links and hard
+  links, filters protected names on the real path, resolves a document's references and enumerates
+  files without entering links, with refusals in AgentKit's own words
 - **ToolLimits (Unit)** — The ceilings every governed tool observes when reading, returning and
   attaching content
 - **ToolResult (Unit)** — The results a guarded tool returns to the model, including refusals and
@@ -192,7 +200,6 @@ constituent software items, specifically:
   the host's vision capability
 - **Rendering (Subsystem)** — The internal pieces every visual tool draws through: confinement of
   referenced files, bounded opaque rendering, failure shaping and saving under the write grant
-- **VisualAccess (Unit)** — Maps the access policy onto the rendering library's file-access policy
 - **VisualRenderer (Unit)** — Draws within the pack's bounds on opaque white, promoting misleading
   pictures to failures
 - **RenderErrorShaper (Unit)** — Turns a failed render into text a model can act on
@@ -271,6 +278,9 @@ The following runtime OTS items are also covered:
   decode feasibility, PNG and JPEG decoding with PNG decompression bounded by the declared size,
   rectangular region extraction and PNG encoding, and through its Viewer the confined, bounded
   drawing of documents and diagrams and its drawing help cards
+- **FileScope** — the runtime file-access library providing the read-only scope through which every tool file is
+  opened, with links refused or followed only within the granted locations, hard-linked files refused, the file
+  identity comparison of two folders, and the resolver the CanvasNet Viewer reads referenced files through
 - **HelpCards** — the help-card engine the CanvasNet Viewer's drawing help is written for, providing
   the filtering of a catalog by tag, the lookup of a card by id or alias and the rendering of a card
   and of the index
@@ -363,6 +373,12 @@ OTS tools have parallel artifacts in:
 - Verification: `docs/verification/ots/tools/{tool-name}.md` (kebab-case)
 
 Review-sets: defined in `.reviewmark.yaml`
+
+Tests that depend on a file system link (a junction or symbolic link, a file symbolic link, a hard link) create it
+through the shared fixture `test/Shared/LinkFixture.cs`, linked into each test project that needs it. A link kind the
+machine cannot create (a file symbolic link on Windows without Developer Mode or an administrator) skips the test with
+a reason unless the environment variable `FILESCOPE_REQUIRE_LINKS` is `1`, in which case the test fails. CI sets that
+variable for the build matrix, so a skipped control is never reported as covered; a local run without it may skip.
 
 ## References
 

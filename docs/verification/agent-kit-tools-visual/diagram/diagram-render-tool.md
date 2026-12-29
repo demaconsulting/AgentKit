@@ -11,9 +11,22 @@ receives: a picture, a description, a report it can act on, or a denial. A pictu
 image content rather than serialized JSON, decoded, and its corner checked for opaque white; a
 description is asserted on its JSON properties.
 
-Unit tests reside in `Diagram/DiagramRenderToolTests.cs` within the
+Unit tests reside in `Diagram/DiagramRenderToolTests.cs` and, for the files an inline source references,
+`Rendering/ReferenceConfinementTests.cs` within the
 `DemaConsulting.AgentKit.Tools.Visual.Tests` project, using `TempDirectoryFixture.cs`,
-`Image/ImageTestImages.cs` and `Rendering/RenderSamples.cs`.
+`Image/ImageTestImages.cs`, `Rendering/RenderSamples.cs`, `VisualLinkConfinement.cs`, `Shared/LinkFixture.cs` and
+`Rendering/CountingListener.cs`.
+
+An inline source has no file of its own, so its references resolve against the **working directory** and are read
+through the `Resources` of a per-call `PathAccess` opened at the working directory. That resolver applies the policy's
+grants, deny patterns and security level to every reference, whichever format reads it (an SVG picture, a PlantUML
+include, a Vega-Lite data file, an OpenSCAD include), so the property verified here is the one the `VisualAccess`
+unit once held, now decided by the file system: a reference inside the grant is drawn, one outside every grant is
+refused, a link is refused at level 3 and followed only as far as the level permits, a deny pattern is enforced and a
+network reference is never fetched. Each scenario draws a real document through the real rendering library with the
+reference pointing somewhere specific, and asserts whether the referenced file was used; a refusal keeps its
+diagnostic code and discloses no host path. The links are real and are created before the policy is built. Saving a
+picture with `save_as` is the write side and is unchanged.
 
 #### Test Environment
 
@@ -22,14 +35,20 @@ Unit tests reside in `Diagram/DiagramRenderToolTests.cs` within the
 - **Dependencies**: The CanvasNet Viewer and its help cards, served by HelpCards, in process
 - **File system**: A temporary tree per test that references or saves a file, with a permitted root
   and a sibling outside it
+- **Links**: The link scenarios create a junction (Windows) or a symbolic link (elsewhere) through
+  `Shared/LinkFixture.cs`; a link kind the machine cannot create skips the test unless `FILESCOPE_REQUIRE_LINKS=1`,
+  which CI sets, in which case it fails
+- **Network**: The network scenario starts an HTTP listener on a free loopback port
 - **Isolation**: Each test builds its own tool over a fresh renderer
 
 #### Acceptance Criteria
 
-A unit test run passes when all seventeen scenarios below pass without error or exception beyond
+A unit test run passes when all eighteen scenarios below pass without error or exception beyond
 those explicitly asserted. A language not drawn as an opaque PNG, a saved file that differs from the
 picture or is not replaced, an unusable destination written, a text preview without its description
-or its required `save_as`, a reference outside the grant drawn, a malformed or oversized request not
+or its required `save_as`, a reference outside the grant drawn, a reference through a link drawn or refused against
+the security level, a protected reference drawn, a network reference fetched, a refusal naming a host path, a
+malformed or oversized request not
 refused with its reason, a broken source not reported with its location, caret and help topic, an
 empty picture shown, a note missing from the caption, a width not applied or not reduced, or a slow
 render not reported as a timeout each constitute a failure.
@@ -105,7 +124,39 @@ An SVG embedding `ok.png` from the working directory is drawn with no note.
 An SVG embedding `../outside/secret.png` fails as `file-access-denied`, names the
 `svg/diagnostics` help topic and no part of the temporary directory's absolute path. Under a policy
 granting only a subfolder of the working directory, an SVG embedding a picture beside that subfolder
-is drawn without it, with an `svg-image-unresolved` note saying it was not drawn.
+is refused the same way, as `file-access-denied` naming no host path, because the working directory is
+not a granted location; the reference is not quietly left out of the picture.
+
+##### AgentKitToolsVisual-Diagram-RenderTool-ReferencesFollowTheLevel: References Are Held to the Grants and the Level
+
+**Test**: `ReferenceConfinement_Render_ReferenceInsideTheGrant_IsDrawn`
+
+**Test**: `ReferenceConfinement_Render_ReferenceOutsideEveryGrant_IsRefused`
+
+**Test**: `ReferenceConfinement_Render_LinkToOutsideTheGrant_IsRefusedAtLevels3And2AndFollowedAtLevel1`
+
+**Test**: `ReferenceConfinement_Render_LinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2`
+
+**Test**: `ReferenceConfinement_Render_AboveTheDocumentFolderUnderAnotherGrant_IsDrawn`
+
+**Test**: `ReferenceConfinement_Render_DenyPatternInsideTheGrant_IsRefused`
+
+**Test**: `ReferenceConfinement_Render_NetworkReference_IsNeverFetched`
+
+**Test**: `ReferenceConfinement_Render_FileUri_IsJudgedLikeAPath`
+
+Each is a theory over the formats that read a referenced file (an SVG picture, a PlantUML include, a Vega-Lite
+`data.url` and an OpenSCAD include) and over the two ways a document reaches the renderer, a file and inline source
+(the `file:` URI scenario varies only the way); the `inline` rows are this tool's evidence and the `file` rows are the
+evidence of *ImageViewTool Unit Verification Design*. A file beside the document inside the grant is drawn with no
+note; a reference outside every grant, by a parent-folder step or by absolute path, is refused as a file-access
+failure; a reference through a link to an outside location is refused at levels 3 and 2 although its written path
+lies inside the grant, and followed at level 1; a reference through a link to another granted location is refused at
+level 3 and followed at level 2; a reference that climbs above the working directory is drawn when it lands under
+another grant; a file a deny pattern protects is refused at level 3 and at level 1 while an ordinary file beside it is
+drawn; a network reference is never fetched, shown by a listener that records no connection; and a `file:` URI is
+judged exactly as a path, refused outside the grant and drawn inside it. No refusal discloses a host path; the
+absolute-path spelling is the model's own, so only the excerpt of its source line that a failure quotes may repeat it.
 
 ##### AgentKitToolsVisual-Diagram-RenderTool-RefusesMalformedRequests: Malformed Requests Are Refused
 

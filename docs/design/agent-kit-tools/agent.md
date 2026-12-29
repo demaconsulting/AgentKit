@@ -56,8 +56,8 @@ composition*, never from the parent's tool list.
 
 ### Design
 
-**Construction.** `AgentPack.CreateTools` receives the composition's policy, validates that no
-registered profile widens it, then calls `AgentRunTool.Create` with the policy, the profiles, the
+**Construction.** `AgentPack.CreateTools` receives the composition's policy, validates that every
+registered profile can narrow it, then calls `AgentRunTool.Create` with the policy, the profiles, the
 runner and the child-composition seam. There is no other construction path, no setter and no
 default policy, so an unguarded run tool is unrepresentable rather than merely discouraged.
 
@@ -76,22 +76,31 @@ produces a child with no such tool, silently and by construction. A profile with
 list is a legitimate profile — a child that can only think and answer — and is not treated as a
 mistake.
 
-**A profile's grants may only narrow.** A profile that omits grants gives the child the parent's
-policy unchanged; a profile that states them is checked against the parent's policy in
-`AgentPack.CreateTools`, and a grant reaching outside what the parent holds — a location the
-parent cannot reach, a write where the parent has only a read, an unrestricted grant under a
-rooted parent, or a deny pattern the parent imposes and the profile drops — throws an
-`InvalidOperationException`. Checking at composition rather than at run time reports the mistake
-to the developer who wrote it rather than to a model that has no way to correct it.
+**A profile's grants, security level and access may only narrow.** A profile that states none of them gives the child
+the parent's policy unchanged. Otherwise the child's policy is `PathPolicy.Narrowed` from the parent's and **keeps the
+parent**: every read the child makes must pass the child's own grants and level and the parent's, each decided by the
+file system on the file opened (see *PathAccess Unit Design*). A grant outside the parent, or leading outside it through
+a link, therefore reaches nothing, and a deny pattern the parent imposes keeps withholding whether or not the profile
+repeats it; no comparison of grants or patterns exists to get wrong. `AgentPack.CreateTools` throws an
+`InvalidOperationException` for a profile that cannot narrow (a security level looser than the parent's, a write cap
+where the parent cannot write, grants and a contained level that do not go together under a level-1 parent) and, at the
+application's own composition, for a grant location that exists and that the parent's own access refuses: the probe
+reports the mistake where it was made, and is advisory, because the per-call decision is the security check. The level a
+child reads under is the profile's `Security` or, when it states none, the parent's own: level 3 may follow level 2 or 1
+and level 2 may follow level 1, never the reverse, and a hard-link or reduced-guarantee opt-in the parent did not set
+cannot be set. `Access = ReadOnly` caps the whole child at read-only, which is how a child of a level-1 parent keeps the
+parent's reach without its ability to write. A profile can no longer state an unrestricted grant, because that grant is
+not public; under a level-1 parent, which has no roots, a profile states grants and a contained level together or
+neither. Checking at composition rather than at run time reports the mistake to the developer who wrote it rather than
+to a model that has no way to correct it.
 
-**The rule is about the application's own composition, not about a child's.** A child holds a
-narrower policy by design, so a sibling profile whose grants that narrower policy no longer covers
-is not a configuration error — the application's registration was already judged against the
-policy the application configured. Each child therefore carries only the registered profiles its
-own policy still covers, and a model naming one of the others receives the ordinary
-unknown-profile refusal. Re-imposing the developer-error rule on a child would make delegating to
-the narrowest profile fail as soon as any sibling stated wider grants, which is exactly the case
-narrowing exists to serve.
+**The rule is about the application's own composition, not about a child's.** A child holds a narrower policy by design,
+so a sibling profile that narrower policy can no longer be narrowed by (a looser security level, say) is not a
+configuration error — the application's registration was already judged against the policy the application configured.
+Each child therefore carries only the registered profiles its own policy can still be narrowed by, and a model naming
+one of the others receives the ordinary unknown-profile refusal. Re-imposing the developer-error rule on a child would
+make delegating to the narrowest profile fail as soon as any sibling stated what the child no longer allows, which is
+exactly the case narrowing exists to serve. A sibling whose grants lie wider than the child is offered and is inert.
 
 **Delegation is gated on the host's capability.** `AgentPack` declares
 `HostCapabilities.Delegation`, so a host that has not declared it receives none of the family's

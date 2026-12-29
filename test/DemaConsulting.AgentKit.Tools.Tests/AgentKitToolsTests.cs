@@ -23,7 +23,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_EmptyBuilder_ContributesNoTools()
     {
         // Arrange: a policy governing an otherwise empty composition
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
 
         // Act: build the tool list before any family has been attached
         var tools = new ToolPackBuilder(policy).Build();
@@ -40,7 +40,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_TextFilePack_ContributesTheTextFileFamily()
     {
         // Arrange: a policy governing a composition with the text file family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new TextFilePack());
 
         // Act: build the tool list
@@ -70,7 +70,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_FilePack_ContributesTheFileFamily()
     {
         // Arrange: a policy governing a composition with the file family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new FilePack());
 
         // Act: build the tool list
@@ -99,7 +99,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_MarkdownPack_ContributesTheMarkdownFamily()
     {
         // Arrange: a policy governing a composition with the markdown family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new MarkdownPack());
 
         // Act: build the tool list
@@ -120,7 +120,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_MemoryPack_ContributesTheMemoryFamily()
     {
         // Arrange: a policy governing a composition with the memory family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .Add(new MemoryPack(new Memory.StubEmbeddingGenerator()));
 
@@ -141,7 +141,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_TodoPack_ContributesTheTodoFamily()
     {
         // Arrange: a policy governing a composition with the todo family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy).Add(new TodoPack());
 
         // Act: build the tool list
@@ -161,7 +161,7 @@ public class AgentKitToolsTests
     public void AgentKitTools_SystemComposition_AgentPack_ContributesTheAgentFamily()
     {
         // Arrange: a delegating host governing a composition with the agent family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Delegation)
             .Add(new AgentPack([], (_, _) => Task.FromResult<string?>("done"), []));
@@ -184,7 +184,7 @@ public class AgentKitToolsTests
     {
         // Arrange: a host that declares no capability, governing a composition with the agent
         // family attached
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var builder = new ToolPackBuilder(policy)
             .Add(new AgentPack([], (_, _) => Task.FromResult<string?>("done"), []));
 
@@ -215,7 +215,7 @@ public class AgentKitToolsTests
     {
         // Arrange: every grant is read-only, and a host granting every capability so that nothing
         // is withheld by the capability gate and the policy is the only filter in play
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadOnly)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadOnly);
         var builder = new ToolPackBuilder(policy)
             .WithHostCapabilities(HostCapabilities.Vision | HostCapabilities.Delegation)
             .Add(new TextFilePack())
@@ -401,7 +401,7 @@ public class AgentKitToolsTests
     {
         // Arrange: a parent carrying the todo family and the agent family, and a child profile
         // carrying the todo family too
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var profile = new AgentProfile(
             "worker",
             "You do one job and track it.",
@@ -518,10 +518,10 @@ public class AgentKitToolsTests
     public async Task AgentKitTools_SystemComposition_DelegatedAgentOversizedAnswer_IsRetainedByTheParent()
     {
         // Arrange: a parent retaining large outputs, and children composed with retention too
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters));
         var profile = new AgentProfile("worker", "You work.", ["todo_list"]);
         IReadOnlyList<AIFunction>? childTools = null;
         Func<ChildAgentRequest, CancellationToken, Task<string?>> runner = (request, _) =>

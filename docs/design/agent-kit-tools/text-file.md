@@ -9,7 +9,9 @@ agent policy-governed searching, reading and editing of the contents of text fil
 
 The subsystem's responsibility is to turn content operations on text files into tools that an agent
 can be handed safely. It owns no containment logic of its own — every decision about whether a path
-may be read or written is made by the `PathPolicy` the composing application supplies — and its own
+may be read or written is made by the `PathPolicy` the composing application supplies, and the three
+tools that read a file open it through the policy's per-call `PathAccess`, so the file system confines the file
+actually opened — and its own
 design is therefore about the things a tool must get right *around* that decision: constructing
 tools so an unguarded one cannot exist, returning refusals instead of throwing, keeping host layout
 out of model-facing output, and honoring the ceilings the policy carries instead of quietly
@@ -55,16 +57,15 @@ from collision.
 | `TextFilePack` | Outbound | AgentKitCore `IToolPack` | Prefix `text_file`; no capability |
 | `TextFile*Tool.ToolName` | Outbound | `string` constant | The name each tool is published under |
 | `TextFileLineBuffers` | Internal | Named text slot store | One instance per tool composition |
-| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction |
-| File system | Inbound | Base Class Library file APIs | Reached only where policy permits |
+| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction; `Open` per read |
+| File system | Inbound | BCL; the `PathAccess` scope | Reads through `PathAccess`; writes lexical |
 
-The subsystem consumes `PathPolicy`, `ToolLimits`, `ToolResult`, `GuardedToolFactory`, `IToolPack`
-and `HostCapabilities` from AgentKitCore, and `AIFunction` from
-`Microsoft.Extensions.AI.Abstractions` reached through Core. For the one redirect a binary file's
-type earns it names `image_read` — the only redirect the subsystem still offers, because it states
-what the file is — holding that name and the image family's extension set as literals, because the
-image family ships in the separate AgentKitToolsVisual package this one does not depend on. It
-exposes no content model another package depends on.
+The subsystem consumes `PathPolicy`, `PathAccess`, `PathFile`, `PathRefusal`, `ToolLimits`, `ToolResult`,
+`GuardedToolFactory`, `IToolPack` and `HostCapabilities` from AgentKitCore, and `AIFunction` from
+`Microsoft.Extensions.AI.Abstractions` reached through Core. For the one redirect a binary file's type earns it names
+`image_read` — the only redirect the subsystem still offers, because it states what the file is — holding that name and
+the image family's extension set as literals, because the image family ships in the separate AgentKitToolsVisual package
+this one does not depend on. It exposes no content model another package depends on.
 
 ### Design
 
@@ -103,16 +104,27 @@ numbers is the same line the cut tool removes and the paste tool restores. `Text
 the one place the family decides whether a permitted file is text at all, sniffing a leading window
 for a recognized byte-order mark or valid UTF-8 so that binary content is refused before anything
 tries to decode it as text — read and search refuse it so they never surface garbled text, and write
-refuses it because content that cannot be captured for recovery must not be destroyed. Both are
+refuses it because content that cannot be captured for recovery must not be destroyed. It sniffs either a path
+(for the write side) or an already-open, seekable stream, which it leaves positioned at its start (for the read
+side, whose file `PathAccess` opened). Both are
 `internal static` and hold no state; neither is a modeled unit,
 because each exists only so that several tools of this family reach one decision rather than eight.
 
-**One decision per operation.** Search, read and copy consult the read decision. Create, write,
-replace, cut and paste consult the write decision. A copy mutates nothing, so it does to the source
+**One decision per operation.** Search, read and copy consult the read decision, which for a file a tool
+opens is the policy's lexical check followed by the file system's confinement of the file actually opened
+(`PathAccess.TryOpenRead`, at the policy's security level: links, hard links and protected names are refused
+there, with a message that says how to resolve it). Create, write,
+replace, cut and paste consult the lexical write decision alone: the write side keeps its own link and subtree
+guards until a following release, so a link inside a write grant is not yet confined for writing by the level.
+A copy mutates nothing, so it does to the source
 exactly what read does and consults the read decision — the deliberate inverse of cut's write
 decision, which permits a copy from a read-only grant. Nothing in the subsystem combines read and
 write or re-implements either decision. This is what makes an operator's read-wide, write-narrow
 configuration real rather than decorative.
+
+**A read under reduced guarantees says so.** When the host accepted a location with weaker guarantees
+(`PathSecurity.AcceptReducedGuarantees`), read and search append one fixed note line to a result read from such a
+location, so the model and the host can weigh it.
 
 **Navigation is by line number; editing in place is by content.** Search reports `path:line:content`,
 read returns a `path lines A-B of N` header plus numbered body lines, and cut removes a numbered line

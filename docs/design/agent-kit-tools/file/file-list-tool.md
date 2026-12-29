@@ -53,25 +53,31 @@ governed by the supplied policy for the rest of its life.
 
 1. The pattern is normalized. Null, empty or whitespace becomes `*`; a bare `**` also becomes `*`;
    a leading `**/` is stripped; any remaining directory portion is discarded so the final file-name
-   portion is used by policy enumeration.
-2. An omitted directory is a discovery request. Each discovery root from the policy is listed under
+   portion is used by the access's enumeration.
+2. `policy.Open()` creates the call's `PathAccess`, which every listing below draws from, so the security level
+   (links are never entered), the grants and the deny patterns all apply.
+3. An omitted directory is a discovery request. Each discovery root from the policy is listed under
    its absolute header.
-3. A named directory is resolved with `policy.TryResolveRead`. A refusal is returned as
-   `PathNotPermitted`.
-4. The named directory is listed under the working-directory anchor when the request was relative and
+4. A named directory is resolved with `policy.TryResolveRead`. A refusal is returned as
+   `PathNotPermitted`. The directory is then probed with `access.TryOpenRead`: a refusal of kind `Denied`
+   (a link at level 3, a link leading outside the grants at level 2) is returned with the access's message,
+   which states how to resolve it, instead of being listed as empty; a directory is "not a file", so
+   that refusal kind is the ordinary case and not a failure, and a missing directory lists as empty as before.
+5. The named directory is listed under the working-directory anchor when the request was relative and
    the policy can emit relative names; otherwise it is listed under its resolved absolute header.
-5. An empty named-directory result returns `No files matched.`.
-6. A result over `MaxResultCharacters` is returned as `ToolResult.Oversized(text, message)`.
+6. An empty named-directory result returns `No files matched.`.
+7. A result over `MaxResultCharacters` is returned as `ToolResult.Oversized(text, message)`.
    Without retention of large outputs the model receives exactly `ResourceTooLarge`, naming the
    ceiling as a plain fact and prescribing no remedy; with it, the whole listing is retained and
    previewed (see *ToolOutputSpill Unit Design*).
-7. Otherwise the listing is returned as text.
+8. Otherwise the listing is returned as text.
 
-##### ListEveryLocation(PathPolicy policy, string pattern)
+##### ListEveryLocation(PathPolicy policy, PathAccess access, string pattern)
 
 Builds a discovery listing. Every permitted location is represented, including an empty one. An empty
 read-write location emits `(no files - read-write)`; an empty read-only location emits
-`(no files - read-only)`. This prevents a model from assuming the working directory is the only
+`(no files - read-only)` (the write-marker question is the lexical `TryResolveWrite`, the write side's decision).
+This prevents a model from assuming the working directory is the only
 usable location.
 
 ##### ListOneDirectory(...)
@@ -81,22 +87,25 @@ chosen header. Separators are normalized to forward slash so output is stable ac
 
 #### Error Handling
 
-A refused named directory is returned as a policy denial. Empty listings are not errors; they are
+A refused named directory is returned as a policy denial, worded by the access when the file system caused it.
+Empty listings are not errors; they are
 facts returned as text. An oversized listing is refused rather than truncated, because truncation
 would hide files the model would then never ask for.
 
 The unit does not catch file-system exceptions directly during enumeration because enumeration is
-owned by `PathPolicy.EnumerateFiles`. A null policy at construction raises `ArgumentNullException` as
-a composing-application error.
+owned by `PathAccess.EnumerateFiles`, which never throws for a path or file system reason. A null policy at
+construction raises `ArgumentNullException` as a composing-application error.
 
-**Enumeration is a policy call.** The unit never enumerates recursively through `Directory` itself.
-That keeps files outside the grants from leaking as listed names.
+**Enumeration is an access call.** The unit never enumerates recursively through `Directory` itself.
+That keeps files outside the grants from leaking as listed names, and a listing never enters a link. One
+case is stated rather than hidden: a hard-linked file is listed and is refused when read (levels 2 and 3
+without `PathSecurity.AllowHardLinks`), because the listing does not open a handle per file.
 
 #### Dependencies
 
-`PathPolicy` and `ToolLimits` for enumeration, dialect and ceilings; `ToolResult` for results; and
-`GuardedToolFactory` for construction. From the Base Class Library it uses `Path`, ordering and
-string helpers. `AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the constructed tool
+`PathPolicy` (through its per-call `PathAccess` and `PathRefusal`) and `ToolLimits` for enumeration, dialect and
+ceilings; `ToolResult` for results; and `GuardedToolFactory` for construction. From the Base Class Library it uses
+`Path`, ordering and string helpers. `AIFunction`, from `Microsoft.Extensions.AI.Abstractions`, is the constructed tool
 type.
 
 #### Callers

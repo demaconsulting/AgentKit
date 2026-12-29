@@ -13,6 +13,16 @@ package OtsDependencies {
         }
     }
 
+    part def FileScope {
+        doc /* OTS: DemaConsulting.FileScope, the file-scope library that opens, lists and resolves files under a set of roots and a link mode, judging the file actually opened (links, hard links, reduced guarantees), compares file identity, and resolves the files a document references. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/filescope.md");
+            verificationFiles = ("docs/verification/ots/filescope.md");
+            requirementFiles = ("docs/reqstream/ots/filescope.yaml");
+        }
+    }
+
     part def HelpCards {
         doc /* OTS: DemaConsulting.HelpCards (through DemaConsulting.CanvasNet.Viewer), the help-card engine that filters, finds and renders the CanvasNet Viewer's drawing help. */
 

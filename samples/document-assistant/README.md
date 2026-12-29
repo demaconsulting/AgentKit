@@ -123,8 +123,10 @@ express:
   resolves against the workspace; an absolute or `..`-escaping path resolves to a location the policy
   refuses. A write is permitted only where a `ReadWrite` grant covers it, so a read-only workspace is
   genuinely unmodifiable no matter how the request is phrased.
-- Containment resolves symbolic links and junctions at every path component, so a path that merely
-  looks contained cannot reach outside the locations you granted.
+- Reads are confined by the policy's security level: by default containment refuses symbolic links and
+  junctions at every path component, so a path that merely looks contained cannot reach outside the
+  locations you granted. A granted location must exist when a tool reads it. The write tools still
+  decide lexically in this release.
 - A refusal is a returned value with useful guidance, not a crash: the agent's turn continues, the
   refusal echoes what was asked, states how it was interpreted when a relative path was joined, and
   lists every permitted location with its access level.

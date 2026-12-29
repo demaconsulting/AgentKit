@@ -55,7 +55,9 @@ System tests reside in `AgentKitCoreTests.cs`, `AgentKitSessionsTests.cs`,
   promotion scenario uses a scripted `IChatClient` that contacts nothing; see
   *ImagePromotingChatClient Unit Verification Design* for why a real provider would not observe
   the behavior under test
-- **File system**: The path-containment scenarios require a writable temporary directory. The
+- **File system**: The path-containment scenarios require a writable temporary directory. The link scenarios also need
+  a machine that can create the link kind under test (a junction or symbolic link, a file symbolic link and a hard
+  link); a kind it cannot create skips the test unless `FILESCOPE_REQUIRE_LINKS=1`, which CI sets. The
   session scenarios need none; transcripts and provider sessions are held in memory
 - **Models**: None; consolidation is performed by deterministic summarizer fakes
 - **Isolation**: Each test method constructs its own policy, tool, temporary directory tree, or
@@ -67,7 +69,9 @@ The path-containment scenarios touch one external interface — the host file sy
 deliberately **not** simulated. The decision under verification is made about real paths and the
 listing it filters comes from the real operating system, so a simulated file system would verify
 the simulation rather than the control. Each scenario instead creates a disposable temporary tree
-and removes it afterwards.
+and removes it afterwards. The single exception is a network share, a FAT file system or a file system
+not known to be local, which no test machine can provide: those are exercised only through the
+scope-factory seam described in *PathAccess Unit Verification Design*.
 
 ## System-Level Test Scenarios
 
@@ -84,23 +88,42 @@ handed back, and that a reason is supplied.
 
 **Test**: `AgentKitCore_SystemPathContainment_Enumeration_ListsOnlyPermittedFiles`
 
-Verifies at the system boundary that a listing of the permitted location reports the files it
+Verifies at the system boundary that a listing of the permitted location, opened through the public
+`PathPolicy.Open` and `PathAccess.EnumerateFiles`, reports the files it
 contains and does not reach into a sibling directory outside it. Places one file inside the
 permitted location and one in a sibling directory, and lists the permitted location through the
 public API. Asserts the contained file appears and the sibling file does not. The scenario states
 the containment boundary of a listing only; the narrower guarantee that a file **inside** the
 permitted location which a read would refuse is also excluded is pinned by
-`PathPolicy_EnumerateFiles_DeniedPatternFile_IsNotListed`, described in *PathPolicy Unit
+`PathAccess_EnumerateFiles_PermittedFiles_AreListedAndProtectedOnesAreNot`, described in *PathAccess Unit
 Verification Design*, because a sibling directory is never walked and so cannot exercise the
 per-candidate decision.
+
+### Path Containment: Links Follow the Security Level
+
+**Test**: `PathAccess_TryOpenRead_FolderLinkToAnotherGrant_IsRefusedAtLevel3AndFollowedAtLevel2`
+
+Verifies that a link inside a granted location is judged by the file system and by the policy's security level, not
+by the text of the path. The system tests do not build a link themselves: the property is established by the unit
+scenarios of *PathAccess Unit Verification Design*, which run against a real file system with real links and are
+named here as the evidence for the system requirement. A link to another granted location is refused at level 3 and
+followed at level 2 with the path reported as written, a link leading outside every grant is refused at levels 3 and
+2 and followed only at level 1 (`PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2` and
+`PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsFollowedAtLevel1`), a hard-linked file is refused unless allowed
+(`PathAccess_TryOpenRead_HardLinkedFile_IsRefusedUnlessAllowed`), and a listing never enters a link
+(`PathAccess_EnumerateFiles_FolderLink_IsNeverEntered`). A link kind the machine cannot create skips the test unless
+`FILESCOPE_REQUIRE_LINKS=1`, which CI sets, so a skipped control is never reported as covered.
 
 ### Path Policy: Reading Widely While Writing Narrowly
 
 **Test**: `AgentKitCore_SystemPathPolicy_ReadWideWriteNarrow_AllowsReadDeniesWrite`
 
-Verifies that read access and write access are independent. Configures unrestricted reads with
-writes confined to one location, then reads and attempts to write the same location outside it.
-Asserts the read is permitted and the write is refused.
+Verifies that read access and write access are independent. Configures a read-only grant over the whole fixture
+(the parent of the working directory) with writes confined to one location by a read-write grant, then reads
+and attempts to write the same location outside the read-write grant.
+Asserts the read is permitted and the write is refused. A policy is at one security level, so reading widely at level 1
+(`PathPolicy.Unrestricted`) and writing narrowly in the same policy is no longer a composition; the grants of one
+rooted policy provide it. Writes are decided lexically in this release.
 
 ### Path Policy: A Denied Path Returns a Denial Without Throwing
 
@@ -476,10 +499,11 @@ the session was disposed.
 
 ## Acceptance Criteria
 
-A system-level test run passes when all forty-three scenarios above pass without error or exception
+A system-level test run passes when all forty-four scenarios above pass without error or exception
 beyond those explicitly asserted. Any unexpected exception, wrong exception type, wrong return
 value, permitted path that should have been refused, relative path resolved against the process
-working directory, escaped file appearing in a listing, denial message that fails to echo the
+working directory, escaped file appearing in a listing, link followed that the security level
+forbids or refused that it permits, denial message that fails to echo the
 request, name the permitted locations, or otherwise offer a way forward, tool
 result arriving as serialized JSON rather than as the content the tool produced, tool-returned
 image failing to reach the provider, or tool offered

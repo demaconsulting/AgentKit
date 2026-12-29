@@ -3,11 +3,11 @@ using System.Globalization;
 using System.Text;
 using DemaConsulting.CanvasNet.Canvas;
 using DemaConsulting.CanvasNet.Codecs;
-using DemaConsulting.CanvasNet.Files;
 using DemaConsulting.CanvasNet.ImageSources;
 using DemaConsulting.CanvasNet.Positions;
 using DemaConsulting.CanvasNet.Viewer;
 using DemaConsulting.CanvasNet.Viewer.Imaging;
+using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Tools.Visual.Rendering;
 
@@ -241,12 +241,6 @@ internal sealed class VisualRenderer
     {
         ArgumentNullException.ThrowIfNull(formats);
 
-        var refuseAll = FileAccessPolicy.Combine(
-            FileAccessPolicy.NoSymlinks,
-            FileAccessPolicy.FromDelegate(
-                VisualAccess.DelegateName,
-                _ => FileAccessDecision.Deny(VisualAccess.OutsideReason, VisualAccess.OutsideHint)));
-
         foreach (var format in formats.Distinct(StringComparer.OrdinalIgnoreCase).ToList())
         {
             if (!WarmUpSamples.TryGetValue(format, out var sample))
@@ -254,12 +248,12 @@ internal sealed class VisualRenderer
                 continue;
             }
 
+            // No resolver: the sample references nothing, and no file of the file system is read.
             _ = await RenderAsync(
                     new RenderRequest
                     {
                         Content = Encoding.UTF8.GetBytes(sample.Source),
                         FileName = sample.FileName,
-                        Access = refuseAll,
                         Limits = DemaConsulting.AgentKit.Core.ToolLimits.Default
                     },
                     cancellationToken)
@@ -371,13 +365,14 @@ internal sealed class VisualRenderer
             MaxDecodedPixels = request.Limits.MaxImagePixels,
             Scad = new ScadViewOptions { MaxTriangles = Options.ScadMaxTriangles },
             Positions = request.Describe ? PositionSelection.All : null,
-            Folder = request.Folder,
-            FileAccess = request.Access,
+            Resources = request.Resources,
             CancellationToken = cancellationToken
         };
 
+        // The file is named by a logical location, so its own links resolve against its folder
+        // through the resolver, and the file system is read only as the resolver permits.
         using var content = new MemoryStream(request.Content, writable: false);
-        return CanvasNetViewer.Render(content, request.FileName, options);
+        return CanvasNetViewer.Render(content, ContentLocation.Parse(request.FileName), options);
     }
 
     /// <summary>

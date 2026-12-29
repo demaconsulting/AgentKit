@@ -48,6 +48,64 @@ sections:
                 tests:
                   - ImageViewTool_View_PathOutsideThePolicy_IsRefusedBeforeAnyRead
 
+              - id: AgentKitToolsVisual-Image-ViewTool-LinkConfinement
+                title: >-
+                  The view tool shall draw the file it is asked to draw only when it lies under a
+                  granted location at the policy's security level, refusing a link that level does
+                  not follow and a hard-linked file unless the policy allows it, and drawing an
+                  ordinary file at every level unchanged.
+                tags: [security]
+                justification: |
+                  A link inside a granted location can lead anywhere, and a model that can create
+                  files can make one, so judging the path as written cannot keep a drawing inside
+                  what the operator granted. The tool opens the file under the policy's level, the
+                  one the text tools read under: level 3 refuses every link, level 2 follows a link
+                  only to another granted location, level 1 follows it, and a hard-linked file is
+                  refused unless the host allowed it. The refusal states how to resolve it and
+                  discloses no host path.
+                tests:
+                  - ImageInput_Open_PlainPath_IsReadAtEveryLevel
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - ImageInput_Open_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - ImageInput_Open_FolderLinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ImageInput_Open_FileSymlink_IsRefusedAtLevel3
+                  - ImageInput_Open_HardLinkedFile_IsRefusedUnlessAllowed
+
+              - id: AgentKitToolsVisual-Image-ViewTool-ReferencesFollowTheLevel
+                title: >-
+                  The view tool shall resolve the files a document it draws references - an embedded
+                  picture, an include, a data file, named as a path or a file URI - against the
+                  document's own folder under the grants, the security level and the denied patterns
+                  of the policy, refusing a reference that lies outside every grant, that reaches
+                  outside through a link the level does not follow, or that a denied pattern
+                  excludes, allowing one that climbs above the document's folder and lands under
+                  another grant, keeping the diagnostic code of each refusal, disclosing no host
+                  path, and fetching nothing from the network.
+                tags: [security]
+                justification: |
+                  A document names other files, and a library the tool calls opens them, so each is
+                  a read by the agent that no tool argument names. A model that may read one folder
+                  must not be able to draw a file from anywhere on the host by writing an SVG that
+                  embeds it, or a diagram that includes it, and a link must be a boundary for a
+                  reference as it is for a direct read. A reference is resolved against the
+                  document's own folder, as a person writing it would expect, and is held to every
+                  grant rather than only the one the document sits in. A network reference is never
+                  fetched, because a render must not become a way to reach other hosts or to leak a
+                  document's content in a request.
+                children:
+                  - AgentKit-OTS-FileScope-ResolverReferences
+                  - AgentKit-OTS-CanvasNet-NoNetwork
+                tests:
+                  - ReferenceConfinement_Render_ReferenceInsideTheGrant_IsDrawn
+                  - ReferenceConfinement_Render_ReferenceOutsideEveryGrant_IsRefused
+                  - ReferenceConfinement_Render_LinkToOutsideTheGrant_IsRefusedAtLevels3And2AndFollowedAtLevel1
+                  - ReferenceConfinement_Render_LinkToAGrantedLocation_IsRefusedAtLevel3AndFollowedAtLevel2
+                  - ReferenceConfinement_Render_AboveTheDocumentFolderUnderAnotherGrant_IsDrawn
+                  - ReferenceConfinement_Render_DenyPatternInsideTheGrant_IsRefused
+                  - ReferenceConfinement_Render_FileUri_IsJudgedLikeAPath
+                  - ReferenceConfinement_Render_NetworkReference_IsNeverFetched
+                  - ReferenceConfinement_View_DocumentInASubfolder_ResolvesAgainstItsFolder
+
               - id: AgentKitToolsVisual-Image-ViewTool-DrawsEachFormat
                 title: >-
                   The view tool shall draw an SVG, a PDF, a PPTX slide, a VSDX page, a Mermaid,

@@ -848,6 +848,9 @@ form the `CopilotCli` unit.
 - **Microsoft.Extensions.AI.Abstractions** — supplies `AIFunction`, the content types the agent maps
   events onto and reads input from, and `UsageDetails`; reached transitively; see
   *Microsoft.Extensions.AI.Abstractions Design*.
+- **FileScope** — supplies the trusted file scope `CopilotSignIn` compares `COPILOT_HOME` with the data directory and
+  reads the Copilot CLI's `config.json` through, by file identity rather than by spelling; reached transitively
+  through AgentKitCore; see *FileScope Design*.
 
 ## Risk Control Measures
 

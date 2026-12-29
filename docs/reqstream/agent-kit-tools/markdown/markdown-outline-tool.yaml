@@ -113,3 +113,26 @@ sections:
                   page; retaining it indented keeps every section reachable a page at a time.
                 tests:
                   - MarkdownOutlineTool_Outline_OutlineBeyondTheResultCeilingWithRetention_IsRetainedIndented
+
+              - id: AgentKitTools-Markdown-OutlineTool-LinkConfinement
+                title: >-
+                  The outline tool shall outline a document only when it lies under a granted
+                  location at the policy's security level, refusing a link that level does not
+                  follow, a hard-linked file unless the policy allows it, and a file whose real name
+                  carries a denied pattern, and outlining an ordinary file at every level unchanged.
+                tags: [security]
+                justification: |
+                  Outlining reads a document's headings, so a link out of a granted location would
+                  disclose the structure of a file the operator never granted, and the line ranges
+                  it reports invite a read of it. The tool outlines only what the file system opened
+                  under the policy's level, and a refusal states how to resolve it without a host
+                  path.
+                tests:
+                  - MarkdownOutlineTool_Outline_PlainPath_OutlinesAtEveryLevel
+                  - MarkdownOutlineTool_Outline_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
+                  - MarkdownOutlineTool_Outline_FolderLinkOutsideTheGrant_IsFollowedAtLevel1
+                  - MarkdownOutlineTool_Outline_FolderLinkToAGrantedLocation_IsRefusedAtLevel3
+                  - MarkdownOutlineTool_Outline_FolderLinkToAGrantedLocation_IsFollowedAtLevel2
+                  - MarkdownOutlineTool_Outline_FileSymbolicLink_IsRefusedAtLevel3
+                  - MarkdownOutlineTool_Outline_HardLinkedFile_IsRefusedByDefaultAndOutlinedWhenAllowed
+                  - MarkdownOutlineTool_Outline_LinkToADeniedRealName_IsRefusedAtLevel2

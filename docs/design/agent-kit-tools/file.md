@@ -10,7 +10,10 @@ moving and recursive deletion of the directories that hold them.
 
 The subsystem's responsibility is to turn file-entity operations into tools that an agent can be
 handed safely. It owns no containment logic of its own — every decision about whether an endpoint may
-be read or written is made by the `PathPolicy` the composing application supplies — and its design is
+be read or written is made by the `PathPolicy` the composing application supplies (listing opens the policy's
+per-call `PathAccess`, so the file system confines what is listed, and the source `file_copy` reads; the write-side
+tools, including the destination of `file_copy`, keep their own link guards
+until a following release) — and its design is
 therefore about making each operation use the right decision, refuse unsafe side effects, and return
 model-actionable denials instead of throwing.
 
@@ -57,8 +60,8 @@ that claims its family prefix.
 | -------------------- | --------- | ---------------------------- | ------------------------------------- |
 | `FilePack` | Outbound | AgentKitCore `IToolPack` | Prefix `file`; no capability |
 | `File*Tool.ToolName` | Outbound | `string` constant | The name each tool is published under |
-| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction |
-| File system | Inbound | Base Class Library file APIs | Reached only where policy permits |
+| `PathPolicy` | Inbound | AgentKitCore policy object | Supplied at construction; `Open` per read |
+| File system | Inbound | BCL; the `PathAccess` scope | Listing through `PathAccess`; writes lexical |
 
 The subsystem consumes `PathPolicy`, `ToolLimits`, `ToolResult`, `GuardedToolFactory`, `IToolPack`
 and `HostCapabilities` from AgentKitCore, and `AIFunction` from
@@ -88,14 +91,17 @@ to annotate a listed root as writable. The surviving tool keeps its place, so a 
 family shortened, never rearranged. See *Policy-derived publication* in the system design for the
 rule and the whole-family table.
 
-**Endpoint decisions match the side effect.** Listing and a copy source use the read decision. A copy
-destination uses the write decision. Move source, move destination, delete path, directory creation,
+**Endpoint decisions match the side effect.** Listing and a copy source use the read decision, the copy source
+through the per-call `PathAccess` so a link the level refuses is never copied. A copy
+destination uses the write decision, and a destination that is itself a link is refused until the write side is
+confined. Move source, move destination, delete path, directory creation,
 both directory-move endpoints and the directory-removal path all use the write decision because
 those operations change or remove the named endpoint. Nothing in the subsystem
 combines decisions or treats a readable path as writable.
 
 **List is discovery.** `file_list` replaces the old text-file listing operation and lists files of
-any type. It enumerates only through `PathPolicy.EnumerateFiles`, groups names under absolute
+any type. It enumerates only through `PathAccess.EnumerateFiles` (the per-call access the policy opens, which
+never enters a link and applies the policy's security level), groups names under absolute
 location headers, includes empty discovery roots with an access-level marker, and mirrors the
 caller's dialect so names can be handed back to sibling tools.
 
@@ -133,8 +139,9 @@ it as the boundary would stop the walk below a link the request actually travers
 narrowing of what a caller may
 spell, and it is applied **only** where the blast radius is a whole tree. `file_create_directory`
 deliberately does not carry it, because creating through a link writes outside the grant but
-destroys nothing, and the rest of the library — `text_file_read` and every other path-taking tool
-— still resolves lexically, as the README describes.
+destroys nothing, and the write side of the library — every other write tool — still resolves lexically
+until a following release adopts the file system's confinement for writes (reads are already confined by
+the policy's security level, see *PathAccess Unit Design*).
 
 **The same two tools judge every entry the operation touches, not only the path they were
 named.** A grant permits a location and may exclude names within it: `PathRule.Allows` refuses a

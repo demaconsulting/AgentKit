@@ -17,12 +17,18 @@ The system consists of:
 
 - **RealPathResolver Unit**: Reports the absolute, normalized location of a path, with relative
   segments collapsed
-- **PathRule Unit**: One access grant — unrestricted or confined to a location — carrying an
-  access level and its own denied patterns
-- **PathPolicy Unit**: Holds the one working directory relative paths are anchored to and the
-  zero-or-more access grants that permit locations, keeping addressing and permission orthogonal,
-  and provides the single containment decision used by both direct access and directory
-  enumeration
+- **PathRule Unit**: One access grant — confined to a location — carrying an access level and its
+  own denied patterns; the level-1 policy holds an internal rule with no location
+- **PathSecurity Unit**: The one security level of a policy — how links are treated (three levels
+  chosen by one link mode), and whether hard-linked files and locations with weaker guarantees are
+  accepted — which a sub-agent inherits and may only tighten
+- **PathAccess Unit**: The read access of one tool call, which has the file system confine each
+  file a tool opens to the grants at the policy's level, words every refusal itself, and lists and
+  resolves document references through the same confinement
+- **PathPolicy Unit**: Holds the one working directory relative paths are anchored to, the
+  zero-or-more access grants that permit locations and the one security level, keeping addressing,
+  permission and traversal orthogonal, and provides the lexical decision on a path as written and the
+  per-call access through which reads are confined
 - **ToolLimits Unit**: Carries the ceilings a tool observes when reading, returning, decoding and
   attaching content
 - **ToolResult Unit**: Constructs the results a guarded tool returns to the model, and defines
@@ -99,12 +105,19 @@ The system consists of:
 - **ModelSettingsChatClient Unit**: The decorator that applies a selection to every `IChatClient`
   request without overriding what the caller set
 
-There are no subsystems. The three path-safety units form one collaboration:
+There are no subsystems. The five path-safety units form one collaboration:
 `PathPolicy` makes a relative request absolute against its `WorkingDirectory`, resolves the
-result through `RealPathResolver`, and then consults the applicable `PathRule` grants. Each
-rooted grant resolved its confined location through `RealPathResolver` when it was created, and
-each grant carries the access level that decides whether it can authorize a write as well as a
-read. `RealPathResolver` depends on nothing within the system, so the collaboration is acyclic.
+result through `RealPathResolver`, and then consults the applicable `PathRule` grants; that is
+the lexical decision, made on the path as written. Each rooted grant resolved its confined
+location through `RealPathResolver` when it was created, and each grant carries the access level
+that decides whether it can authorize a write as well as a read. A read does not stop there:
+`PathPolicy.Open` creates a `PathAccess` for the call, which runs that lexical decision first and
+then has the file system open the file under the policy's `PathSecurity` level, so a link or hard
+link the lexical decision cannot see is judged on the file actually opened. `PathSecurity` depends
+on nothing within the system. `PathPolicy` and `PathAccess` are the one deliberate pair of mutual
+references: the policy creates the access (a factory call) and the access calls back to the policy for
+the lexical decision, the grants and the description of a location; the access never changes the policy.
+The file system library that confines the open is an OTS item; see *FileScope Design*.
 
 The four tool-contract units form a second collaboration. A pack author composes a tool name
 through `ToolName` and hands it, with a delegate, to `GuardedToolFactory`, which validates the
@@ -446,9 +459,6 @@ The path-safety API:
   invalid path, and `IOException` when the platform cannot express the normalized result.
 - **AccessLevel.ReadOnly**, **AccessLevel.ReadWrite**: Permission levels a grant can carry.
   `ReadWrite` implies read; there is no write-only level.
-- **PathRule.Unrestricted(AccessLevel access, IEnumerable&lt;string&gt;? denyPatterns)**: Creates a
-  grant with no location constraint and the supplied access level. Throws `ArgumentException` for
-  a null or empty pattern.
 - **PathRule.ReadOnly(string root, IEnumerable&lt;string&gt;? denyPatterns)**: Creates a read-only
   grant confined to `root`, resolved to its real location. Throws `ArgumentNullException` for a
   null location and `ArgumentException` for an empty or invalid location or pattern.
@@ -456,19 +466,46 @@ The path-safety API:
   grant confined to `root`, resolved to its real location. Throws `ArgumentNullException` for a
   null location and `ArgumentException` for an empty or invalid location or pattern.
 - **PathRule.Access**, **PathRule.Root**, **PathRule.DenyPatterns**: Read-only properties
-  exposing the grant's access level, real confined location (or none), and denied patterns.
+  exposing the grant's access level, real confined location, and denied patterns.
 - **PathRule.Allows(string realPath)**: Returns whether an already-resolved location is
   permitted.
+- **PathSecurity**: A record of `LinkMode` (level: `Block` is level 3 and the default, `Within`
+  level 2, `Follow` level 1), `AllowHardLinks` and `AcceptReducedGuarantees` (both `false` by
+  default); `LinkMode` is the file-scope library's enumeration. `PathSecurity.Default` is the shared
+  default. `IsAtLeastAsStrictAs(PathSecurity other)` returns whether no setting is looser than the
+  same setting of `other`; throws `ArgumentNullException` for a null argument.
 - **PathPolicy(string workingDirectory, IEnumerable&lt;PathRule&gt; grants)**: Constructs a policy
-  with the library's documented resource ceilings. The working directory is required, is resolved
-  to its real location, and grants no permission by itself. Throws `ArgumentException` for a
-  missing or empty working directory and `ArgumentNullException` for a null grant collection or
-  entry.
+  with the library's documented resource ceilings at the default security level (3). The working
+  directory is required, is resolved to its real location, and grants no permission by itself.
+  Throws `ArgumentException` for a missing or empty working directory and `ArgumentNullException`
+  for a null grant collection or entry.
 - **PathPolicy(string workingDirectory, IEnumerable&lt;PathRule&gt; grants, ToolLimits limits)**:
   Constructs a policy with explicit resource ceilings. Grants may be empty, producing a valid
   policy that permits nothing. Throws `ArgumentException` for a missing or empty working
   directory and `ArgumentNullException` for a null grant collection, null grant entry, or null
   limits.
+- **PathPolicy(string workingDirectory, IEnumerable&lt;PathRule&gt; grants, ToolLimits limits,
+  PathSecurity security)**: Constructs a policy at level 3 or 2. Throws `ArgumentException` when
+  the security follows links (level 1 has no roots) and `ArgumentNullException` for a null
+  security.
+- **PathPolicy.Unrestricted(string workingDirectory, AccessLevel access, IEnumerable&lt;string&gt;?
+  denyPatterns, ToolLimits? limits)**: Creates a level-1 policy: no roots, links followed, the
+  access level read-only or read-write, the deny patterns narrowing. Throws `ArgumentException` for
+  a missing working directory or a null or empty pattern.
+- **PathPolicy.Security**: Read-only property exposing the policy's one security level.
+- **PathPolicy.Open(string? baseDirectory)**: Creates the `PathAccess` of one tool call; it never
+  throws for a path or file system reason, and the caller disposes it.
+- **PathAccess.TryOpenRead(string? path, out PathFile? file, out PathRefusal? refusal)**: Opens a
+  file for reading when the lexical decision and the file system under the policy's level both
+  permit it; otherwise returns a refusal in AgentKit's own words that states how to resolve it and
+  discloses no host absolute path. **PathAccess.EnumerateFiles(string? directory, string
+  searchPattern)** returns the absolute paths of the permitted files beneath a directory (never
+  entering a link; a refused directory yields nothing) and throws `ArgumentException` for a null or
+  empty pattern. **PathAccess.Resources** is the resolver a document renderer reads the files a
+  document references through. **PathAccess.Dispose()** releases the file scope.
+- **PathFile**: The opened file: `Path` (as spelled), `Stream` (readable, seekable), `Length`,
+  `ReducedGuarantees` and the fixed `ReducedGuaranteesNote`. **PathRefusal** (`Reason`, `Kind`,
+  `Message`, `ToResult`) and **PathRefusalKind** (`Denied`, `NotFound`, `NotAFile`) carry a refusal.
 - **PathPolicy.WorkingDirectory**, **PathPolicy.Grants**: Read-only properties exposing the real
   anchor for relative paths and the permitted locations. The two are orthogonal; a working
   directory is only permitted when the application also grants it.
@@ -477,17 +514,16 @@ The path-safety API:
   directory is itself permitted for reading, which helps decide whether tool output may be
   emitted relative to it.
 - **PathPolicy.TryResolveRead / TryResolveWrite(string? path, out string? realPath, out string?
-  denialMessage)**: Returns whether the access is permitted, with the real location on success
+  denialMessage)**: The lexical decision: returns whether the access is permitted on the path as
+  written, with the normalized location on success
   and a denial on refusal. A read consults any grant; a write consults only read-write grants. A
   relative path is interpreted against `WorkingDirectory`; an omitted, empty, whitespace or
   placeholder path denotes `WorkingDirectory` itself. A denial echoes the request, states the
   interpretation only when a relative request was joined to the working directory, and enumerates
   the permitted locations with their access levels, stating every location relative to the working
   directory so no host absolute path appears beyond the request the caller supplied (a grant with no
-  relative form, on another volume, is the one exception).
-- **PathPolicy.EnumerateFiles(string? directory, string searchPattern)**: Returns the real
-  locations of the permitted files beneath a directory, which is `WorkingDirectory` when no
-  directory is named.
+  relative form, on another volume, is the one exception). The read tools use it only as the first
+  check inside `PathAccess`; the write tools still decide with it alone.
 - **PathPolicy.DiscoveryRoots()**: Returns the distinct locations a discovery listing should
   enumerate, one per grant.
 - **PathPolicy.EmitRelative(string resultRealPath, string? callerInput)**: Returns whether a tool
@@ -500,21 +536,27 @@ The path-safety API:
 | --- | --- | --- | --- |
 | `RealPathResolver.Resolve` | Inbound/Outbound | Method call / `string` return | `path` non-null, non-empty |
 | `AccessLevel` | Outbound | Enum values | Read-only or read-write |
-| `PathRule.Unrestricted` | Inbound/Outbound | Factory call / `PathRule` | Access defined, patterns valid |
 | `PathRule.ReadOnly` | Inbound/Outbound | Factory call / `PathRule` | `root`, patterns non-empty |
 | `PathRule.ReadWrite` | Inbound/Outbound | Factory call / `PathRule` | `root`, patterns non-empty |
 | `PathRule.Access` | Outbound | `AccessLevel` property read | None; always succeeds |
 | `PathRule.Root` | Outbound | `string?` property read | None; always succeeds |
 | `PathRule.DenyPatterns` | Outbound | `IReadOnlyList<string>` read | None; always succeeds |
 | `PathRule.Allows` | Inbound/Outbound | Method call / `bool` return | Resolved, non-null, non-empty |
-| `new PathPolicy(...)` | Inbound | Constructor call | Anchor, grants, limits valid |
+| `PathSecurity` | Inbound/Outbound | Record / `LinkMode`, two flags | Level 1 only through `Unrestricted` |
+| `PathSecurity.IsAtLeastAsStrictAs` | Inbound/Outbound | Method call / `bool` return | Argument non-null |
+| `new PathPolicy(...)` | Inbound | Constructor call | Anchor, grants, limits, security valid |
+| `PathPolicy.Unrestricted` | Inbound/Outbound | Factory call / `PathPolicy` | Anchor non-empty, patterns valid |
 | `PathPolicy.WorkingDirectory` | Outbound | `string` property read | None; always succeeds |
 | `PathPolicy.Grants` | Outbound | `IReadOnlyList<PathRule>` read | None; always succeeds |
 | `PathPolicy.Limits` | Outbound | `ToolLimits` property read | None; always succeeds |
+| `PathPolicy.Security` | Outbound | `PathSecurity` property read | None; always succeeds |
 | `PathPolicy.WorkingDirectoryIsGranted` | Outbound | `bool` property read | None; always succeeds |
 | `PathPolicy.TryResolveRead` | Inbound/Outbound | Method call / `bool` and `out` | None; any path is answered |
 | `PathPolicy.TryResolveWrite` | Inbound/Outbound | Method call / `bool` and `out` | None; any path is answered |
-| `PathPolicy.EnumerateFiles` | Inbound/Outbound | Method call / `IEnumerable` | Pattern non-null, non-empty |
+| `PathPolicy.Open` | Inbound/Outbound | Method call / `PathAccess` | None; never throws for a path |
+| `PathAccess.TryOpenRead` | Inbound/Outbound | Method call / `bool`, file, refusal | None; any path is answered |
+| `PathAccess.EnumerateFiles` | Inbound/Outbound | Method call / `IEnumerable` | Pattern non-null, non-empty |
+| `PathAccess.Resources` | Outbound | `IResourceResolver` property read | None; always succeeds |
 | `PathPolicy.DiscoveryRoots` | Inbound/Outbound | Method call / list return | None; always succeeds |
 | `PathPolicy.EmitRelative` | Inbound/Outbound | Method call / `bool` return | Result non-null |
 | `PathPolicy.IsDiscoveryRequest` | Inbound/Outbound | Method call / `bool` return | None; always succeeds |
@@ -737,8 +779,17 @@ The system additionally exposes the model-selection API:
 
 ## Dependencies
 
-The AgentKit Core takes exactly one runtime NuGet dependency,
-`Microsoft.Extensions.AI.Abstractions`. It exists because a tool is an `AIFunction`, and
+The AgentKit Core takes two runtime NuGet dependencies,
+`Microsoft.Extensions.AI.Abstractions` and `DemaConsulting.FileScope`. `DemaConsulting.FileScope`
+exists because the boundary a link cannot cross has to be drawn by the file system on the file
+actually opened, which a package of path arithmetic cannot do; it provides the read-only file
+scope `PathAccess` opens files, lists folders and resolves document references through, at the level
+`PathSecurity` chooses. It carries no dependency of its own, and two of its types reach Core's public
+surface: `LinkMode`, the level of a `PathSecurity`, and `IResourceResolver`, the type of
+`PathAccess.Resources`. As a third-party published library it is an OTS item; its integration is
+recorded in *OTS Integration Design* (`docs/design/ots.md`) and its dedicated *FileScope Design*.
+
+`Microsoft.Extensions.AI.Abstractions` exists because a tool is an `AIFunction`, and
 `AIFunction` is the common currency across the GitHub Copilot SDK, the Microsoft Agent Framework
 and any `Microsoft.Extensions.AI` `IChatClient`. Depending on the abstractions package — rather
 than on any provider, runtime or agent loop — is what lets one guarded tool be offered to all of
@@ -764,21 +815,36 @@ derived from model output, which may be influenced by content the operator did n
 file locations an agent can reach must be bounded by the host rather than by the agent's own
 restraint.
 
-The measure is segregated into three units whose responsibilities do not overlap:
+The measure is segregated into five units whose responsibilities do not overlap:
 
 - **RealPathResolver** establishes *one spelling for a location*, making a path absolute and
-  collapsing relative segments, so that containment is a comparison between two values expressed
-  the same way. Links are not followed and not detected; containment rests on paths alone.
-  Isolating this keeps the normalization separately reviewable and separately testable.
+  collapsing relative segments, so that the lexical containment test is a comparison between two
+  values expressed the same way. It does not follow or detect links, and is not the boundary a link
+  cannot cross. Isolating this keeps the normalization separately reviewable and separately testable.
 - **PathRule** establishes *what a location grants*, carrying an access level that is permission
-  only: read-only or read-write. It has no addressing meaning and cannot silently change where a
-  relative path resolves.
-- **PathPolicy** makes *the single decision*, and both direct access and directory enumeration
-  are routed through it so that a listing can never advertise a file that access would refuse. It
-  also holds *the one location a relative request means*, so that a bare file name a model states
-  is made absolute against the working directory before the normalization and the containment
-  test are applied. That anchor grants no permission; the application grants it, or does not
-  grant it, exactly as it grants any other location.
+  only: read-only or read-write. It has no addressing meaning, says nothing about links, and cannot
+  silently change where a relative path resolves.
+- **PathSecurity** establishes *what a link may do*, as one setting of the whole policy so that no
+  grant and no tool can be looser than the policy: level 3 refuses links (the default), level 2
+  follows a link only to another granted location, level 1 trusts the file system. A sub-agent can
+  only be stricter. It decides nothing itself; it is the value the next unit hands to the file system.
+- **PathAccess** establishes *the file system's decision on the file actually opened*. A tool
+  receives a stream the file system has already confined, or a refusal, and makes no path decision of
+  its own, so a link, hard link or changed folder cannot carry a read outside the grants whatever the
+  lexical decision said. Its refusals are worded by AgentKit and never relay the library's text,
+  which embeds a host absolute path.
+- **PathPolicy** makes *the lexical decision* and holds *the one location a relative request means*,
+  so that a bare file name a model states is made absolute against the working directory before
+  the normalization and the containment test are applied. That anchor grants no permission; the
+  application grants it, or does not grant it, exactly as it grants any other location. Both direct
+  access and listing are routed through its decision, then through the file system's, so a listing
+  does not advertise a file a read would refuse for its path or its name. The one stated exception
+  is a hard-linked file, which is listed and refused when read.
+
+The write side is not yet part of this measure: write tools decide on the path as written and guard
+links with their own checks until the file system library's write support is adopted, so a link
+inside a read-write grant is not yet a boundary for writing. This is stated for users in the user
+guide.
 
 Three further properties are part of the control: a refused access is reported as a returned
 denial rather than an exception, so a refusal cannot terminate an agent's turn; that denial
@@ -850,8 +916,8 @@ is released, and the original failure is what the caller learns even when that r
 
 **Path containment path:**
 
-1. **Input**: A working directory, zero or more access grants and resource ceilings at policy
-   construction, then a requested path per access
+1. **Input**: A working directory, zero or more access grants, resource ceilings and a security
+   level at policy construction (a level-1 policy has no grants), then a requested path per access
 2. **Interpretation**: An omitted, empty, whitespace or placeholder request is read as denoting
    the working directory itself. Every relative request is made absolute against the working
    directory first — never against the location the host process happens to be running from — and
@@ -861,14 +927,21 @@ is released, and the original failure is what the caller learns even when that r
 3. **Resolution**: The now-absolute path is normalized, so that `.` and `..` segments are
    collapsed. This happens after step 2 so that
    a relative escape and an absolute one reach the same decision
-4. **Decision**: The real location is offered to every grant for a read, or only to read-write
+4. **Decision**: The normalized location is offered to every grant for a read, or only to read-write
    grants for a write. Each grant applies its denied patterns first and then its location
-   constraint
-5. **Output**: Either the real location the caller may act on, or a denial carrying the request,
-   any working-directory interpretation, and the permitted locations with access levels, all stated
-   relative to the working directory
-6. **Enumeration**: A directory listing routes the directory and every candidate file through the
-   same read decision, so the listing and direct access always agree
+   constraint. This is the lexical decision, made on the path as written
+5. **Confinement (reads)**: A read then goes through the call's `PathAccess`, whose file scope
+   opens the file under the policy's level — refusing a link at level 3, a link that leads outside
+   the grants at level 2, and a hard-linked file or a location with weaker guarantees unless the
+   host allowed it — and the denied patterns are applied again to the real path of the file
+   actually opened
+6. **Output**: Either the opened file, or a denial carrying the request and, for a lexical refusal,
+   any working-directory interpretation and the permitted locations with access levels, all stated
+   relative to the working directory; a refusal the file system caused is worded by AgentKit, states how
+   to resolve it, and names no host absolute path
+7. **Enumeration**: A directory listing routes the directory and every candidate file through the
+   same lexical decision and the same real-path filter, and never enters a link, so a listing does not
+   advertise a file a read would refuse for its path, its link or its name
 
 **Guarded tool construction and result path:**
 

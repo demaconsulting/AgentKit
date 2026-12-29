@@ -205,10 +205,10 @@ public class AgentRunToolTests
     public async Task AgentRunTool_Run_AtTheDepthCeiling_IsRefusedWithoutComposingOrStarting()
     {
         // Arrange: a host that forbids delegation entirely, and instruments both seams
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxAgentDepth: 0));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxAgentDepth: 0));
 
         var composed = false;
         var started = false;
@@ -250,10 +250,10 @@ public class AgentRunToolTests
     public async Task AgentRunTool_Run_BelowTheDepthCeiling_IsPermitted()
     {
         // Arrange: a ceiling of two, reached from depth one
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxAgentDepth: 2));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxAgentDepth: 2));
 
         var tool = AgentRunTool.Create(
             policy,
@@ -305,10 +305,10 @@ public class AgentRunToolTests
     public async Task AgentRunTool_Run_OversizedAnswer_IsRefusedRatherThanTruncated()
     {
         // Arrange: a tight result ceiling and a talkative child
-        var policy = new PathPolicy(
+        var policy = PathPolicy.Unrestricted(
             Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            new ToolLimits(maxResultCharacters: 32));
+            AccessLevel.ReadWrite,
+            limits: new ToolLimits(maxResultCharacters: 32));
 
         var tool = AgentRunTool.Create(
             policy,
@@ -340,10 +340,7 @@ public class AgentRunToolTests
         // Arrange: the smallest ceiling retention accepts, a talkative child, and the tool composed
         // with retention
         var limits = new ToolLimits(maxResultCharacters: ToolOutputSpill.MinimumResultCharacters);
-        var policy = new PathPolicy(
-            Path.GetTempPath(),
-            [PathRule.Unrestricted(AccessLevel.ReadWrite)],
-            limits);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite, limits: limits);
         var answer = string.Join("\n", Enumerable.Range(1, 300).Select(n => "finding " + n));
         var tools = ToolOutputSpill.Apply(
             [AgentRunTool.Create(
@@ -414,7 +411,7 @@ public class AgentRunToolTests
     public async Task ChildAgentRequest_Properties_DescribeTheChildTheHostMustBuild()
     {
         // Arrange: one profile, and a runner that keeps the request it was handed
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var profile = new AgentProfile("worker", "You do one job.", [TodoListTool.ToolName]);
 
         ChildAgentRequest? seen = null;
@@ -452,7 +449,7 @@ public class AgentRunToolTests
     public async Task ChildAgentRequest_Runner_ObservesTheCallersCancellationToken()
     {
         // Arrange: a runner that reports whether it was given a live token
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var profile = new AgentProfile("worker", "You do one job.", []);
 
         using var cancellation = new CancellationTokenSource();
@@ -489,7 +486,7 @@ public class AgentRunToolTests
     public async Task ChildAgentRequest_Runner_HostFailure_Propagates()
     {
         // Arrange: a runner that cannot reach its provider
-        var policy = new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        var policy = PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
         var profile = new AgentProfile("worker", "You do one job.", []);
         Func<ChildAgentRequest, CancellationToken, Task<string?>> runner = (_, _) => throw new InvalidOperationException("no credentials");
 
@@ -511,6 +508,6 @@ public class AgentRunToolTests
     /// <returns>A policy granting unrestricted read-write access with default limits.</returns>
     private static PathPolicy Policy()
     {
-        return new PathPolicy(Path.GetTempPath(), [PathRule.Unrestricted(AccessLevel.ReadWrite)]);
+        return PathPolicy.Unrestricted(Path.GetTempPath(), AccessLevel.ReadWrite);
     }
 }

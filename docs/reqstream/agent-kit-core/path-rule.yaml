@@ -32,14 +32,18 @@ sections:
 
           - id: AgentKitCore-PathRule-Unrestricted
             title: >-
-              A path rule shall be expressible as unrestricted at a stated access level, permitting
-              any location not matched by its denied patterns.
+              A path rule shall be expressible as unrestricted at a stated access level, for the
+              policy that trusts the whole file system, permitting any location not matched by its
+              denied patterns.
             justification: |
               Reading widely is a legitimate configuration for a development assistant that must
-              consult documentation and dependencies outside its working directory. The access level
-              is explicit because an unrestricted grant carries the same permission-only meaning as a
-              rooted one. Keeping denied patterns available on an unrestricted grant means wide access
-              does not have to mean unconditional access.
+              consult documentation and dependencies outside its working directory. It is a property
+              of the whole policy, not of one grant: a policy that held an unrestricted rule beside
+              rooted ones would state a boundary and abandon it at once, and the way links are
+              treated could not be answered for it. The rule is therefore the one an unrestricted
+              policy holds, not one a host composes. The access level is explicit because it carries
+              the same permission-only meaning as a rooted one, and keeping denied patterns available
+              on it means wide access does not have to mean unconditional access.
             tests:
               - PathRule_Allows_UnrestrictedGrant_AnyPath_ReturnsTrue
               - PathRule_Allows_UnrestrictedGrantWithDenyPattern_MatchingPath_ReturnsFalse
@@ -65,14 +69,22 @@ sections:
             title: >-
               A path rule shall deny a path whose name, or the name of any enclosing directory,
               matches one of its denied patterns, irrespective of whether the location is otherwise
-              permitted.
+              permitted; a pattern shall be a glob that ignores case on every platform.
             justification: |
               Credential files and repository metadata commonly live inside the very location an agent
               is allowed to work in. Excluding them by name, at any depth, is the only way to grant a
-              location without also granting its secrets.
+              location without also granting its secrets. A pattern withholds, so the unsafe error is
+              to withhold too little: matching ignoring case on every platform means a differently
+              cased spelling, or a case-sensitive file system's distinct-case sibling, cannot slip past
+              a pattern, whereas a platform-dependent rule would let a delegated policy replace
+              `secret` with `SECRET` on Linux. One matcher (the glob dialect of the file system
+              library, with `*`, `?` and character sets) serves the lexical decision, the denial
+              reason and the real path of an opened file, so the three cannot drift apart.
             tests:
               - PathRule_Allows_DenyPatternMatchingFileName_ReturnsFalse
               - PathRule_Allows_DenyPatternMatchingDirectorySegment_ReturnsFalse
+              - PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse
+              - PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames
 
           - id: AgentKitCore-PathRule-RootNormalizedAtConstruction
             title: >-
@@ -109,13 +121,16 @@ sections:
 
           - id: AgentKitCore-PathRule-RejectInvalidRule
             title: >-
-              A path rule shall reject a null or empty location, and a null or empty denied pattern,
-              as a programming error.
+              A path rule shall reject a null or empty location, and a null, empty or invalid
+              denied pattern, as a programming error.
             justification: |
               A malformed grant is a defect in the calling code. Accepting one would produce an access
               grant that looks configured while permitting more than the operator intended, which is
-              precisely the failure mode this library exists to prevent.
+              precisely the failure mode this library exists to prevent. A pattern that is not a valid
+              glob would otherwise fail where it is first used, or protect nothing, so it is rejected
+              when the rule is created.
             tests:
               - PathRule_ReadOnly_NullRoot_ThrowsArgumentNullException
               - PathRule_ReadWrite_EmptyRoot_ThrowsArgumentException
               - PathRule_ReadOnly_NullDenyPattern_ThrowsArgumentException
+              - PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException

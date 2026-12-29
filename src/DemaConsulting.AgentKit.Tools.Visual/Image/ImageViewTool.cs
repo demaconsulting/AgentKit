@@ -23,18 +23,20 @@ namespace DemaConsulting.AgentKit.Tools.Visual.Image;
 ///     <para>
 ///     <b>The input is judged by the policy before anything is learned about it.</b> The
 ///     rendering library never judges the file it is asked to draw, only the files that file
-///     references, so this tool calls <see cref="PathPolicy.TryResolveRead"/> on the input itself
-///     and returns the policy's refusal unchanged. It then reads the file once, inside the
+///     references, so this tool opens the input through <see cref="PathAccess.TryOpenRead"/> —
+///     the lexical decision, then the file system's confinement of the file actually opened — and
+///     returns the refusal, which states how to resolve it. It then reads the file once, inside the
 ///     binary ceiling, and draws those same bytes — the library is never given the input's path,
 ///     so the bytes judged and the bytes drawn are the same, and no message the library composes
 ///     can name the input's absolute location.
 ///     </para>
 ///     <para>
 ///     <b>Every file the input references is confined.</b> Pictures, includes and data files are
-///     resolved against the input's own folder and judged by the file-access policy
-///     <see cref="VisualAccess"/> maps from the access policy; a reference outside the grants is
-///     refused, and a picture whose embedded image was refused is reported as a failure rather
-///     than shown with a hole. Nothing is ever fetched from the network.
+///     resolved against the input's own folder and read through <see cref="PathAccess.Resources"/>,
+///     which holds each to the policy's security level and grants; a reference outside the grants,
+///     or through a link the level refuses, is refused, and a picture whose embedded image was
+///     refused is reported as a failure rather than shown with a hole. Nothing is ever fetched
+///     from the network.
 ///     </para>
 ///     <para>
 ///     <b>A failed render is a result the model can act on, not a denial.</b> A file the model
@@ -87,16 +89,6 @@ public static class ImageViewTool
     ///     The refusal used when the requested width is below 1.
     /// </summary>
     private const string WidthInvalid = "The width must be 1 pixel or greater.";
-
-    /// <summary>
-    ///     The refusal used when the request names a directory.
-    /// </summary>
-    private const string PathIsDirectory = "The requested path is a directory, not a file.";
-
-    /// <summary>
-    ///     The refusal used when the requested file does not exist.
-    /// </summary>
-    private const string FileNotFound = "The requested file does not exist.";
 
     /// <summary>
     ///     The refusal used when the file exists and is permitted but cannot be read.
@@ -195,75 +187,76 @@ public static class ImageViewTool
             return ToolResult.Denied(DenialReason.InvalidRequest, WidthInvalid);
         }
 
-        // The single read decision, taken before anything is learned about the file. The library
-        // never judges its input, so this is the input's only judgment.
-        if (!policy.TryResolveRead(path, out var realPath, out var denialMessage))
+        // The lexical decision first, so the file's own folder can anchor the references it makes.
+        // The library never judges its input, so this and the open below are the input's judgment.
+        if (!policy.TryResolveRead(path, out var resolved, out var denialMessage))
         {
             return ToolResult.Denied(DenialReason.PathNotPermitted, denialMessage);
         }
 
-        if (Directory.Exists(realPath))
+        // References resolve against the input's own folder; the access applies the policy's
+        // security level and grants to the input and to each reference.
+        var folder = Path.GetDirectoryName(resolved) ?? policy.WorkingDirectory;
+        using var access = policy.Open(folder);
+
+        // The type is decided from the name, as it always was.
+        if (!ImageAdmission.TryOpenInput(
+                policy,
+                access,
+                resolved,
+                name => IsViewable(name) ? null : ImageMediaTypes.DenyUnsupportedType(name),
+                out var file,
+                out var inputDenial))
         {
-            return ToolResult.Denied(DenialReason.InvalidRequest, PathIsDirectory);
+            return inputDenial;
         }
 
-        // The type is decided from the name before the file is opened.
-        if (!IsViewable(realPath))
+        using (file)
         {
-            return ImageMediaTypes.DenyUnsupportedType(realPath);
+            var content = await ReadAsync(policy, file, cancellationToken).ConfigureAwait(false);
+            if (content.Denial is not null)
+            {
+                return content.Denial;
+            }
+
+            var fileName = Path.GetFileName(file.Path);
+            var outcome = await renderer.RenderAsync(
+                    new RenderRequest
+                    {
+                        Content = content.Bytes!,
+                        FileName = fileName,
+                        Resources = access.Resources,
+                        Limits = policy.Limits,
+                        Width = width,
+                        Page = page
+                    },
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (outcome.Failure is { } failure)
+            {
+                var sourceText = SourceText(content.Bytes!, fileName, policy.Limits.MaxReadBytes);
+                return ToolResult.Text(
+                    RenderErrorShaper.Shape(failure, new ShapeContext(policy, folder, sourceText, fileName, null)));
+            }
+
+            // The picture is a result the model receives, so the binary ceiling applies to it too.
+            var png = outcome.Png!;
+            if (png.Length > policy.Limits.MaxBinaryBytes)
+            {
+                return ToolResult.Denied(
+                    DenialReason.ResourceTooLarge,
+                    "The rendered picture exceeds the "
+                    + policy.Limits.MaxBinaryBytes.ToString(CultureInfo.InvariantCulture)
+                    + "-byte binary limit. Request a smaller width.");
+            }
+
+            return ToolResult.Image(png, ImageMediaTypes.Png, Caption(outcome, policy, folder, file.ReducedGuarantees));
         }
-
-        if (!File.Exists(realPath))
-        {
-            return ToolResult.Denied(DenialReason.TargetNotFound, FileNotFound);
-        }
-
-        var content = await ReadAsync(policy, realPath, cancellationToken).ConfigureAwait(false);
-        if (content.Denial is not null)
-        {
-            return content.Denial;
-        }
-
-        // References resolve against the input's own folder and are judged by the mapped policy.
-        var folder = Path.GetDirectoryName(realPath);
-        var fileName = Path.GetFileName(realPath);
-        var outcome = await renderer.RenderAsync(
-                new RenderRequest
-                {
-                    Content = content.Bytes!,
-                    FileName = fileName,
-                    Folder = folder,
-                    Access = VisualAccess.ToFileAccess(policy),
-                    Limits = policy.Limits,
-                    Width = width,
-                    Page = page
-                },
-                cancellationToken)
-            .ConfigureAwait(false);
-
-        if (outcome.Failure is { } failure)
-        {
-            var sourceText = SourceText(content.Bytes!, fileName, policy.Limits.MaxReadBytes);
-            return ToolResult.Text(
-                RenderErrorShaper.Shape(failure, new ShapeContext(policy, folder, sourceText, fileName, null)));
-        }
-
-        // The picture is a result the model receives, so the binary ceiling applies to it too.
-        var png = outcome.Png!;
-        if (png.Length > policy.Limits.MaxBinaryBytes)
-        {
-            return ToolResult.Denied(
-                DenialReason.ResourceTooLarge,
-                "The rendered picture exceeds the "
-                + policy.Limits.MaxBinaryBytes.ToString(CultureInfo.InvariantCulture)
-                + "-byte binary limit. Request a smaller width.");
-        }
-
-        return ToolResult.Image(png, ImageMediaTypes.Png, Caption(outcome, policy, folder));
     }
 
     /// <summary>
-    ///     Reads a permitted file once, observing the binary ceiling.
+    ///     Reads an opened, permitted file once, observing the binary ceiling.
     /// </summary>
     /// <remarks>
     ///     The size is read from the open handle, so the ceiling is bound to the very bytes that
@@ -272,26 +265,18 @@ public static class ImageViewTool
     ///     limit, rather than reported as corrupt.
     /// </remarks>
     /// <param name="policy">The access policy whose ceiling applies.</param>
-    /// <param name="realPath">The permitted file.</param>
+    /// <param name="file">The opened, permitted file.</param>
     /// <param name="cancellationToken">A token that cancels the read.</param>
     /// <returns>The bytes, or the refusal.</returns>
     private static async Task<(byte[]? Bytes, object? Denial)> ReadAsync(
         PathPolicy policy,
-        string realPath,
+        PathFile file,
         CancellationToken cancellationToken)
     {
         var ceiling = Math.Min(policy.Limits.MaxBinaryBytes, VisualRenderer.MaxContentBytes);
         try
         {
-            await using var stream = new FileStream(
-                realPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                bufferSize: 4096,
-                useAsync: true);
-
-            var length = stream.Length;
+            var length = file.Length;
             if (length > ceiling)
             {
                 return (null, ToolResult.Denied(
@@ -303,7 +288,7 @@ public static class ImageViewTool
 
             // Bounded by the int ceiling above, so the narrowing is exact.
             var data = new byte[(int)length];
-            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+            await file.Stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
             return (data, null);
         }
         catch (Exception exception) when (exception is IOException
@@ -345,8 +330,9 @@ public static class ImageViewTool
     /// <param name="outcome">The successful render.</param>
     /// <param name="policy">The access policy, whose folders are scrubbed from the notes.</param>
     /// <param name="folder">The input's folder.</param>
+    /// <param name="reducedGuarantees">Whether the input was read with reduced guarantees.</param>
     /// <returns>The caption.</returns>
-    private static string Caption(RenderOutcome outcome, PathPolicy policy, string? folder)
+    private static string Caption(RenderOutcome outcome, PathPolicy policy, string? folder, bool reducedGuarantees)
     {
         var caption = "Rendered " + outcome.Format
             + (outcome.PageCount > 1
@@ -358,6 +344,7 @@ public static class ImageViewTool
             + outcome.Height.ToString(CultureInfo.InvariantCulture) + " pixels."
             + (outcome.Notes.Count > 0 ? " Notes: " + string.Join("; ", outcome.Notes) : string.Empty);
 
-        return RenderErrorShaper.Scrub(caption, policy, folder);
+        var scrubbed = RenderErrorShaper.Scrub(caption, policy, folder);
+        return reducedGuarantees ? scrubbed + " " + PathFile.ReducedGuaranteesNote : scrubbed;
     }
 }

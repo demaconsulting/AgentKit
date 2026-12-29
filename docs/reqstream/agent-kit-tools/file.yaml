@@ -211,6 +211,29 @@ sections:
             tests:
               - File_Family_PathOutsideRoot_IsNeverReachableByAnyTool
 
+          - id: AgentKitTools-File-LinkConfinement
+            title: >-
+              The file family's list tool shall list a directory, and its copy tool shall read a
+              source, only when it lies under a granted location at the access policy's security
+              level, treating a link, a hard-linked file and a file whose real name carries a denied
+              pattern as that level decides, and the copy tool shall not write through a destination
+              that is a link.
+            tags: [security]
+            justification: |
+              A listing is how a model learns what to ask for, so a link out of a granted location
+              must not carry it, or the names it learns, outside what the operator granted. A copy
+              that read its source by the spelled path would carry the content of any file a link
+              leads to into a place the agent can read. The list tool asks the file system for each
+              directory, and the copy tool opens its source through the same read, under one level
+              chosen for the whole policy, so the answer to "can the agent see through a link?" is
+              the one the reading tools give. The other tools that change the file system are not
+              yet confined this way, and the copy destination only refuses a link it would write
+              through.
+            children:
+              - AgentKitTools-File-ListTool-LinkConfinement
+              - AgentKitTools-File-CopyTool-SourceLinkConfinement
+              - AgentKitTools-File-CopyTool-DestinationLink
+
           - id: AgentKitTools-File-DenialsAreResults
             title: >-
               The file family shall report every refusal as a returned result that names its reason
@@ -249,6 +272,7 @@ sections:
               directory, so removing a tree is always a request that named a tree.
             children:
               - AgentKitTools-File-CopyTool-NoClobber
+              - AgentKitTools-File-CopyTool-SameFile
               - AgentKitTools-File-MoveTool-NoClobber
               - AgentKitTools-File-DeleteTool-RefusesDirectory
               - AgentKitTools-File-MoveDirectoryTool-NoClobber
