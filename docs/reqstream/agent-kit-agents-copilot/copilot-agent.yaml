@@ -74,6 +74,7 @@ sections:
               - CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation
               - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
               - CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
+              - CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases
 
           - id: AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates
             title: >-
@@ -102,7 +103,7 @@ sections:
               The agent shall stream the root agent's reasoning deltas as reasoning content, and shall
               forward each of the runtime's tool-call argument deltas, response-size ticks, intent
               changes and tool progress reports as its own raw update, never coalesced, without forwarding
-              any a sub-agent produced and without changing the text or the messages of a
+              any event a sub-agent produced and without changing the text or the messages of a
               non-streaming response.
             justification: |
               A host that shows a long generation needs to see it progress — the reasoning, a large

@@ -130,6 +130,7 @@ delete step, and no test could detect a deletion through it. The fifth is
 - `CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation`
 - `CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases`
 - `CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound`
+- `CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases`
 
 The scripted channel counts the aborts it receives, records whether it was still unreleased when one
 arrived, and by default answers an abort with a root `session.idle` flagged as aborted, as the runtime
@@ -150,7 +151,10 @@ fifty-millisecond bound, and asserts the run still ends with the cancellation, t
 warning says the turn did not go idle. The seventh is the regression for a send that never returns, even when canceled:
 the scripted turn ignores its token and never completes, the abort goes idle as usual, and the test asserts the run
 still ends with the cancellation within the bound, one abort was made while the channel was held, and the channel was
-released once; the send is then faulted to show a late failure goes nowhere. That the ten-second bound is the production
+released once; the send is then faulted to show a late failure goes nowhere. The eighth does the same for an abort
+call that ignores its token and never completes, under a two-hundred-millisecond bound, and asserts the run ends within
+it, the channel is released once and one warning says the turn did not go idle. That the ten-second bound is the
+production
 default is a constant the design records; the tests shorten it through the same constructor parameter.
 
 #### AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates: What the Root Agent Produces, as It Arrives

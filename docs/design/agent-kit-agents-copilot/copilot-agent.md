@@ -273,12 +273,12 @@ stopped within the bound.
 
 **Purpose:** Ask the runtime to stop the turn and wait for it to go idle, without ever failing the run.
 
-**Algorithm:** Ask the channel to abort, then wait for the mapper's `Idle`, both under `bound`, the
-release's single token. An `OperationCanceledException` from that token means the bound expired: log a
-warning that the turn did not go idle in that time. Any
-other exception means the abort failed: log a warning with the exception, and skip the wait. Neither
-is rethrown: the run's own outcome, usually the cancellation, stands, and the release goes ahead. The
-runtime's logger redacts what it is given.
+**Algorithm:** Ask the channel to abort, then wait for the mapper's `Idle`, both under `bound`, the release's single
+token, and the abort call itself is awaited with `WaitAsync(bound)` so a call that ignores its token is given up on at
+the bound, its late failure observed. An `OperationCanceledException` from that token means the bound expired: log a
+warning that the turn did not go idle in that time. Any other exception means the abort failed: log a warning with the
+exception, and skip the wait. Neither is rethrown: the run's own outcome, usually the cancellation, stands, and the
+release goes ahead. The runtime's logger redacts what it is given.
 
 **Postconditions:** Returned within the bound; the session is idle in the usual case.
 

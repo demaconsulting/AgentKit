@@ -376,29 +376,62 @@ public class CopilotAgentTests
     }
 
     /// <summary>
+    ///     Proves an abort call that never returns, not even when canceled, is given up on at the
+    ///     bound, so the release still happens.
+    /// </summary>
+    [Fact]
+    public async Task CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases()
+    {
+        // Arrange: an abort that ignores its token and never completes, and a short bound
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hung = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new FakeCopilotRuntime(_ =>
+            [RunningUntilCanceled(started, onAbort: _ => hung.Task)]);
+        var logger = new CapturingLogger();
+        var agent = MakeAgent(runtime, abortTimeout: TimeSpan.FromMilliseconds(200), logger: logger);
+        using var cancellation = new CancellationTokenSource();
+
+        // Act
+        var run = agent.RunAsync("q", cancellationToken: cancellation.Token);
+        await started.Task;
+        await cancellation.CancelAsync();
+
+        // Assert: the run ends within the bound, with one abort made and one release
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        var channel = Assert.Single(runtime.Channels);
+        Assert.Equal(1, channel.AbortCount);
+        Assert.Equal(1, channel.DisposeCount);
+        Assert.Equal("CopilotTurnNotIdleAfterAbort", Assert.Single(logger.Entries).EventId.Name);
+
+        // The abandoned abort's eventual failure is observed, not thrown anywhere
+        hung.SetException(new InvalidOperationException("late failure"));
+    }
+
+    /// <summary>
     ///     Proves the model's reasoning deltas are streamed as reasoning content.
     /// </summary>
     [Fact]
     public async Task CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent()
     {
         // Arrange: two reasoning deltas and an empty one
-        var runtime = new FakeCopilotRuntime(_ =>
+        SessionEvent[] events =
         [
-            new ScriptedTurn(
-            [
-                CopilotEvents.ReasoningDelta("Let me "),
-                CopilotEvents.ReasoningDelta(string.Empty),
-                CopilotEvents.ReasoningDelta("think."),
-            ]),
-        ]);
+            CopilotEvents.ReasoningDelta("Let me "),
+            CopilotEvents.ReasoningDelta(string.Empty),
+            CopilotEvents.ReasoningDelta("think."),
+        ];
+        var runtime = new FakeCopilotRuntime(_ => [new ScriptedTurn(events)]);
         var agent = MakeAgent(runtime);
 
         // Act
         var updates = await Collect(agent, "q");
 
-        // Assert: each non-empty delta is its own reasoning update, not text
+        // Assert: each non-empty delta is its own reasoning update, not text, carrying its own event
         Assert.Equal(2, updates.Count);
-        Assert.Equal(["Let me ", "think."], updates.SelectMany(update => update.Contents).OfType<TextReasoningContent>().Select(r => r.Text));
+        var reasoning = updates.SelectMany(update => update.Contents).OfType<TextReasoningContent>().ToList();
+        Assert.Equal(["Let me ", "think."], reasoning.Select(r => r.Text));
+        Assert.Same(events[0], reasoning[0].RawRepresentation);
+        Assert.Same(events[2], reasoning[1].RawRepresentation);
         Assert.All(updates, update => Assert.IsType<TextReasoningContent>(Assert.Single(update.Contents)));
     }
 

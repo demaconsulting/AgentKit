@@ -498,10 +498,18 @@ internal sealed class CopilotAgent : AIAgent
             // Intentionally observed and not rethrown: see the remarks.
         }
 
-        if (!send.IsCompleted)
+        ObserveIfUnfinished(send);
+    }
+
+    /// <summary>
+    ///     Makes sure a task given up on while still running cannot fail unobserved.
+    /// </summary>
+    /// <param name="task">The task that was given up on.</param>
+    private static void ObserveIfUnfinished(Task task)
+    {
+        if (!task.IsCompleted)
         {
-            // Given up on: its eventual failure is still observed, so nothing goes unobserved.
-            _ = send.ContinueWith(
+            _ = task.ContinueWith(
                 static finished => _ = finished.Exception,
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
@@ -518,9 +526,13 @@ internal sealed class CopilotAgent : AIAgent
     /// <returns>A task that completes when the session is idle, or the abort was given up on.</returns>
     private async Task AbortAsync(ICopilotTurnChannel channel, UpdateMapper mapper, CancellationToken bound)
     {
+        Task? abort = null;
         try
         {
-            await channel.AbortAsync(bound).ConfigureAwait(false);
+            // The bound is enforced here as well as handed to the runtime call, so a call that
+            // ignores its token cannot hold the release.
+            abort = channel.AbortAsync(bound);
+            await abort.WaitAsync(bound).ConfigureAwait(false);
             await mapper.Idle.WaitAsync(bound).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (bound.IsCancellationRequested)
@@ -535,6 +547,13 @@ internal sealed class CopilotAgent : AIAgent
             if (_logger is { } logger)
             {
                 AbortFailed(logger, failure);
+            }
+        }
+        finally
+        {
+            if (abort is not null)
+            {
+                ObserveIfUnfinished(abort);
             }
         }
     }

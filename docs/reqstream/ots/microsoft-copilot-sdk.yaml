@@ -78,6 +78,7 @@ sections:
               - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
               - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
               - CopilotAgent_Run_SendNeverReturns_AbortsAndReleasesWithinTheBound
+              - CopilotAgent_Run_AbortNeverReturns_IsBoundedAndStillReleases
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
             title: >-
