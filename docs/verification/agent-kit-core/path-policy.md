@@ -54,7 +54,7 @@ it; the write side stays lexical until its own migration.
 
 ### Acceptance Criteria
 
-A unit test run passes when all fifty-three scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all fifty-four scenarios below pass without error or exception beyond those explicitly
 asserted. Any escaping path that is permitted, any relative request
 resolved against the process working directory, any missing working directory accepted, any null grant accepted, any
 empty grant set permitting access, any read-only grant authorizing a write, any denial that fails to echo and enumerate
@@ -466,6 +466,14 @@ lists `. (read-only)`, `session (read-write)` and `../outside/session (read-writ
 Proves the relative map is usable: a denial under an ungranted working directory lists
 `../outside (read-only)`, and a read of `../outside/notes.txt` — the spelling the map suggests — is
 permitted and reaches the file.
+
+#### AgentKitCore-PathPolicy-DenialDisclosesAndEnumerates: A Protected-Pattern Denial States Its Remedy
+
+**Test**: `PathPolicy_TryResolve_ProtectedPattern_DenialStatesRemedy`
+
+A read-write grant withholding `*.pem`. A read and a write of `key.pem` are each refused with the headline
+`matches a protected pattern`, followed by the remedy (`Ask the host to narrow the pattern`), and neither names the host
+path.
 
 #### AgentKitCore-PathPolicy-DenialDisclosesAndEnumerates: An Absolute Denial Echoes Only the Request
 

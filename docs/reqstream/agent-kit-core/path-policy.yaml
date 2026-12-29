@@ -230,7 +230,8 @@ sections:
               with `.` and `..` collapsed, when and only when the request was relative; and shall
               enumerate the permitted locations with their access levels, each relative to the
               working directory and absolute only when it has no relative form, or state that none
-              are permitted. It shall state no other host absolute path.
+              are permitted. A denial for a protected pattern shall also state what the model can do
+              next. It shall state no other host absolute path.
             justification: |
               Telling a confined model the complete, truthful map of where it may work is what lets
               it re-address a refused request. Stating that map relative to the working directory
@@ -270,6 +271,7 @@ sections:
               - PathPolicy_TryResolveRead_Denial_DescribesGrantsRelativeToTheWorkingDirectory
               - PathPolicy_TryResolveRead_RelativeGrantDescription_IsAddressable
               - PathPolicy_TryResolveRead_AbsoluteDenial_EchoesOnlyTheRequest
+              - PathPolicy_TryResolve_ProtectedPattern_DenialStatesRemedy
 
           - id: AgentKitCore-PathPolicy-DialectMirroring
             title: >-

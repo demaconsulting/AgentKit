@@ -162,7 +162,9 @@ sections:
             title: >-
               A refusal reported by path access for a link, a hard link, a protected name or an
               ungranted location shall state how the refusal is resolved, showing the offending
-              link as the request wrote it.
+              link as the request wrote it; the refusal of a protected name shall say that a deny
+              pattern the host configured withholds it, and that the model can choose another file
+              or have the host narrow the pattern.
             tags: [security]
             justification: |
               A refusal that only says no sends a model, or the operator reading its transcript,
@@ -170,12 +172,17 @@ sections:
               use level 2, choose an unrestricted policy, allow hard-linked files, or accept
               reduced guarantees. Stating the remedy beside the link as the model wrote it lets the
               operator act on the refusal and the model stop retrying variations of the same path.
+              A protected name cannot be reached by any spelling, so its remedy is the two things
+              that can change the outcome: a different file, or a narrower pattern chosen by the
+              host. The remedy names no host path and no pattern, which could disclose what is
+              withheld.
             tests:
               - PathAccess_TryOpenRead_FolderLinkOutsideTheGrant_IsRefusedAtLevels3And2
               - PathAccess_TryOpenRead_FileSymbolicLink_IsRefusedAtLevel3
               - PathAccess_TryOpenRead_HardLinkedFile_IsRefusedUnlessAllowed
               - PathAccess_TryOpenRead_ScopeCreationRefusedAsNetwork_NamesTheRootAndTheOptIn
               - PathAccess_TryOpenRead_MissingRoot_IsNotGrantedAndIsNamed
+              - PathAccess_TryOpenRead_ProtectedName_RefusalStatesRemedy
 
           - id: AgentKitCore-PathAccess-RefusalDisclosesNoHostPath
             title: >-

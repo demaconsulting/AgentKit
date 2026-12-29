@@ -165,6 +165,19 @@ public sealed class PathPolicy
     private static readonly string[] PlaceholderPaths = ["None", "null"];
 
     /// <summary>
+    ///     The reason phrase of a refusal caused by a deny pattern.
+    /// </summary>
+    internal const string ProtectedPatternReason = "matches a protected pattern";
+
+    /// <summary>
+    ///     The remedy every deny-pattern refusal states, so the model knows what it can do next: choose
+    ///     another file, or have the host narrow the pattern. It names no host path and no pattern.
+    /// </summary>
+    internal const string ProtectedPatternRemedy =
+        "Choose a different file; a deny pattern the host configured withholds this name. "
+        + "Ask the host to narrow the pattern if you need it.";
+
+    /// <summary>
     ///     The grants, stored as an array so the exposed list cannot be mutated by a caller.
     /// </summary>
     private readonly PathRule[] _grants;
@@ -871,7 +884,7 @@ public sealed class PathPolicy
     {
         if (Applicable(requireWrite).Any(grant => grant.MatchesDenyPattern(resolved)))
         {
-            return "matches a protected pattern";
+            return ProtectedPatternReason;
         }
 
         // Some grant permits this path, just not at the access the request needed. Reading is
@@ -1098,6 +1111,12 @@ public sealed class PathPolicy
     {
         var builder = new StringBuilder();
         builder.Append("Denied: ").Append(reason).Append('.');
+
+        // A protected name cannot be fixed by re-addressing it, so the refusal states what can be done.
+        if (reason == ProtectedPatternReason)
+        {
+            builder.Append(' ').Append(ProtectedPatternRemedy);
+        }
 
         // (a) What was asked for, echoed verbatim; a stand-in when nothing was supplied.
         var echo = IsAbsence(path) ? "(no path — the working directory)" : $"\"{path}\"";

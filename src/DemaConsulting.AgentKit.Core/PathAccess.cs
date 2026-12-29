@@ -464,7 +464,7 @@ public sealed class PathAccess : IDisposable
         var asWritten = Path.GetFullPath(Path.Combine(_reader!.BaseDirectory, info.Location.Path));
         return _policy.TryResolveRead(asWritten, out _, out _) && !DeniedOnRealPath(info.Identity)
             ? null
-            : "matches a protected pattern";
+            : PathPolicy.ProtectedPatternReason;
     }
 
     /// <summary>
@@ -542,7 +542,9 @@ public sealed class PathAccess : IDisposable
     /// <returns>The refusal.</returns>
     private PathRefusal ProtectedPattern(string requested)
     {
-        return Denied($"'{Show(requested)}' matches a protected pattern and is withheld.");
+        return Denied(
+            $"'{Show(requested)}' {PathPolicy.ProtectedPatternReason} and is withheld. "
+            + PathPolicy.ProtectedPatternRemedy);
     }
 
     /// <summary>

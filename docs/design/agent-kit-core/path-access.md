@@ -127,7 +127,9 @@ reason `PathNotPermitted` unless stated otherwise:
 - *hard link refused*: more than one hard link; set `AllowHardLinks`, or choose an unrestricted policy.
 - *network or reduced refused*: a network share, FAT or not known to be local; set `AcceptReducedGuarantees`, or choose
   an unrestricted policy.
-- *denied*: the path matches a protected pattern and is withheld.
+- *denied*: the path matches a protected pattern and is withheld, followed by the remedy
+  `PathPolicy.ProtectedPatternRemedy`: choose a different file, or ask the host to narrow the pattern. The remedy names
+  no host path and no pattern.
 - *anything else*: reason `InvalidRequest`; the path could not be read, with the fault name.
 
 #### EnumerateFiles(string? directory, string searchPattern)

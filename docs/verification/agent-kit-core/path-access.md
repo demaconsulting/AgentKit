@@ -86,7 +86,7 @@ Unit tests reside in `PathAccessTests.cs` within the `DemaConsulting.AgentKit.Co
 
 ### Acceptance Criteria
 
-A unit test run passes when all twenty-five scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all twenty-six scenarios below pass without error or exception beyond those explicitly
 asserted, and every theory row passes. Any plain file refused, any file reached through a link that the level forbids
 that is opened, any file reached through a link that the level permits that is refused, a hard-linked file opened
 without the opt-in, a protected real name opened through an innocent link, a refusal that omits its remedy or states a
@@ -161,6 +161,15 @@ A second grant withholds the folder `vault`; one link with an innocent name poin
 ordinary folder. At level 2 the read through the first is refused with `protected pattern` and the read through the
 second succeeds. Pins the interim filter on the real path of the opened file, which a check of the written name
 cannot do.
+
+#### AgentKitCore-PathAccess-RefusalAdvice: A Protected Name Is Refused With Its Remedy
+
+**Test**: `PathAccess_TryOpenRead_ProtectedName_RefusalStatesRemedy`
+
+A grant withholding `*.pem`, and a second grant withholding the folder `vault` reached through a link with an innocent
+name. A direct read of a `.pem` file (the lexical refusal), a read through the link (the real-path refusal) and a
+reference to the `.pem` file (the resolver refusal) each carry `Ask the host to narrow the pattern` and name no host
+path.
 
 #### AgentKitCore-PathAccess-DenyOnRealPath: Overlapping Grants Allow Unless Every Grant Denies
 

@@ -1254,6 +1254,32 @@ public class PathPolicyTests
     }
 
     /// <summary>
+    ///     Proves a read or a write refused by a deny pattern states what the model can do next and
+    ///     names no host path.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_TryResolve_ProtectedPattern_DenialStatesRemedy()
+    {
+        // Arrange: a read-write grant withholding *.pem
+        using var fixture = new TempDirectoryFixture();
+        var policy = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["*.pem"])]);
+
+        // Act: read and write a protected name
+        var readable = policy.TryResolveRead("key.pem", out _, out var readDenial);
+        var writable = policy.TryResolveWrite("key.pem", out _, out var writeDenial);
+
+        // Assert: both refusals carry the reason and the remedy, and no host path
+        Assert.False(readable);
+        Assert.False(writable);
+        foreach (var denial in new[] { readDenial, writeDenial })
+        {
+            Assert.Contains("matches a protected pattern", denial, StringComparison.Ordinal);
+            Assert.Contains("Ask the host to narrow the pattern", denial, StringComparison.Ordinal);
+            Assert.DoesNotContain(fixture.Root, denial, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
     ///     Creates a policy whose working directory is also its single read-write grant — the common
     ///     shape, where one folder is both the relative anchor and the permitted location.
     /// </summary>

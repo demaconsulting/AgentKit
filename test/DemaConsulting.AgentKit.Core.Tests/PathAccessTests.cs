@@ -280,6 +280,40 @@ public class PathAccessTests
     }
 
     /// <summary>
+    ///     Proves a refusal caused by a deny pattern states what the model can do next, for a direct
+    ///     read, a protected real name reached through a link, and a referenced file, and never names
+    ///     a host path.
+    /// </summary>
+    [Fact]
+    public void PathAccess_TryOpenRead_ProtectedName_RefusalStatesRemedy()
+    {
+        // Arrange: a grant withholding *.pem and a second grant withholding the folder "vault",
+        // reached through a link with an innocent name
+        using var scratch = ScratchDirectory.Create("agentkit-");
+        scratch.WriteText("a/key.pem", Content);
+        scratch.WriteText("a/ok.txt", Content);
+        scratch.WriteText("b/vault/key.txt", OutsideContent);
+        LinkFixture.CreateFolderLink(scratch, "a/docs", "b/vault");
+        PathRule[] grants =
+        [
+            PathRule.ReadOnly(scratch.PathOf("a"), ["*.pem"]),
+            PathRule.ReadOnly(scratch.PathOf("b"), ["vault"])
+        ];
+        using var access = Policy(2, scratch, grants).Open();
+        var referrer = ContentLocation.Parse("doc.svg");
+
+        // Act & Assert: the lexical refusal, the real-path refusal and the reference refusal all carry
+        // the remedy and disclose nothing
+        Assert.False(access.TryOpenRead("key.pem", out _, out var direct));
+        AssertRefused(direct, "Ask the host to narrow the pattern", scratch);
+        Assert.False(access.TryOpenRead("docs/key.txt", out _, out var real));
+        AssertRefused(real, "Ask the host to narrow the pattern", scratch);
+        Assert.False(access.Resources.TryOpen("key.pem", referrer, out _, out var decision));
+        Assert.Contains("Ask the host to narrow the pattern", decision.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(scratch.Path, decision.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     ///     Proves an overlapping grant without the pattern wins, and one with the pattern does not:
     ///     the filter only narrows.
     /// </summary>

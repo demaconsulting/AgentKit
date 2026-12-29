@@ -363,10 +363,13 @@ Private helper returning `Path.GetRelativePath(WorkingDirectory, interpretedAbso
 slashes. The input is caller-controlled, so a value the platform cannot relativize falls back to the
 request as supplied, keeping the non-throwing contract.
 
-**Denials state facts and prescribe no remedy.** The message of the lexical decision says what was asked, how it was
-read, and what is permitted; what to do about a refusal is the reader's decision. (The refusals the file system causes
-are worded by `PathAccess` and do say how to resolve them, because the remedy there is a setting the host chooses; see
-*PathAccess Unit Design*.)
+**Denials state facts and prescribe no remedy, except for a protected name.** The message of the lexical decision says
+what was asked, how it was read, and what is permitted; what to do about a refusal is the reader's decision. A
+protected-pattern denial is the exception: no spelling can reach the file, so the denial appends one fixed remedy
+(`PathPolicy.ProtectedPatternRemedy`) saying to choose a different file or to ask the host to narrow the pattern. (The
+refusals the file system causes are worded by `PathAccess` and do say how to resolve them, because the remedy there is a
+setting the host chooses; see *PathAccess Unit Design*. `PathAccess` uses the same remedy sentence for a protected name
+found on the real path, so every protected-pattern refusal reads alike.)
 
 #### ClassifyDenial(string resolved, bool requireWrite)
 
