@@ -69,14 +69,22 @@ sections:
             title: >-
               A path rule shall deny a path whose name, or the name of any enclosing directory,
               matches one of its denied patterns, irrespective of whether the location is otherwise
-              permitted.
+              permitted; a pattern shall be a glob that ignores case on every platform.
             justification: |
               Credential files and repository metadata commonly live inside the very location an agent
               is allowed to work in. Excluding them by name, at any depth, is the only way to grant a
-              location without also granting its secrets.
+              location without also granting its secrets. A pattern withholds, so the unsafe error is
+              to withhold too little: matching ignoring case on every platform means a differently
+              cased spelling, or a case-sensitive file system's distinct-case sibling, cannot slip past
+              a pattern, whereas a platform-dependent rule would let a delegated policy replace
+              `secret` with `SECRET` on Linux. One matcher (the glob dialect of the file system
+              library, with `*`, `?` and character sets) serves the lexical decision, the denial
+              reason and the real path of an opened file, so the three cannot drift apart.
             tests:
               - PathRule_Allows_DenyPatternMatchingFileName_ReturnsFalse
               - PathRule_Allows_DenyPatternMatchingDirectorySegment_ReturnsFalse
+              - PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse
+              - PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames
 
           - id: AgentKitCore-PathRule-RootNormalizedAtConstruction
             title: >-
@@ -113,13 +121,16 @@ sections:
 
           - id: AgentKitCore-PathRule-RejectInvalidRule
             title: >-
-              A path rule shall reject a null or empty location, and a null or empty denied pattern,
-              as a programming error.
+              A path rule shall reject a null or empty location, and a null, empty or invalid
+              denied pattern, as a programming error.
             justification: |
               A malformed grant is a defect in the calling code. Accepting one would produce an access
               grant that looks configured while permitting more than the operator intended, which is
-              precisely the failure mode this library exists to prevent.
+              precisely the failure mode this library exists to prevent. A pattern that is not a valid
+              glob would otherwise fail where it is first used, or protect nothing, so it is rejected
+              when the rule is created.
             tests:
               - PathRule_ReadOnly_NullRoot_ThrowsArgumentNullException
               - PathRule_ReadWrite_EmptyRoot_ThrowsArgumentException
               - PathRule_ReadOnly_NullDenyPattern_ThrowsArgumentException
+              - PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException

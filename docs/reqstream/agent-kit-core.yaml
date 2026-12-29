@@ -67,7 +67,10 @@ sections:
           - AgentKitCore-PathAccess-WithinFollowsToGrant
           - AgentKitCore-PathAccess-HardLinks
           - AgentKitCore-PathAccess-UnrestrictedRead
+          - AgentKitCore-PathAccess-Composition
+          - AgentKitCore-PathPolicy-Narrowed
           - AgentKit-OTS-FileScope-ContainedRead
+          - AgentKit-OTS-FileScope-EntryQuery
           - AgentKit-OTS-FileScope-LinkModes
           - AgentKit-OTS-FileScope-HardLinks
           - AgentKit-OTS-FileScope-UnrestrictedRead
@@ -87,6 +90,7 @@ sections:
         children:
           - AgentKitCore-PathAccess-DenyOnRealPath
           - AgentKitCore-PathRule-DenyPatterns
+          - AgentKit-OTS-FileScope-GlobPatterns
 
       - id: AgentKitCore-PathContainment-RefusalsStateTheFix
         title: >-

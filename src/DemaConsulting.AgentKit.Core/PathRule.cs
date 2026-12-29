@@ -1,4 +1,3 @@
-using System.IO.Enumeration;
 using DemaConsulting.FileScope;
 
 namespace DemaConsulting.AgentKit.Core;
@@ -60,6 +59,14 @@ public enum AccessLevel
 ///     from a wide read grant without affecting what a separate write grant permits.
 ///     </para>
 ///     <para>
+///     <b>Denied patterns are globs that ignore case.</b> A pattern such as <c>*.pem</c>, <c>.env*</c>
+///     or <c>.git</c> is tested against every name on a path, on every platform ignoring case, so a
+///     protected name cannot be reached by spelling it differently. A pattern that is not a valid
+///     glob (for example an unterminated <c>[</c>) is rejected when the rule is created, with an
+///     <see cref="ArgumentException"/>. See <c>DenyFilter</c> for how patterns combine across a
+///     delegated policy and its parent.
+///     </para>
+///     <para>
 ///     A grant is constructed only through <see cref="ReadOnly"/> or <see cref="ReadWrite"/>, so a
 ///     partially-configured grant cannot exist. Instances are
 ///     immutable after construction and are safe for concurrent use.
@@ -96,46 +103,14 @@ public enum AccessLevel
 public sealed class PathRule
 {
     /// <summary>
-    ///     The string comparison used for containment, chosen to match the case sensitivity of
-    ///     the platform's default file system.
-    /// </summary>
-    /// <remarks>
-    ///     The comparison must match the platform's file system, and getting it wrong is unsafe
-    ///     in one direction rather than merely inconvenient in both.
-    ///     <para>
-    ///     Windows and macOS default file systems are case-insensitive. Comparing
-    ///     case-sensitively there would let a differently-cased spelling of a denied location
-    ///     slip past containment while still reaching the same file.
-    ///     </para>
-    ///     <para>
-    ///     Linux file systems are case-sensitive, so two paths differing only in case are
-    ///     genuinely different locations. Comparing case-insensitively there would judge a path
-    ///     contained by a root it does not actually lie beneath — a permitted access to a
-    ///     location the rule was meant to exclude. This direction is the dangerous one, which is
-    ///     why the comparison follows the platform rather than defaulting to ignoring case
-    ///     everywhere.
-    ///     </para>
-    ///     <para>
-    ///     This is a platform default rather than a probe of the file system actually in use.
-    ///     Windows supports per-directory case sensitivity and macOS can be configured with a
-    ///     case-sensitive volume; in those unusual configurations containment is judged by the
-    ///     platform convention rather than by observed behavior.
-    ///     </para>
-    /// </remarks>
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-    /// <summary>
-    ///     Whether pattern matching ignores case, kept consistent with <see cref="PathComparison"/>.
-    /// </summary>
-    private static readonly bool IgnoreCase = PathComparison == StringComparison.OrdinalIgnoreCase;
-
-    /// <summary>
     ///     The denied patterns, stored as an array so the exposed list cannot be mutated by a caller.
     /// </summary>
     private readonly string[] _denyPatterns;
+
+    /// <summary>
+    ///     The compiled <see cref="_denyPatterns"/>.
+    /// </summary>
+    private readonly DenyFilter _deny;
 
     /// <summary>
     ///     The prefix a path must start with to be contained by <see cref="Root"/>, including
@@ -165,6 +140,7 @@ public sealed class PathRule
         Root = root;
         Access = access;
         _denyPatterns = denyPatterns;
+        _deny = new DenyFilter(denyPatterns);
 
         // Precompute the containment prefix so that Allows performs no string arithmetic, and
         // tolerate a root that is itself a volume root and already ends with a separator.
@@ -225,6 +201,20 @@ public sealed class PathRule
     ///     internal storage and never changes for the lifetime of the rule.
     /// </remarks>
     public IReadOnlyList<string> DenyPatterns => _denyPatterns;
+
+    /// <summary>
+    ///     Gets the compiled deny patterns: the one matcher every decision about this rule uses.
+    /// </summary>
+    internal DenyFilter Deny => _deny;
+
+    /// <summary>
+    ///     Returns this grant at read-only access, with the same location and deny patterns.
+    /// </summary>
+    /// <returns>This rule when it is already read-only; otherwise a read-only copy.</returns>
+    internal PathRule AsReadOnly()
+    {
+        return Access == AccessLevel.ReadOnly ? this : new PathRule(Root, AccessLevel.ReadOnly, _denyPatterns);
+    }
 
     /// <summary>
     ///     Creates the unrestricted rule a level-1 policy holds, permitting any location except those
@@ -376,7 +366,7 @@ public sealed class PathRule
         ArgumentException.ThrowIfNullOrEmpty(realPath);
 
         // Denied patterns win over the location, so evaluate them first and stop on a match.
-        if (MatchesDenyPattern(realPath))
+        if (_deny.Matches(realPath))
         {
             return false;
         }
@@ -389,70 +379,12 @@ public sealed class PathRule
 
         // The root itself is permitted, as is anything strictly beneath it. Requiring the
         // separator for the "beneath" case is what stops a sibling sharing the root's name
-        // prefix from being treated as contained.
-        return string.Equals(realPath, Root, PathComparison) ||
-               realPath.StartsWith(_containmentPrefix, PathComparison);
-    }
-
-    /// <summary>
-    ///     Determines whether any denied pattern matches the file name or an enclosing
-    ///     directory name of the given real location.
-    /// </summary>
-    /// <remarks>
-    ///     Exposed to the assembly so that <see cref="PathPolicy"/> can report <em>why</em> a
-    ///     path was refused without duplicating the matching logic, while keeping the public
-    ///     surface of this type to the single <see cref="Allows"/> decision.
-    /// </remarks>
-    /// <param name="realPath">The real, absolute location to test. Must be non-null and non-empty.</param>
-    /// <returns>
-    ///     <see langword="true"/> when a denied pattern matches a segment of
-    ///     <paramref name="realPath"/>; otherwise <see langword="false"/>.
-    /// </returns>
-    internal bool MatchesDenyPattern(string realPath)
-    {
-        // Nothing to match against is the common case; skip splitting the path entirely.
-        if (_denyPatterns.Length == 0)
-        {
-            return false;
-        }
-
-        // Patterns apply to every name in the path, not just the last one, so that excluding a
-        // directory such as ".git" also excludes everything inside it.
-        var segments = realPath.Split(
-            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-            StringSplitOptions.RemoveEmptyEntries);
-
-        return segments.Any(segment => _denyPatterns.Any(
-            pattern => FileSystemName.MatchesSimpleExpression(pattern, segment, IgnoreCase)));
-    }
-
-    /// <summary>
-    ///     Determines whether this rule permits the real path of an opened file: the file lies under
-    ///     the rule's real root, and no denied pattern matches a name below that root.
-    /// </summary>
-    /// <remarks>
-    ///     Containment itself is the file system's decision; this judges only the denied patterns, on
-    ///     the names below the real root so a name above the grant is not held against it. An
-    ///     unrestricted rule has no root and matches on the whole real path.
-    /// </remarks>
-    /// <param name="realRoot">The real location of this rule's root, or <see langword="null"/> when unrestricted.</param>
-    /// <param name="realPath">The real path of the file.</param>
-    /// <returns><see langword="true"/> when this rule permits the real path.</returns>
-    internal bool PermitsRealPath(string? realRoot, string realPath)
-    {
-        if (realRoot is null)
-        {
-            return !MatchesDenyPattern(realPath);
-        }
-
-        if (string.Equals(realPath, realRoot, PathIdentity.Comparison))
-        {
-            return true;
-        }
-
-        var prefix = Path.TrimEndingDirectorySeparator(realRoot) + Path.DirectorySeparatorChar;
-        return realPath.StartsWith(prefix, PathIdentity.Comparison)
-               && !MatchesDenyPattern(realPath[prefix.Length..]);
+        // prefix from being treated as contained. Paths are compared by the file system's
+        // identity rule (case-insensitive on Windows and macOS, case-sensitive on Linux), never
+        // by spelling: this lexical test is a pre-check and a message aid, and the decisive
+        // check is the file system's, on the file actually opened.
+        return string.Equals(realPath, Root, PathIdentity.Comparison) ||
+               realPath.StartsWith(_containmentPrefix, PathIdentity.Comparison);
     }
 
     /// <summary>
@@ -547,5 +479,102 @@ public sealed class PathRule
         }
 
         return patterns;
+    }
+}
+
+/// <summary>
+///     The one matcher for denied patterns: every decision that withholds a name, whether on the path as
+///     written or on the real path of an opened file, goes through it.
+/// </summary>
+/// <remarks>
+///     <para>
+///     <b>Dialect.</b> A pattern is a FileScope glob (<c>*</c>, <c>?</c>, <c>[abc]</c>; <c>*</c> matches a
+///     name starting with a dot), and it is tested against each name on a path, so a pattern that names a
+///     folder such as <c>.git</c> also withholds everything inside it. A pattern that contains a separator
+///     can never match a single name.
+///     </para>
+///     <para>
+///     <b>Case.</b> Patterns ignore case on every platform. A protected name stays protected whatever case
+///     a request or a case-insensitive file system gives it, and a pattern cannot be defeated by a
+///     differently cased spelling; the cost is that on a case-sensitive file system a file whose name
+///     differs only in case is withheld too. Paths, by contrast, are always compared by the file system's
+///     identity rule (<see cref="PathIdentity"/>), never by spelling as written.
+///     </para>
+///     <para>
+///     <b>Combination.</b> Each policy level has its own filter and each level applies it in its own check,
+///     so a delegated policy and its parent withhold the union of both pattern sets; nothing is ever
+///     copied or compared between levels. A level-1 policy keeps this filter, because FileScope refuses
+///     deny patterns when links are followed.
+///     </para>
+/// </remarks>
+internal sealed class DenyFilter
+{
+    /// <summary>
+    ///     The match options: case is ignored on every platform, not only where the file system does.
+    /// </summary>
+    private static readonly GlobOptions Options = new() { CaseSensitive = false };
+
+    private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+
+    private readonly GlobPattern[] _patterns;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="DenyFilter"/> class.
+    /// </summary>
+    /// <param name="patterns">The non-empty patterns, as the host wrote them.</param>
+    /// <exception cref="ArgumentException">Thrown when a pattern is not a valid glob.</exception>
+    internal DenyFilter(string[] patterns)
+    {
+        try
+        {
+            _patterns = [.. patterns.Select(pattern => GlobPattern.Parse(pattern, Options))];
+        }
+        catch (PathException exception)
+        {
+            throw new ArgumentException(
+                "A deny pattern is not a valid glob: " + exception.Message,
+                nameof(patterns),
+                exception);
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether any pattern matches any name on a path.
+    /// </summary>
+    /// <param name="path">The path, as written or real.</param>
+    /// <returns><see langword="true"/> when the path is withheld.</returns>
+    internal bool Matches(string path)
+    {
+        return _patterns.Length > 0
+               && path.Split(Separators, StringSplitOptions.RemoveEmptyEntries)
+                   .Any(name => _patterns.Any(pattern => pattern.IsMatch(name)));
+    }
+
+    /// <summary>
+    ///     Determines whether a rule permits the real path of an opened file: the file lies under the
+    ///     rule's real root, and no pattern matches a name below that root.
+    /// </summary>
+    /// <remarks>
+    ///     Containment itself is the file system's decision; this judges only the patterns, on the names
+    ///     below the real root so a name above the grant is not held against it. A rule with no root
+    ///     matches on the whole real path.
+    /// </remarks>
+    /// <param name="realRoot">The real location of the rule's root, or <see langword="null"/> when it has none.</param>
+    /// <param name="realPath">The real path of the file.</param>
+    /// <returns><see langword="true"/> when the real path is permitted.</returns>
+    internal bool PermitsRealPath(string? realRoot, string realPath)
+    {
+        if (realRoot is null)
+        {
+            return !Matches(realPath);
+        }
+
+        if (string.Equals(realPath, realRoot, PathIdentity.Comparison))
+        {
+            return true;
+        }
+
+        var prefix = Path.TrimEndingDirectorySeparator(realRoot) + Path.DirectorySeparatorChar;
+        return realPath.StartsWith(prefix, PathIdentity.Comparison) && !Matches(realPath[prefix.Length..]);
     }
 }

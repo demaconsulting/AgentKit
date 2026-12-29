@@ -38,9 +38,8 @@ A rule is immutable after construction and is safe for concurrent use.
 | `Root` | `string?` | Real location access is confined to; `null` only for the internal level-1 rule. |
 | `DenyPatterns` | `IReadOnlyList<string>` | Patterns whose match denies a path regardless of location. |
 | `_denyPatterns` | `string[]` | Private copy of the validated patterns; never changes. |
+| `_deny` | `DenyFilter` | The patterns compiled once, as FileScope globs; see *DenyFilter*. |
 | `_containmentPrefix` | `string?` | `Root` plus a trailing directory delimiter; null if unbounded. |
-| `PathComparison` | `StringComparison` | Ordinal; ignores case on Windows and macOS only. |
-| `IgnoreCase` | `bool` | Pattern-matching case sensitivity; matches `PathComparison`. |
 
 Invariants:
 
@@ -48,7 +47,7 @@ Invariants:
 - `Root` is always a real location when present: the constructor never stores a path that has not
   been resolved.
 - `_containmentPrefix` is non-null exactly when `Root` is non-null.
-- `_denyPatterns` contains no null or empty entry, and never changes after construction.
+- `_denyPatterns` contains no null or empty entry and each is a valid glob, and never changes after construction.
 
 `AccessLevel` has exactly two values:
 
@@ -65,29 +64,40 @@ reason given is that permission to write always carries permission to read, whic
 no write-only level exists. A unit test pins the enumeration to exactly `ReadOnly` and `ReadWrite`,
 so a third level breaks a test rather than silently falsifying that prose.
 
-**Case sensitivity.** Containment comparison is ordinal and ignores case on Windows and macOS,
-and is ordinal on Linux, matching the default file system semantics of each platform. Pattern
-matching follows the same choice.
+**Case sensitivity, and how paths are compared.** There are two different rules, on purpose.
 
-Always ignoring case would be **unsafe on Linux**. There, `/allowed/foo` and `/allowed/Foo` are
+*Paths* are compared by the file system's identity rule, `PathIdentity` of the file-scope library: ordinal ignoring case
+on Windows, ordinal ignoring case after Unicode normalization form C on macOS, ordinal on Linux. Wherever AgentKit
+compares paths it uses these identities or the real path of an opened handle, never the spelling as written: the
+containment test in `Allows`, the real-root test in `DenyFilter.PermitsRealPath`, the parent comparison in `PathAccess`,
+and the aliasing and working-directory tests in `PathPolicy`. The lexical tests are a pre-check and a message aid; the
+decisive check is the file system's, on the file it opened.
+
+Always ignoring case for paths would be **unsafe on Linux**. There, `/allowed/foo` and `/allowed/Foo` are
 genuinely different directories, so a case-insensitive containment test would judge a path under
 `/allowed/Foo` to be contained by a rule rooted at `/allowed/foo` and permit access to a location
 the operator never granted. That is a **false allow** — a security defect, not an inconvenience.
 
-Always comparing case-sensitively has the opposite failure. On Windows and macOS a
+Always comparing paths case-sensitively has the opposite failure. On Windows and macOS a
 differently-cased spelling reaches the same file, so a case-sensitive comparison would refuse a
 path the operator did grant. That is a **false denial**: an unnecessary refusal the caller can
 see and correct. The asymmetry between the two — a false allow is a breach, a false denial is an
-annoyance — is why the comparison follows the platform rather than picking one setting for
+annoyance — is why path comparison follows the platform rather than picking one setting for
 everywhere.
 
-**Known limitation.** This is a platform heuristic, not a file system probe. NTFS supports
+*Deny patterns* ignore case on every platform. A pattern names something to withhold, so the unsafe direction is the
+other one: under a platform rule, a parent pattern `secret` would not withhold `SECRET` on Linux, and a delegated policy
+could state `SECRET` in its place. Ignoring case can only withhold more. The cost is a false denial on a case-sensitive
+file system (a file called `Key.pem` is withheld by `*.pem`, and so is a sibling `KEY.PEM`), which the refusal explains
+and the host can fix by narrowing the pattern.
+
+**Known limitation.** The path rule is a platform heuristic, not a file system probe. NTFS supports
 per-directory case sensitivity, and APFS can be configured case-sensitive, so a volume configured
 against its platform default is judged by the default rather than by its actual behavior. On such
 a volume the Linux reasoning above would apply on Windows or macOS, and the comparison would be
 wrong in the unsafe direction. This is recorded as a known and accepted limitation; closing it
 would require probing the containing volume at grant construction, which is an owner decision and
-out of scope for the current design.
+out of scope for the current design. (Deny patterns are not affected: they ignore case everywhere.)
 
 **The trailing directory delimiter.** `_containmentPrefix` is precomputed with a trailing
 directory delimiter because that delimiter is what distinguishes containment from a shared name
@@ -166,23 +176,38 @@ consulting every grant for reads and only `ReadWrite` grants for writes.
 **Throws:** `ArgumentNullException` or `ArgumentException` for a missing argument only, which is
 a programming error rather than a policy outcome.
 
-#### MatchesDenyPattern(string realPath)
+#### DenyFilter (internal type in the same unit)
 
-Internal helper reporting whether any denied pattern matches the file name or an enclosing
-directory name. It is internal rather than private so that `PathPolicy` can state *why* a path
-was refused without duplicating the matching logic, and internal rather than public so that the
-type's decision surface remains the single `Allows` method.
+The one matcher for denied patterns. Every decision that withholds a name goes through it: the lexical `Allows`, the
+denial reason in `PathPolicy`, and the real-path check in `PathAccess` (`Matches`, `PermitsRealPath`). It replaces
+the two matchers earlier drafts had (a simple-expression matcher that followed the platform's case rule, and a
+case-insensitive pattern comparison in the agent pack); there is no second implementation of the pattern rule.
 
-Patterns are matched against every name in the path, not only the last, so that excluding a
-directory such as `.git` also excludes everything inside it. Matching uses the base class
-library's simple-expression matcher, which keeps the unit free of any package dependency.
+**Dialect.** A pattern is a FileScope glob compiled once with `GlobPattern.Parse` under
+`GlobOptions { CaseSensitive = false }`: `*`, `?`, `[abc]`, `[a-z]`, `[!abc]`; `*` matches a name that starts with a
+dot (`.env*`, `*.pem` and `.git` mean what they always meant). `**` and `{a,b}` follow the library's rules. A pattern
+is tested against each name on the path, so a pattern that names a folder withholds everything inside it; a pattern
+containing a separator can never match one name. An invalid pattern (an unterminated `[`) raises `ArgumentException`
+when the rule is created, so a malformed rule can never exist.
 
-#### PermitsRealPath(string? realRoot, string realPath)
+**Combination across a delegated policy is a union, by construction.** Each policy level has its own filter and applies
+it in that level's check; nothing is copied or compared between levels. A delegated policy can neither drop a parent
+pattern nor replace it with a differently cased one.
 
-Internal. Decides whether this rule permits the real path of an opened file, for the deny filter `PathAccess` applies
-after the file system has opened a file. Containment itself was the file system's decision; this judges only the denied
-patterns, and judges them on the names *below* the grant's real root, so a folder name above the grant is not held
-against it (a workspace that lives under a folder named like a protected pattern still works).
+**The real path is the load-bearing check.** On a case-insensitive file system the handle's final path carries the
+on-disk case, so a differently spelled request still matches; the check on the path as written improves the message and
+catches a name that does not exist yet.
+
+**Level 1 keeps this filter.** FileScope's deny-pattern support (issue 58) refuses patterns when links are followed, so
+a level-1 policy with deny patterns keeps the AgentKit filter after FileScope offers them for levels 2 and 3; the body
+of `DenyFilter` is what would be swapped for scope options there, and composition would need no change.
+
+#### Deny filter on the real path: PermitsRealPath(string? realRoot, string realPath)
+
+Internal, on `DenyFilter`. Decides whether a rule permits the real path of an opened file, for the deny filter
+`PathAccess` applies after the file system has opened a file. Containment itself was the file system's decision; this
+judges only the denied patterns, and judges them on the names *below* the grant's real root, so a folder name above the
+grant is not held against it (a workspace that lives under a folder named like a protected pattern still works).
 
 **Algorithm:** a rule with no root (level 1) matches the patterns on the whole real path. A rooted rule permits the real
 root itself, and permits a path beneath it only when no pattern matches a segment below the root; a real path that is
@@ -193,6 +218,13 @@ rule permits it, which keeps the allow-wins rule for overlapping grants.
 level-1 rule; `realPath` is the real path of the opened or listed file.
 
 **Postconditions:** never throws for a policy reason.
+
+#### AsReadOnly()
+
+Internal. Returns the rule itself when it is read-only, otherwise a read-only copy with the same root and patterns. Used
+by `PathPolicy.Narrowed` to apply a read-only cap.
+
+#### Describe(string workingDirectory)
 
 Internal helper producing the location-and-access text used when `PathPolicy` enumerates
 permitted locations in a denial. A rooted grant is described relative to the policy's working
@@ -230,6 +262,7 @@ constructed, which would otherwise change an access grant after the fact.
 | Null location supplied to factory | `ArgumentNullException` propagates |
 | Empty or invalid location | `ArgumentException` propagates |
 | Null or empty denied pattern | `ArgumentException` propagates |
+| Denied pattern that is not a valid glob | `ArgumentException` propagates |
 | Null or empty argument to `Allows` | `ArgumentNullException` or `ArgumentException` |
 | Location outside the root | Handled locally; `Allows` returns `false` |
 | Location matching a denied pattern | Handled locally; `Allows` returns `false` |
@@ -242,12 +275,12 @@ than intended. Runtime refusals are never exceptions — they are the ordinary `
 
 - **RealPathResolver** — used by rooted factories to resolve the confined location once at
   construction; see *RealPathResolver Unit Design*.
-- **FileScope** — `PermitsRealPath` compares real paths with the library's platform-aware `PathIdentity` rule, so the
-  comparison follows the same case rule the file system layer applies; see *FileScope Design*.
+- **FileScope** — `GlobPattern` and `GlobOptions` compile and match the deny patterns, and `PathIdentity` is the one
+  rule for comparing paths (containment in `Allows`, the real-root test in `PermitsRealPath`); see *FileScope Design*.
 
 ### Callers
 
 `PathRule` is a public API entry point: hosts construct grants to describe the access they are
 granting. Within this system it is consumed by `PathPolicy`, which holds zero or more grants and
-selects the applicable grants for each read or write decision, and by `PathAccess`, which asks each rule for
-`PermitsRealPath` when it applies the deny patterns to the real path of an opened file.
+selects the applicable grants for each read or write decision, and by `PathAccess`, which asks each rule's `DenyFilter`
+for `PermitsRealPath` when it applies the deny patterns to the real path of an opened file.

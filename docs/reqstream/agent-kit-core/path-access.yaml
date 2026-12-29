@@ -93,14 +93,17 @@ sections:
           - id: AgentKitCore-PathAccess-DenyOnRealPath
             title: >-
               Path access shall refuse a file whose real location, after any link was followed,
-              carries a denied pattern of the grant it lies under, shall permit a file that any
-              overlapping grant permits, and shall judge the names below a grant's real location
-              only.
+              carries a denied pattern of the grant it lies under, matching ignoring case, shall
+              permit a file that any overlapping grant permits, and shall judge the names below a
+              grant's real location only.
             tags: [security]
             justification: |
               A deny pattern protects credential material by name, and a link gives that material a
               second name. A link called notes.txt that leads to a file the grant denies must be
-              refused as the file it is, or the pattern protects nothing. Where grants overlap, the
+              refused as the file it is, or the pattern protects nothing. The real location carries
+              the name as it is on disk, so the pattern is matched against that name ignoring case: a
+              request spelled in another case, or a folder whose on-disk case differs from the
+              pattern, is still withheld. Where grants overlap, the
               most permissive grant that does not deny the file decides, as it does for the path as
               written. A name above the grant, such as the user's own folder, is not held against
               the grant, and a grant spelled through a link still protects its contents. The pattern
@@ -109,6 +112,40 @@ sections:
               - PathAccess_TryOpenRead_LinkToAProtectedRealName_IsRefused
               - PathAccess_TryOpenRead_OverlappingGrants_AllowWinsUnlessEveryGrantDenies
               - PathAccess_TryOpenRead_RootSpelledThroughALink_IsReadAndPatternsStillApply
+              - PathAccess_TryOpenRead_DenyPatternAgainstTheOnDiskName_IgnoresCase
+              - PathAccess_TryOpenRead_DenyPatternOnACaseSensitiveFileSystem_WithholdsEveryCaseVariant
+
+          - id: AgentKitCore-PathAccess-Composition
+            title: >-
+              Path access for a policy narrowed from a parent shall permit a read, a listing or a
+              referenced file only where the narrowed policy and every parent permit it, each
+              decided by the file system on the opened entry, shall apply the deny patterns of
+              every level to the real path as a union, and shall state a parent's refusal in the
+              parent's words.
+            tags: [security]
+            justification: |
+              A delegated agent must never reach what its parent cannot. Comparing the two policies'
+              grants is a second implementation of containment, and the comparisons written for it
+              could be bypassed: a grant rooted at a link that leads outside the parent, which the file
+              system library trusts as a root, and a deny pattern re-cased where case matters. The
+              access therefore keeps the parent: after the narrowed policy's own scope opened the
+              file, the parent's scope is asked about the same path and must allow it and report the
+              same real path, so a root that leads outside the parent yields nothing, and a stricter
+              level at any depth wins. Every level applies its own deny patterns to the real path,
+              so patterns are a union that can be neither dropped nor replaced. A level-1 parent has
+              no roots and contributes its patterns only. A refusal keeps the wording of the level
+              that made it, so the remedy it states is true.
+            tests:
+              - PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead
+              - PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused
+              - PathAccess_TryOpenRead_ParentDenyPatternOnTheRealPath_WithholdsInTheChild
+              - PathAccess_TryOpenRead_ChildAndParent_StricterSideWins
+              - PathAccess_TryOpenRead_Level1Parent_ContributesItsDenyPatternsOnly
+              - PathAccess_TryOpenRead_ParentScopeCannotBeCreated_RefusesTheChild
+              - PathAccess_Open_ChainOfPolicies_CreatesOneScopePerLevel
+              - PathAccess_EnumerateFiles_ParentRefusesTheFolderOrTheName_ListsNothingForIt
+              - PathAccess_Resources_ParentRefusal_KeepsItsWording
+              - PathAccess_Resources_ReferenceThroughTheChain_IsOpenedUnlessWithheld
 
           - id: AgentKitCore-PathAccess-MissingRoot
             title: >-

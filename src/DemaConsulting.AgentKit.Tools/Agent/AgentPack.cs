@@ -1,6 +1,5 @@
 using System.Globalization;
 using DemaConsulting.AgentKit.Core;
-using DemaConsulting.FileScope;
 using Microsoft.Extensions.AI;
 
 namespace DemaConsulting.AgentKit.Tools.Agent;
@@ -379,10 +378,12 @@ public sealed class AgentPack : IToolPack
     ///     Thrown when <paramref name="policy"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when a registered profile's grants would widen this policy — a location it does
-    ///     not reach, a write where it holds only a read, or a deny pattern it imposes and the
-    ///     profile drops — or when delegated agents retain large outputs and the policy's
-    ///     <see cref="ToolLimits.MaxResultCharacters"/>, which every child inherits, is below
+    ///     Thrown when a registered profile cannot narrow this policy — a looser security level, a
+    ///     write where the policy cannot write, grants and a stricter level that do not go together
+    ///     under a policy with no roots — or states a grant location that exists and that this policy
+    ///     does not let a child reach (outside it, or leading outside it through a link, or a write
+    ///     where it holds only a read), or when delegated agents retain large outputs and the
+    ///     policy's <see cref="ToolLimits.MaxResultCharacters"/>, which every child inherits, is below
     ///     <see cref="ToolOutputSpill.MinimumResultCharacters"/>.
     /// </exception>
     public IEnumerable<AIFunction> CreateTools(PathPolicy policy)
@@ -452,8 +453,8 @@ public sealed class AgentPack : IToolPack
     ///     as a name no attached pack publishes is absent.
     ///     </para>
     ///     <para>
-    ///     The pack added one level deeper carries only the profiles the child's own policy still
-    ///     covers. A child holds a narrower policy by design, so a sibling profile it can no longer
+    ///     The pack added one level deeper carries only the profiles the child's own policy can still
+    ///     be narrowed by. A child holds a narrower policy by design, so a sibling profile it can no longer
     ///     reach is absent from it rather than a configuration error reported at run time.
     ///     </para>
     ///     <para>
@@ -471,7 +472,7 @@ public sealed class AgentPack : IToolPack
     /// <returns>The child's own tools, in composition order.</returns>
     private IReadOnlyList<AIFunction> ComposeChild(PathPolicy policy, AgentProfile profile)
     {
-        var childPolicy = BuildChildPolicy(policy, profile);
+        var childPolicy = Narrow(policy, profile);
 
         var builder = new ToolPackBuilder(childPolicy).WithHostCapabilities(_hostCapabilities);
         foreach (var pack in _childPacks)
@@ -529,147 +530,157 @@ public sealed class AgentPack : IToolPack
     /// </summary>
     /// <remarks>
     ///     A child legitimately holds a narrower policy than its parent, so a sibling profile whose
-    ///     grants that policy no longer covers is not a mistake anyone made: the application's own
+    ///     level or access that policy can no longer narrow to is not a mistake anyone made: the application's own
     ///     composition already judged every profile against the policy the application configured.
     ///     Filtering here rather than validating only the delegated-to profile is what keeps the
     ///     property at every depth — a child carrying the full list would raise the same widening
     ///     failure the moment it composed a grandchild.
     /// </remarks>
     /// <param name="policy">The child's own policy.</param>
-    /// <returns>The profiles that policy covers, in registration order.</returns>
+    /// <returns>The profiles that policy can be narrowed by, in registration order.</returns>
     private List<AgentProfile> Reachable(PathPolicy policy)
     {
         return [.. _profiles.Where(profile => Narrows(policy, profile))];
     }
 
     /// <summary>
-    ///     Builds the policy a child observes.
+    ///     Derives the policy a child observes from its parent's and a profile.
     /// </summary>
     /// <remarks>
-    ///     A profile that states no grants yields the parent's policy unchanged, which is the
-    ///     common case: most children differ from their parent in what they are told and which
-    ///     tools they hold, not in where they may work. A profile that states grants has already
-    ///     been checked by <see cref="ValidateNarrowing"/>, so the child's policy is necessarily
-    ///     no wider. The working directory and the limits are inherited, because a child that
-    ///     resolved relative paths differently from its parent would misread every path the parent
-    ///     passed it in a task.
+    ///     A profile that states nothing yields the parent's policy unchanged, which is the common
+    ///     case: most children differ from their parent in what they are told and which tools they
+    ///     hold, not in where they may work. Otherwise the child's policy is
+    ///     <see cref="PathPolicy.Narrowed"/> from the parent's: the child can reach only what its own
+    ///     grants and the parent's both permit, so no grant a profile states can make it wider. The
+    ///     working directory and the limits are inherited, because a child that resolved relative
+    ///     paths differently from its parent would misread every path the parent passed it in a task.
     /// </remarks>
     /// <param name="policy">The parent composition's policy.</param>
-    /// <param name="profile">The profile whose grants narrow it, if any.</param>
+    /// <param name="profile">The profile whose grants, level and access narrow it, if any.</param>
     /// <returns>The child's policy.</returns>
-    private static PathPolicy BuildChildPolicy(PathPolicy policy, AgentProfile profile)
+    /// <exception cref="ArgumentException">Thrown when the profile does not fit a narrowing of the policy.</exception>
+    private static PathPolicy Narrow(PathPolicy policy, AgentProfile profile)
     {
-        var security = profile.Security ?? policy.Security;
-
-        // Nothing stated, or nothing that differs: the parent's own policy, unchanged.
-        if (profile.Grants.Count == 0 && security.Equals(policy.Security))
-        {
-            return policy;
-        }
-
-        // A stricter level over the parent's own grants, or the profile's grants at the child's level.
-        return new PathPolicy(
-            policy.WorkingDirectory,
-            profile.Grants.Count == 0 ? policy.Grants : profile.Grants,
-            policy.Limits,
-            security);
+        return policy.Narrowed(profile.Grants, profile.Security, profile.Access);
     }
 
     /// <summary>
-    ///     Rejects a profile whose grants or security level would give a child more reach than its
-    ///     parent has.
+    ///     Rejects a profile that cannot narrow the composition's policy, and a grant the policy does
+    ///     not let a child reach.
     /// </summary>
     /// <remarks>
-    ///     Every grant the profile states must be covered by some grant the parent holds. Being
-    ///     covered means three things at once: the location is one the parent can reach, the access
-    ///     level is no higher than the parent's, and every deny pattern the covering parent grant
-    ///     imposes is carried by the child's grant too. The third is easy to overlook and is the
-    ///     one that matters most — a child grant over the same root with the parent's exclusions
-    ///     dropped is a strictly wider grant wearing a narrower shape. The security level the
-    ///     child reads under may only be at least as strict as the parent's.
+    ///     <para>
+    ///     <b>The shape is checked by the policy itself</b> (<see cref="PathPolicy.Narrowed"/>): the
+    ///     security level at least as strict, grants and a stricter level together under a policy with
+    ///     no roots, and no write where the parent cannot write.
+    ///     </para>
+    ///     <para>
+    ///     <b>Reach is not computed here.</b> What a child may open is decided on each call by its own
+    ///     policy and its parent's, on the file the file system opened, so a grant outside the parent,
+    ///     or leading outside it through a link, could only ever be inert. To report that mistake where
+    ///     it was made, the application's own composition (depth 0) also asks the parent's access about
+    ///     every grant location that exists and rejects the profile when the answer is a refusal. This
+    ///     probe is advisory: the per-call decision is the security check.
+    ///     </para>
     /// </remarks>
     /// <param name="policy">The parent composition's policy.</param>
     /// <param name="profile">The profile to check.</param>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when any grant the profile states is not covered by a grant the policy holds, or
-    ///     its security level is looser than the policy's, or the two do not fit together under a
-    ///     parent with no roots.
+    ///     Thrown when the profile cannot narrow the policy, or states a grant the policy does not let a
+    ///     child reach.
     /// </exception>
-    private static void ValidateNarrowing(PathPolicy policy, AgentProfile profile)
+    private void ValidateNarrowing(PathPolicy policy, AgentProfile profile)
     {
-        if (!Narrows(policy, profile))
+        try
+        {
+            Narrow(policy, profile);
+        }
+        catch (ArgumentException exception)
         {
             throw new InvalidOperationException(
-                "The '" + profile.Name + "' profile states a grant or a security level that this "
-                + "composition's policy does not cover, so delegating to it would give a child more "
-                + "reach than the agent that delegates to it has. A profile's grants and security "
-                + "level may only narrow: use a grant the policy holds, a security level at least as "
-                + "strict as the policy's, and, under a policy that follows links (level 1), state "
-                + "grants together with a stricter security level, or neither.");
+                "The '" + profile.Name + "' profile states grants, a security level or an access cap that "
+                + "this composition's policy does not allow, so delegating to it would give a child more "
+                + "reach than the agent that delegates to it has. A profile's grants, security level and "
+                + "access may only narrow: " + exception.Message,
+                exception);
+        }
+
+        if (_depth == 0)
+        {
+            ProbeGrants(policy, profile);
         }
     }
 
     /// <summary>
-    ///     Determines whether a profile's grants and security level are covered by a policy.
+    ///     Asks the policy's own access about each existing grant location of a profile, so a grant the
+    ///     policy does not let a child reach is reported at composition.
+    /// </summary>
+    /// <param name="policy">The parent composition's policy.</param>
+    /// <param name="profile">The profile whose grants are probed.</param>
+    /// <exception cref="InvalidOperationException">Thrown when a grant location is refused by the policy.</exception>
+    private static void ProbeGrants(PathPolicy policy, AgentProfile profile)
+    {
+        using var access = policy.Open();
+        foreach (var grant in profile.Grants)
+        {
+            // A location that does not exist yet cannot be asked about, and is not granted until it does.
+            if (grant.Root is not { } root || !Path.Exists(root))
+            {
+                continue;
+            }
+
+            // A folder is "not a file" once every confinement check has passed, so only a refusal of the
+            // path itself counts here.
+            string? problem = null;
+            if (access.TryOpenRead(root, out var file, out var refusal))
+            {
+                file.Dispose();
+            }
+            else if (refusal.Kind == PathRefusalKind.Denied)
+            {
+                problem = refusal.Message;
+            }
+
+            if (problem is null
+                && grant.Access == AccessLevel.ReadWrite
+                && !policy.TryResolveWrite(root, out _, out var denial))
+            {
+                problem = denial;
+            }
+
+            if (problem is not null)
+            {
+                throw new InvalidOperationException(
+                    "The '" + profile.Name + "' profile grants a location that this composition's policy "
+                    + "does not let a child reach, so delegating to it would give a child more reach than "
+                    + "the agent that delegates to it has. A profile's grants may only narrow what the "
+                    + "policy reaches: " + problem);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether a profile can narrow a policy.
     /// </summary>
     /// <remarks>
-    ///     The single test both the parent-level rejection and the child-level filter are written
-    ///     in terms of, so the two can never disagree about what "narrower" means. A profile stating
-    ///     nothing narrows vacuously: it inherits the policy it is judged against.
+    ///     Used to filter, at a child, the profiles that child could still delegate to: a child holds a
+    ///     narrower policy by design, so a sibling profile it no longer fits is not a mistake anyone
+    ///     made. A profile stating nothing narrows vacuously.
     /// </remarks>
     /// <param name="policy">The policy the profile is judged against.</param>
     /// <param name="profile">The profile to judge.</param>
-    /// <returns>
-    ///     <see langword="true"/> when the policy covers every grant the profile states and the
-    ///     profile's level is at least as strict; otherwise <see langword="false"/>.
-    /// </returns>
+    /// <returns><see langword="true"/> when the policy can be narrowed by the profile.</returns>
     private static bool Narrows(PathPolicy policy, AgentProfile profile)
     {
-        var security = profile.Security ?? policy.Security;
-        if (!security.IsAtLeastAsStrictAs(policy.Security))
+        try
+        {
+            Narrow(policy, profile);
+            return true;
+        }
+        catch (ArgumentException)
         {
             return false;
         }
-
-        // A policy that follows links has no roots, so a contained level needs the grants it is
-        // confined to, and stated grants need a contained level to be confined by.
-        if (policy.Security.LinkMode == LinkMode.Follow
-            && (profile.Grants.Count > 0) != (security.LinkMode != LinkMode.Follow))
-        {
-            return false;
-        }
-
-        return profile.Grants.All(grant => policy.Grants.Any(held => Covers(held, grant)));
-    }
-
-    /// <summary>
-    ///     Determines whether one grant is wholly contained by another.
-    /// </summary>
-    /// <param name="held">The grant the parent policy holds.</param>
-    /// <param name="wanted">The grant the profile states.</param>
-    /// <returns>
-    ///     <see langword="true"/> when <paramref name="held"/> covers <paramref name="wanted"/>;
-    ///     otherwise <see langword="false"/>.
-    /// </returns>
-    private static bool Covers(PathRule held, PathRule wanted)
-    {
-        // A write where the parent holds only a read is a widening, whatever the location.
-        if (wanted.Access == AccessLevel.ReadWrite && held.Access != AccessLevel.ReadWrite)
-        {
-            return false;
-        }
-
-        // Allows checks both containment and the parent's deny patterns, so a child rooted at a
-        // location the parent excludes is refused here; a parent without a root covers any root.
-        if (wanted.Root is not { } root || !held.Allows(root))
-        {
-            return false;
-        }
-
-        // Every exclusion the parent imposes must survive in the child, or the child's grant is
-        // wider than the parent's over the same ground.
-        return held.DenyPatterns.All(
-            pattern => wanted.DenyPatterns.Contains(pattern, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>

@@ -180,6 +180,32 @@ sections:
               - PathSecurity_Policy_NoSecurityStated_IsTheDefault
               - PathAccess_Open_PolicySecurity_IsPassedToTheScope
 
+          - id: AgentKitCore-PathPolicy-Narrowed
+            title: >-
+              A path policy shall derive, from itself, a narrowed policy for a delegated agent that
+              keeps the policy as its parent, so that every decision of the narrowed policy is also
+              a decision of its parent; shall refuse a looser security level, a write cap where it
+              cannot write, and a contained level that does not go together with stated grants
+              under a policy with no roots; and shall cap the access of the whole narrowed policy
+              at read-only on request.
+            tags: [security]
+            justification: |
+              A delegated agent must reach nothing its parent cannot. A narrowed policy that is
+              composed with its parent, rather than checked against it, cannot reach further
+              whatever grants it states: a grant outside the parent is refused by the parent, and a
+              deny pattern of the parent keeps withholding. The shape rules are the ones a child's
+              configuration can get wrong without any file system involved. The read-only cap is
+              how a child of an unrestricted policy that must only read is expressed, because
+              public grants are always rooted: it yields an unrestricted policy that cannot write.
+            tests:
+              - PathPolicy_Narrowed_NothingStated_ReturnsTheSamePolicy
+              - PathPolicy_Narrowed_LooserSecurity_ThrowsArgumentException
+              - PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether
+              - PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy
+              - PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert
+              - PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent
+              - PathPolicy_Narrowed_ParentDenyPattern_StillWithholds
+
           - id: AgentKitCore-PathPolicy-UnrestrictedFactory
             title: >-
               A path policy shall be creatable as unrestricted (level 1) at a stated access level,

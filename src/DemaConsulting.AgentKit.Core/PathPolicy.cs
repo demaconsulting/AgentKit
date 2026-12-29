@@ -56,6 +56,13 @@ namespace DemaConsulting.AgentKit.Core;
 ///     not yet a boundary.
 ///     </para>
 ///     <para>
+///     <b>A delegated policy is composed with its parent.</b> <see cref="Narrowed"/> derives the
+///     policy of a sub-agent that keeps this policy as its parent: a decision of the derived policy
+///     is also the parent's, and the access opened for it has each parent's scope confirm the
+///     file it opened. What the sub-agent can reach is therefore the intersection of independent
+///     decisions, and no comparison of grant locations or deny patterns exists to be bypassed.
+///     </para>
+///     <para>
 ///     <b>Denial is a return value, not an exception.</b> A refused path is reported by returning
 ///     <see langword="false"/> with a denial message. An exception thrown at a model's tool call
 ///     ends the agent's turn and strands it with no way forward, whereas a returned denial lets the
@@ -132,25 +139,6 @@ namespace DemaConsulting.AgentKit.Core;
 /// </example>
 public sealed class PathPolicy
 {
-    /// <summary>
-    ///     The string comparison used when comparing paths, chosen to match the case sensitivity
-    ///     of the platform's default file system, so containment and aliasing agree with the
-    ///     comparison a grant performs.
-    /// </summary>
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-
-    /// <summary>
-    ///     The equality comparer matching <see cref="PathComparison"/>, used where an
-    ///     <see cref="IEqualityComparer{T}"/> is needed rather than a <see cref="StringComparison"/>.
-    /// </summary>
-    private static readonly StringComparer PathComparer =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-
     /// <summary>
     ///     The literal strings a model supplies when it means "no path at all", which are
     ///     treated exactly as an omitted path is.
@@ -323,12 +311,14 @@ public sealed class PathPolicy
     /// <param name="limits">The ceilings.</param>
     /// <param name="security">The security level.</param>
     /// <param name="unrestricted">Whether this is a level-1 policy.</param>
+    /// <param name="parent">The policy this one narrows, or <see langword="null"/>.</param>
     private PathPolicy(
         string workingDirectory,
         IEnumerable<PathRule> grants,
         ToolLimits limits,
         PathSecurity security,
-        bool unrestricted)
+        bool unrestricted,
+        PathPolicy? parent = null)
     {
         // A missing working directory is a programming error: the application must supply the
         // anchor, and there is no safe process-global value to assume in its place.
@@ -348,6 +338,7 @@ public sealed class PathPolicy
         Limits = limits;
         Security = security;
         IsUnrestricted = unrestricted;
+        Parent = parent;
         HasDenyPatterns = Array.Exists(_grants, grant => grant.DenyPatterns.Count > 0);
 
         // Resolve the working directory once, here, so every later request pays only for
@@ -359,13 +350,14 @@ public sealed class PathPolicy
 
         // Whether the working directory is itself a permitted read location decides the output
         // dialect: relative names are emitted only when the anchor is granted. Computed once.
-        WorkingDirectoryIsGranted = Array.Exists(_grants, grant => grant.Allows(WorkingDirectory));
+        WorkingDirectoryIsGranted = Permits(WorkingDirectory, requireWrite: false);
 
         // Whether any grant permits writing at all is a property of the policy as a whole, not of a
         // path. It decides whether a pack can usefully publish a tool that performs a write; a
         // policy that grants a read-only workspace and a writable session folder genuinely can
-        // write, so it answers true. Computed once, beside the anchor's own grant status.
-        AnyLocationIsWritable = Array.Exists(_grants, grant => grant.Access == AccessLevel.ReadWrite);
+        // write, so it answers true. A narrowed policy can write only where its parent can too.
+        AnyLocationIsWritable = Array.Exists(_grants, grant => grant.Access == AccessLevel.ReadWrite)
+                                && (parent?.AnyLocationIsWritable ?? true);
     }
 
     /// <summary>
@@ -414,6 +406,12 @@ public sealed class PathPolicy
     internal bool IsUnrestricted { get; }
 
     /// <summary>
+    ///     Gets the policy this one was narrowed from, or <see langword="null"/> for a policy created
+    ///     directly. Every decision of this policy is also a decision of its parent.
+    /// </summary>
+    internal PathPolicy? Parent { get; }
+
+    /// <summary>
     ///     Gets whether any grant carries a denied pattern, so a read can skip the real-path filter
     ///     when none does.
     /// </summary>
@@ -459,6 +457,93 @@ public sealed class PathPolicy
             limits ?? ToolLimits.Default,
             new PathSecurity { LinkMode = LinkMode.Follow },
             unrestricted: true);
+    }
+
+    /// <summary>
+    ///     Derives a policy for a delegated agent that can reach nothing this policy cannot: every
+    ///     read and write it permits is also permitted by this policy.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     <b>Narrowing is composition, not comparison.</b> The result keeps this policy as its parent,
+    ///     and a request must pass the result's own grants and security level <em>and</em> this
+    ///     policy's, each decided on the file the file system opened (see <see cref="Open"/>). Nothing
+    ///     compares grant locations or deny patterns between the two, so a grant that lies outside the
+    ///     parent, or leads there through a link, is inert and never wider; a deny pattern of the
+    ///     parent keeps withholding in the child whether or not the child repeats it.
+    ///     </para>
+    ///     <para>
+    ///     <b>What may change.</b> The result keeps the working directory and the limits. A security
+    ///     level must be at least as strict as this policy's. Under a level-1 policy (no roots), stated
+    ///     grants and a stricter level go together, or neither is stated. An <paramref name="access"/>
+    ///     of <see cref="AccessLevel.ReadOnly"/> caps the whole result, stated grants included, at read
+    ///     access; read-write may only be asked where this policy can write.
+    ///     </para>
+    /// </remarks>
+    /// <param name="grants">
+    ///     The locations the result permits, or <see langword="null"/> or empty to keep this policy's
+    ///     grants. Each is still bounded by this policy's.
+    /// </param>
+    /// <param name="security">
+    ///     The security level of the result, or <see langword="null"/> to keep this policy's.
+    /// </param>
+    /// <param name="access">
+    ///     A cap on the access of the whole result, or <see langword="null"/> for none.
+    /// </param>
+    /// <returns>This policy when nothing differs; otherwise the narrowed policy.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="security"/> is looser than this policy's, when stated grants and
+    ///     a contained level do not go together under a level-1 policy, or when read-write access is
+    ///     asked where this policy cannot write.
+    /// </exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="grants"/> holds a null grant.</exception>
+    public PathPolicy Narrowed(
+        IEnumerable<PathRule>? grants = null,
+        PathSecurity? security = null,
+        AccessLevel? access = null)
+    {
+        PathRule[] stated = grants is null ? [] : [.. grants];
+        var level = security ?? Security;
+
+        if (!level.IsAtLeastAsStrictAs(Security))
+        {
+            throw new ArgumentException(
+                "A narrowed policy may only be as strict as its parent or stricter, and this security "
+                + "level is looser.",
+                nameof(security));
+        }
+
+        // A level-1 policy has no roots, so a contained level needs the grants it is confined to, and
+        // stated grants need a contained level to be confined by.
+        if (IsUnrestricted && (stated.Length > 0) != (level.LinkMode != LinkMode.Follow))
+        {
+            throw new ArgumentException(
+                "Under a policy that follows links (level 1), state grants together with a stricter "
+                + "security level, or neither.",
+                nameof(security));
+        }
+
+        if (access == AccessLevel.ReadWrite && !AnyLocationIsWritable)
+        {
+            throw new ArgumentException(
+                "A narrowed policy cannot write where its parent cannot.",
+                nameof(access));
+        }
+
+        var capsWrite = access == AccessLevel.ReadOnly && AnyLocationIsWritable;
+        if (stated.Length == 0 && level.Equals(Security) && !capsWrite)
+        {
+            return this;
+        }
+
+        var narrowed = stated.Length == 0 ? _grants : stated;
+        return new PathPolicy(
+            WorkingDirectory,
+            access == AccessLevel.ReadOnly ? narrowed.Select(grant => grant.AsReadOnly()) : narrowed,
+            Limits,
+            level,
+            unrestricted: level.LinkMode == LinkMode.Follow,
+            parent: this);
     }
 
     /// <summary>
@@ -650,7 +735,7 @@ public sealed class PathPolicy
     {
         return _grants
             .Select(grant => grant.Root ?? WorkingDirectory)
-            .Distinct(PathComparer)
+            .Distinct(PathIdentity.Comparer)
             .ToList();
     }
 
@@ -746,8 +831,8 @@ public sealed class PathPolicy
     /// <returns><see langword="true"/> when the path is the working directory or beneath it.</returns>
     private bool IsWithinWorkingDirectory(string realPath)
     {
-        return string.Equals(realPath, WorkingDirectory, PathComparison)
-               || realPath.StartsWith(_workingDirectoryPrefix, PathComparison);
+        return string.Equals(realPath, WorkingDirectory, PathIdentity.Comparison)
+               || realPath.StartsWith(_workingDirectoryPrefix, PathIdentity.Comparison);
     }
 
     /// <summary>
@@ -836,8 +921,9 @@ public sealed class PathPolicy
             return false;
         }
 
-        // Consult the grants: a read is permitted by any grant, a write only by a read-write one.
-        if (Applicable(requireWrite).Any(grant => grant.Allows(resolved)))
+        // Consult the grants: a read is permitted by any grant, a write only by a read-write one, and
+        // a narrowed policy's parent must permit it too.
+        if (Permits(resolved, requireWrite))
         {
             realPath = resolved;
             denialMessage = null;
@@ -850,6 +936,19 @@ public sealed class PathPolicy
         var reason = ClassifyDenial(resolved, requireWrite);
         denialMessage = BuildDenial(reason, path, wasRelative, interpretedAbsolute);
         return false;
+    }
+
+    /// <summary>
+    ///     Determines whether a grant of the required access permits a resolved path, here and in every
+    ///     parent policy.
+    /// </summary>
+    /// <param name="resolved">The resolved real path.</param>
+    /// <param name="requireWrite">Whether a read-write grant is required.</param>
+    /// <returns><see langword="true"/> when this policy and each of its parents permit the path.</returns>
+    private bool Permits(string resolved, bool requireWrite)
+    {
+        return Applicable(requireWrite).Any(grant => grant.Allows(resolved))
+               && (Parent?.Permits(resolved, requireWrite) ?? true);
     }
 
     /// <summary>
@@ -882,9 +981,15 @@ public sealed class PathPolicy
     /// <returns>The reason phrase for the denial.</returns>
     private string ClassifyDenial(string resolved, bool requireWrite)
     {
-        if (Applicable(requireWrite).Any(grant => grant.MatchesDenyPattern(resolved)))
+        if (Applicable(requireWrite).Any(grant => grant.Deny.Matches(resolved)))
         {
             return ProtectedPatternReason;
+        }
+
+        // This policy's own grants permit it, so a parent is what refused it, and its reason applies.
+        if (Parent is not null && Applicable(requireWrite).Any(grant => grant.Allows(resolved)))
+        {
+            return Parent.ClassifyDenial(resolved, requireWrite);
         }
 
         // Some grant permits this path, just not at the access the request needed. Reading is
@@ -1058,8 +1163,8 @@ public sealed class PathPolicy
         var matches = _grants
             .Where(grant => grant.Root is not null)
             .Select(grant => grant.Root!)
-            .Where(root => string.Equals(LastSegment(root), segment, PathComparison))
-            .Distinct(PathComparer)
+            .Where(root => string.Equals(LastSegment(root), segment, PathIdentity.Comparison))
+            .Distinct(PathIdentity.Comparer)
             .Take(2)
             .ToList();
 

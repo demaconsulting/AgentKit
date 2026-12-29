@@ -291,6 +291,72 @@ public class PathRuleTests
     }
 
     /// <summary>
+    ///     Proves that denied patterns ignore case on every platform, so a protected name stays protected
+    ///     whatever case a request or a case-insensitive file system gives it, and a pattern cannot be
+    ///     defeated by a differently cased spelling.
+    /// </summary>
+    /// <param name="pattern">The denied pattern.</param>
+    /// <param name="relative">A path beneath the root that the pattern matches in another case.</param>
+    [Theory]
+    [InlineData("*.pem", "KEY.PEM")]
+    [InlineData(".git", ".GIT/config")]
+    [InlineData("secret", "nested/SeCrEt/key.txt")]
+    public void PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse(string pattern, string relative)
+    {
+        // Arrange: a rooted grant and a candidate whose matching name differs from the pattern in case
+        using var fixture = new TempDirectoryFixture();
+        var rule = PathRule.ReadOnly(fixture.Root, [pattern]);
+        var candidate = Path.Join(rule.Root!, relative.Replace('/', Path.DirectorySeparatorChar));
+
+        // Act: test the location
+        var allowed = rule.Allows(candidate);
+
+        // Assert: refused on every platform
+        Assert.False(allowed);
+    }
+
+    /// <summary>
+    ///     Proves that denied patterns are globs: a character set and a single-character wildcard work, a
+    ///     star matches a dot name, and a pattern matches whole names only.
+    /// </summary>
+    /// <param name="pattern">The denied pattern.</param>
+    /// <param name="relative">The path beneath the root.</param>
+    /// <param name="denied">Whether the path is denied.</param>
+    [Theory]
+    [InlineData("[ab].txt", "a.txt", true)]
+    [InlineData("[ab].txt", "c.txt", false)]
+    [InlineData("key?.pem", "key1.pem", true)]
+    [InlineData("key?.pem", "key12.pem", false)]
+    [InlineData(".env*", ".env.local", true)]
+    [InlineData("*.pem", "pem", false)]
+    public void PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames(string pattern, string relative, bool denied)
+    {
+        // Arrange: a rooted grant with one pattern
+        using var fixture = new TempDirectoryFixture();
+        var rule = PathRule.ReadOnly(fixture.Root, [pattern]);
+
+        // Act: test the path
+        var allowed = rule.Allows(Path.Join(rule.Root!, relative));
+
+        // Assert: denied exactly when the glob matches a name
+        Assert.Equal(!denied, allowed);
+    }
+
+    /// <summary>
+    ///     Proves that a pattern that is not a valid glob is rejected when the rule is created, not when
+    ///     it is first used.
+    /// </summary>
+    [Fact]
+    public void PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException()
+    {
+        // Arrange: a valid root with an unterminated character class
+        using var fixture = new TempDirectoryFixture();
+
+        // Act & Assert: the malformed grant is refused at construction
+        Assert.Throws<ArgumentException>(() => PathRule.ReadOnly(fixture.Root, ["[abc"]));
+    }
+
+    /// <summary>
     ///     Proves that a rooted grant describes its location relative to the working directory, with
     ///     its access level, and never as the host absolute path.
     /// </summary>

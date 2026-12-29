@@ -87,10 +87,14 @@ public sealed class PathFile : IDisposable
     /// </summary>
     /// <param name="file">The opened file.</param>
     /// <param name="path">The lexical absolute path the policy resolved.</param>
-    internal PathFile(ScopedFile file, string path)
+    /// <param name="reducedGuarantees">
+    ///     Whether this file or any parent policy's check ran with reduced guarantees.
+    /// </param>
+    internal PathFile(ScopedFile file, string path, bool reducedGuarantees)
     {
         _file = file;
         Path = path;
+        ReducedGuarantees = reducedGuarantees;
     }
 
     /// <summary>
@@ -113,7 +117,7 @@ public sealed class PathFile : IDisposable
     ///     Gets whether the file was opened with reduced guarantees, which the host accepted with
     ///     <see cref="PathSecurity.AcceptReducedGuarantees"/>.
     /// </summary>
-    public bool ReducedGuarantees => _file.ReducedGuarantees;
+    public bool ReducedGuarantees { get; }
 
     /// <summary>
     ///     Releases the file handle.
@@ -140,9 +144,19 @@ public sealed class PathFile : IDisposable
 ///     <b>Two checks, in order.</b> The policy's lexical decision runs first on the path as written
 ///     (grants, deny patterns, the denial map the model already knows). Then the file system opens
 ///     the file under the chosen level and decides on the file it actually opened. Finally the deny
-///     patterns are applied once more to the real path of the opened file, below the real root of a
-///     grant; this filter only narrows what the level allows. It is AgentKit's own until the file
-///     system library offers deny patterns.
+///     patterns are applied once more, ignoring case, to the real path of the opened file, below the
+///     real root of a grant; this filter only narrows what the level allows. It is AgentKit's own: the
+///     file system library offers none at level 1 and, for now, none at all.
+///     </para>
+///     <para>
+///     <b>A delegated policy is checked through its parent.</b> A policy made with
+///     <see cref="PathPolicy.Narrowed"/> has a parent, and the access holds one access for each parent.
+///     After the file system opened the file for the delegated policy's own roots, each parent scope
+///     is asked about the same path (a metadata query, no second content open) and must allow it and
+///     report the same real path, and each level's deny patterns are applied to that real path. The
+///     read is therefore allowed only where every level allows it, whatever grants the delegated
+///     policy states, and a stricter level at any depth wins on every axis. A level-1 parent has no
+///     roots and contributes only its deny patterns.
 ///     </para>
 ///     <para>
 ///     <b>Fail closed.</b> A location that does not exist is not granted until it does. When no
@@ -163,6 +177,8 @@ public sealed class PathAccess : IDisposable
 
     private readonly Lazy<(PathRule Rule, string? RealRoot)[]> _realRules;
 
+    private readonly PathAccess? _parent;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="PathAccess"/> class.
     /// </summary>
@@ -173,6 +189,7 @@ public sealed class PathAccess : IDisposable
     {
         _policy = policy;
         _realRules = new Lazy<(PathRule, string?)[]>(ResolveRealRules);
+        _parent = policy.Parent is null ? null : new PathAccess(policy.Parent, baseDirectory, factory);
 
         var security = policy.Security;
         var roots = new List<string>();
@@ -284,6 +301,13 @@ public sealed class PathAccess : IDisposable
             return false;
         }
 
+        // Every parent policy must agree on the file actually opened; its refusal is its own.
+        if (!ParentsConfirm(resolved, scoped.FinalPath, out var reduced, out refusal))
+        {
+            scoped.Dispose();
+            return false;
+        }
+
         // The deny patterns once more, on the real path of the file actually opened.
         if (DeniedOnRealPath(scoped.FinalPath))
         {
@@ -292,7 +316,7 @@ public sealed class PathAccess : IDisposable
             return false;
         }
 
-        file = new PathFile(scoped, resolved);
+        file = new PathFile(scoped, resolved, scoped.ReducedGuarantees || reduced);
         refusal = null;
         return true;
     }
@@ -334,6 +358,62 @@ public sealed class PathAccess : IDisposable
     public void Dispose()
     {
         _reader?.Dispose();
+        _parent?.Dispose();
+    }
+
+    /// <summary>
+    ///     Asks every parent policy's scope about the entry a delegated policy opened: each must allow
+    ///     the path and report the same real path, so a root that leads outside a parent yields nothing.
+    /// </summary>
+    /// <remarks>
+    ///     A metadata query on the parent's own scope, nearest parent first; no content is opened and
+    ///     nothing is remembered between calls. A level-1 parent has no roots and cannot refuse here.
+    ///     A real path that differs between the two scopes means the entry changed between the two
+    ///     lookups, so the read is refused.
+    /// </remarks>
+    /// <param name="path">The resolved path as spelled.</param>
+    /// <param name="realPath">The real path of the entry the child's scope opened.</param>
+    /// <param name="reduced">Whether any parent's query ran with reduced guarantees.</param>
+    /// <param name="refusal">On failure, the refusing parent's refusal.</param>
+    /// <returns><see langword="true"/> when every parent agrees.</returns>
+    private bool ParentsConfirm(
+        string path,
+        string realPath,
+        out bool reduced,
+        [NotNullWhen(false)] out PathRefusal? refusal)
+    {
+        reduced = false;
+        refusal = null;
+        for (var parent = _parent; parent is not null; parent = parent._parent)
+        {
+            if (parent._failure is not null)
+            {
+                refusal = parent._failure;
+                return false;
+            }
+
+            if (parent._policy.IsUnrestricted)
+            {
+                continue;
+            }
+
+            if (!parent._reader!.TryGetInfo(path, out var info, out var decision))
+            {
+                refusal = parent.Refuse(decision, path);
+                return false;
+            }
+
+            if (!PathIdentity.Comparer.Equals(info.FinalPath, realPath))
+            {
+                refusal = Denied(
+                    $"'{Show(path)}' changed while its location was being checked. Try again.");
+                return false;
+            }
+
+            reduced |= info.ReducedGuarantees;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -344,7 +424,8 @@ public sealed class PathAccess : IDisposable
     /// <param name="found">Receives the permitted files.</param>
     private void Walk(string directory, string searchPattern, List<string> found)
     {
-        if (!_reader!.TryList(directory, out var listing, out _))
+        if (!_reader!.TryList(directory, out var listing, out _)
+            || !ParentsConfirm(directory, listing.FinalPath, out _, out _))
         {
             return;
         }
@@ -423,7 +504,7 @@ public sealed class PathAccess : IDisposable
             {
                 rules.Add((grant, null));
             }
-            else if (_reader!.TryGetRealPath(grant.Root, out var real, out _))
+            else if (_reader is not null && _reader.TryGetRealPath(grant.Root, out var real, out _))
             {
                 rules.Add((grant, real));
             }
@@ -433,38 +514,40 @@ public sealed class PathAccess : IDisposable
     }
 
     /// <summary>
-    ///     Determines whether the deny patterns withhold a real path: true unless some grant that
-    ///     contains it does not match.
+    ///     Determines whether the deny patterns of this policy or of any parent withhold a real path:
+    ///     true unless some grant that contains it does not match, at every level.
     /// </summary>
     /// <param name="realPath">The real path of an opened or listed file.</param>
     /// <returns><see langword="true"/> when the real path is withheld.</returns>
     private bool DeniedOnRealPath(string realPath)
     {
-        if (!_policy.HasDenyPatterns)
-        {
-            return false;
-        }
-
-        return !_realRules.Value.Any(pair => pair.Rule.PermitsRealPath(pair.RealRoot, realPath));
+        var denied = _policy.HasDenyPatterns
+                     && !_realRules.Value.Any(pair => pair.Rule.Deny.PermitsRealPath(pair.RealRoot, realPath));
+        return denied || (_parent?.DeniedOnRealPath(realPath) ?? false);
     }
 
     /// <summary>
-    ///     The predicate that applies the deny patterns to a referenced resource, as written and on
-    ///     the real path of the file the resolver opened.
+    ///     The predicate that holds a referenced resource to the parents and the deny patterns, as
+    ///     written and on the real path of the file the resolver opened.
     /// </summary>
     /// <param name="info">What the resolver opened.</param>
-    /// <returns>A reason to refuse, or <see langword="null"/> to allow.</returns>
+    /// <returns>The refusal message, or <see langword="null"/> to allow.</returns>
     private string? DenyReference(ResourceInfo info)
     {
-        if (!_policy.HasDenyPatterns)
+        if (_parent is null && !_policy.HasDenyPatterns)
         {
             return null;
         }
 
         var asWritten = Path.GetFullPath(Path.Combine(_reader!.BaseDirectory, info.Location.Path));
+        if (!ParentsConfirm(asWritten, info.Identity, out _, out var refusal))
+        {
+            return refusal.Message;
+        }
+
         return _policy.TryResolveRead(asWritten, out _, out _) && !DeniedOnRealPath(info.Identity)
             ? null
-            : PathPolicy.ProtectedPatternReason;
+            : ProtectedPattern(info.Reference).Message;
     }
 
     /// <summary>
@@ -634,7 +717,12 @@ public sealed class PathAccess : IDisposable
                 return true;
             }
 
-            decision = decision with { Message = owner.Refuse(decision, decision.Input).Message };
+            // A refusal the filter worded itself (a parent's refusal, a protected name) is kept as is;
+            // any other is mapped by the fault table.
+            var message = decision is { Fault: PathFault.Denied, Hint: { } hint }
+                ? hint
+                : owner.Refuse(decision, decision.Input).Message;
+            decision = decision with { Message = message };
             return false;
         }
     }

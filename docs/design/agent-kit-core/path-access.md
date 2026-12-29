@@ -13,7 +13,7 @@ exists so that the decision a read depends on is also made by the file system, o
 `PathAccess` for the file, and receives either a stream the file system has already confined to the grants or a refusal
 in AgentKit's own words. The tool then makes no path decision of its own, which is what keeps the decision in one place.
 
-Six properties shape the design:
+Seven properties shape the design:
 
 - **One per call, cheap to create.** `PathPolicy.Open` creates it, the tool reads through it and disposes it. It owns
   one read-only file scope over every granted location, read-write grants included, so a grant it reads from carries
@@ -27,6 +27,18 @@ Six properties shape the design:
 - **Level 1 reads through a scope with no roots.** A trusted policy (`PathPolicy.Unrestricted`) creates a read-only
   scope that follows links, with no roots, so even a trusted read goes through the same open and cannot write. The deny
   patterns still apply to the real path.
+- **A delegated policy is checked through its parents.** A policy made by `PathPolicy.Narrowed` has a `Parent`, and the
+  access holds one `PathAccess` for each parent (`_parent`, built from the same factory). After the file system opened
+  the file for the delegated policy's own roots, each parent, nearest first, is asked about the same resolved path with
+  a metadata query on its own scope (`TryGetInfo`): it must allow the entry and report the same real path
+  (`PathIdentity.Comparer`; a path that differs means the entry changed between the two lookups, and the read is
+  refused). Then every level's deny patterns are applied to that real path. The content is read only from the handle the
+  delegated scope opened, after every parent agreed, and nothing is remembered between calls. A level-1 parent has no
+  roots and contributes only its deny patterns; a parent whose scope could not be created refuses the child with its own
+  stored explanation. The delegated agent therefore reaches the intersection of independent decisions: a grant that
+  leads outside the parent through a link yields entries the parent refuses, at levels 2 and 3, and a stricter level at
+  any depth wins on every axis. The cost is one scope per level and one metadata query per level per call (per folder,
+  not per file, in a listing).
 - **A location that does not exist is not granted.** A grant whose root is missing is left out of the scope; the refusal
   that results names the root and says it is not granted until it exists. When no granted location exists, or the scope
   cannot be created (a network share, a FAT or exFAT file system, or one not known to be local, without
@@ -50,6 +62,8 @@ The access is not thread-safe, because one call owns it; the policy that creates
 - `_policy` (`PathPolicy`): the policy whose grants, deny patterns and level apply.
 - `_reader` (`Scope?`): the read-only file scope over the granted locations; `null` when creation failed.
 - `_failure` (`PathRefusal?`): the refusal every call returns when the scope could not be created.
+- `_parent` (`PathAccess?`): the access of the parent policy; `null` for a policy created directly. Disposed with this
+  one.
 - `_missingRoots` (`List<string>`): granted locations that do not exist, so a refusal can name them.
 - `_realRules` (`Lazy<(PathRule, string?)[]>`): each grant with its real root, resolved when the first deny filter runs.
 - `Resources` (`IResourceResolver`): the scope behind a decorator that rewrites refusals; for a document renderer.
@@ -76,7 +90,8 @@ Invariants:
 - `_reader` is null exactly when `_failure` is non-null; one of the two is always set.
 - Every refusal message is composed from the request as the model wrote it or a location relative to the working
   directory; no message contains a host absolute path or the location a link leads to.
-- A `PathFile` reports `Path`, never the real path; the real path is used only for the deny-pattern filter.
+- A `PathFile` reports `Path`, never the real path; the real path is used only for the deny-pattern filter and for
+  the parent comparison.
 - The scope is read-only whatever the grant's access level, so nothing opened through it can be written.
 
 ### Key Methods
@@ -105,9 +120,13 @@ Opens a file for reading when the policy and the file system both permit it.
    model already knows.
 2. If the scope could not be created, return the stored failure.
 3. Open the resolved path through the scope. A refused open is mapped to a refusal by the fault table below.
-4. Apply the deny patterns to the real path of the opened file. On a match, dispose the handle unread and refuse as a
-   protected pattern.
-5. Return a `PathFile` carrying the lexical path.
+4. For a delegated policy, ask each parent in turn (`ParentsConfirm`): its stored failure refuses; a level-1 parent is
+   skipped; otherwise its scope's `TryGetInfo` of the same path must allow it (a refusal is mapped by the fault table of
+   the parent's own access) and must report the same real path as the opened handle. Any refusal disposes the handle
+   unread. A parent's reduced-guarantee report is carried into the `PathFile`.
+5. Apply the deny patterns to the real path of the opened file, at this level and at every parent
+   (`DeniedOnRealPath`). On a match, dispose the handle unread and refuse as a protected pattern.
+6. Return a `PathFile` carrying the lexical path.
 
 **Postconditions:** on `true`, `file` is open and the caller disposes it; on `false`, `refusal` is set and nothing is
 open. A directory is a `NotAFile` refusal and a missing file a `NotFound` refusal, so each tool keeps its own wording
@@ -137,9 +156,12 @@ reason `PathNotPermitted` unless stated otherwise:
 Lists the files beneath a directory that a read would permit, as the paths a read accepts.
 
 **Algorithm:** resolve the directory lexically as `TryResolveRead` does (omitted denotes the working directory), then
-walk it recursively through the scope's listing. For a folder entry, enter it only when the lexical decision permits it
+walk it recursively through the scope's listing. For a delegated policy every visited folder is also confirmed by each
+parent (`ParentsConfirm`, one metadata query per folder per level), so a root that leads outside a parent lists nothing.
+For a folder entry, enter it only when the lexical decision permits it
 (a deny pattern naming the folder keeps the walk out of it). For a file entry that matches the search pattern, accept it
-when the lexical decision permits its path and the deny patterns do not match its real path, which is the listing's real
+when the lexical decision permits its path and the deny patterns of every level do not match its real path, which is the
+listing's real
 path joined with the entry name, so no handle is opened per file. A link entry is never entered; one that matches the
 pattern is classified with one information call and listed only when it resolves to a file the level follows.
 
@@ -151,19 +173,23 @@ cost far more than listing a large tree, and the read is the decision that matte
 
 #### Resources
 
-The scope behind two decorators: one applies the deny patterns to each referenced resource, as written and on its real
-path, and one rewrites each refused reference into AgentKit's words by the same fault table, so a composite document (an
+The scope behind two decorators: one applies the parents' confirmation and the deny patterns to each referenced
+resource, as written and on its real path, and one rewrites each refused reference into AgentKit's words by the same
+fault table, so a composite document (an
 SVG image, a PlantUML include, a Vega-Lite data URL, an OpenSCAD include) is held to the level and grants of a file a
-tool opens. Relative references resolve against the base directory given to `Open`. When the scope could not be created,
+tool opens. A refusal the filter worded itself (a parent's refusal, a protected name) travels as the decision's hint and
+is kept as written, so a parent's remedy is not relabeled as a protected pattern. Relative references resolve against
+the base directory given to `Open`. When the scope could not be created,
 every reference is refused with the stored explanation.
 
 #### Dispose()
 
-Releases the scope. It is safe to call when no scope was created.
+Releases the scope and the parent access. It is safe to call when no scope was created.
 
 #### PathFile members
 
-`Stream`, `Length` and `ReducedGuarantees` delegate to the opened file; `Path` is the lexical path; `Dispose` releases
+`Stream` and `Length` delegate to the opened file; `ReducedGuarantees` is the file's flag or any parent's; `Path` is the
+lexical path; `Dispose` releases
 the handle. A tool reads `Stream` (sniffing for binary content and seeking back is supported because it is seekable) and
 reports `Path`.
 
@@ -176,10 +202,21 @@ already knows for a missing file or a directory while every confinement refusal 
 #### Deny filter on the real path (private)
 
 Resolves each grant's real root once and refuses a real path unless some grant whose real root contains it does not
-match a deny pattern on the segments below that root. A name above a grant's root is therefore never held against the
-grant, and overlapping grants keep the allow-wins rule of the lexical decision. At level 1 the single unrestricted rule
-matches on the whole real path. The filter is skipped when no grant carries a deny pattern. It is AgentKit's own until
-the file-scope library offers deny patterns.
+match a deny pattern on the segments below that root (`DenyFilter.PermitsRealPath`, patterns ignoring case). A name
+above a grant's root is therefore never held against the grant, and overlapping grants keep the allow-wins rule of the
+lexical decision. At level 1 the single unrestricted rule matches on the whole real path. The filter is skipped at a
+level when no grant of it carries a deny pattern, and is applied at every level of a chain, so the patterns of a
+delegated policy and of its parents are a union. It is AgentKit's own: FileScope refuses deny patterns where links are
+followed, so a level-1 policy keeps it permanently, and for levels 2 and 3 the body of `DenyFilter` is what would be
+replaced by the library's patterns if they were adopted, with the composition unchanged.
+
+#### Comparing paths
+
+Wherever the access compares paths it uses FileScope identities or the real path of an opened handle, never the spelling
+as written: roots are de-duplicated with `PathIdentity.Comparer`, the parent comparison is `PathIdentity.Comparer` on
+two handle paths, and the real-root test is `PathIdentity.Comparison`. The remaining spelled comparisons (`IsUnder`,
+used only to name a missing root in a refusal) are message aids. The write tools are not in scope here: they remain on
+the lexical decision until step B.
 
 ### Error Handling
 
@@ -189,6 +226,9 @@ the file-scope library offers deny patterns.
 | Scope cannot be created | Handled locally; stored, returned by every later call, names the opt-in |
 | No granted location exists | Handled locally; refusal says none exists yet and to create it |
 | Open refused by the file system | Handled locally; mapped by the fault table to a refusal |
+| A parent refuses the entry | Handled locally; the parent's refusal, handle disposed unread |
+| A parent's scope was not created | Handled locally; the parent's stored refusal, handle disposed unread |
+| A parent reports another real path | Handled locally; refusal asking to try again, handle disposed unread |
 | Opened file matches a deny pattern | Handled locally; handle disposed unread, protected-pattern refusal |
 | Directory to list refused or missing | Handled locally; empty result |
 | Entry unreadable during a listing | Handled locally; skipped |

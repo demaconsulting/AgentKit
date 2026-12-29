@@ -54,7 +54,7 @@ it; the write side stays lexical until its own migration.
 
 ### Acceptance Criteria
 
-A unit test run passes when all fifty-four scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all sixty-one scenarios below pass without error or exception beyond those explicitly
 asserted. Any escaping path that is permitted, any relative request
 resolved against the process working directory, any missing working directory accepted, any null grant accepted, any
 empty grant set permitting access, any read-only grant authorizing a write, any denial that fails to echo and enumerate
@@ -474,6 +474,57 @@ permitted and reaches the file.
 A read-write grant withholding `*.pem`. A read and a write of `key.pem` are each refused with the headline
 `matches a protected pattern`, followed by the remedy (`Ask the host to narrow the pattern`), and neither names the host
 path.
+
+#### AgentKitCore-PathPolicy-Narrowed: Nothing Stated Returns the Same Policy
+
+**Test**: `PathPolicy_Narrowed_NothingStated_ReturnsTheSamePolicy`
+
+No grants, the same security, and a read-write cap on a writable policy change nothing, so `Narrowed` returns the very
+policy and a profile that states nothing adds no level to a chain.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Looser Security Level Is Refused
+
+**Test**: `PathPolicy_Narrowed_LooserSecurity_ThrowsArgumentException`
+
+A theory over level 2 under level 3, adding hard links under a policy that refuses them, and level 1 under level 2: each
+throws `ArgumentException`.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Level-1 Parent Needs Grants and a Stricter Level Together
+
+**Test**: `PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether`
+
+Under a level-1 policy withholding `*.key`: grants alone, a level alone, and grants with `Follow` each throw; grants
+with level 3 yield a rooted policy that permits a file in the grant, refuses a `*.key` file with the protected-pattern
+reason although the grant states no pattern, and refuses a location outside the grant.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Read-Only Cap Covers the Whole Policy
+
+**Test**: `PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy`
+
+A read-write contained policy with an exclusion capped with inherited grants and with a stated read-write grant, and a
+read-write level-1 policy capped: none can write, each reads, the inherited grant keeps its pattern and the level-1
+result still follows links and reads outside the working directory.
+
+#### AgentKitCore-PathPolicy-Narrowed: Write Access Is Refused or Inert Where the Parent Cannot Write
+
+**Test**: `PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert`
+
+Under a read-only policy, asking for read-write access throws, and a stated read-write grant yields a policy that cannot
+write anywhere (`AnyLocationIsWritable` is false) but still reads.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Grant Outside the Parent Is Refused by the Parent
+
+**Test**: `PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent`
+
+A narrowed policy states a read-write grant outside its parent: a read and a write there are refused, and the reason is
+that the location is outside every permitted location.
+
+#### AgentKitCore-PathPolicy-Narrowed: A Parent's Pattern Cannot Be Dropped
+
+**Test**: `PathPolicy_Narrowed_ParentDenyPattern_StillWithholds`
+
+The parent withholds `secret`; the narrowed policy's grant over the same root states no pattern. A read in `secret` is
+refused with the remedy, and an ordinary file is permitted.
 
 #### AgentKitCore-PathPolicy-DenialDisclosesAndEnumerates: An Absolute Denial Echoes Only the Request
 

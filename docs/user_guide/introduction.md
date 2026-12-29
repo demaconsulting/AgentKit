@@ -326,18 +326,50 @@ it is followed only to a granted location.
 folder, at any level. A file with more than one hard link is listed, as a file, and refused when it
 is read, because the listing does not open each file.
 
-**Deny patterns are an interim filter that only narrows.** The denied patterns of a grant are an
+**Deny patterns are globs that ignore case, and only narrow.** The denied patterns of a grant are an
 AgentKit filter on top of the level: they are applied to the path as the model wrote it and to the
 real path of the file that was opened, and they can refuse a read the level allows but never permit
-one it refuses.
+one it refuses. A pattern is a glob (`*.pem`, `.env*`, `.git`, `[ab].txt`, `key?.pem`), tested against every name
+on the path, so a pattern that names a folder withholds everything inside it. Patterns ignore case on every
+platform, so a protected name cannot be reached by spelling it differently; on a case-sensitive file system
+`*.pem` therefore withholds `KEY.PEM` too. A pattern that is not a valid glob is refused with an `ArgumentException`
+when the grant is created. A refusal caused by a pattern says so and tells the model to choose a different file, or to
+ask you to narrow the pattern. This filter stays AgentKit's own, including at level 1.
 
-**Sub-agents inherit the level and may only be stricter.** An `AgentProfile` takes an optional last
-`security` argument. Omitted, the child reads at the parent's level. Stated, it must be at least as
-strict as the parent's: level 3 under level 2 or 1, level 2 under level 1, and not allowing hard links
-or reduced guarantees where the parent allows them. A looser level is refused with an
-`InvalidOperationException`, as a grant wider than the parent's is. A level 1 parent has no grants, so a profile
-under it that states grants must state a stricter level, and one that states a stricter level must
-state its grants.
+**Paths are compared by file identity, never by spelling.** Wherever AgentKit decides whether one path is the same as,
+or inside, another, it uses the file system's own identity rule (ignoring case on Windows and macOS, case-sensitive on
+Linux) or the real path of the file it opened, never the text the model wrote. The comparisons of the written path are
+a first check and the source of the wording of a refusal; the decision is the file system's, on the file opened.
+
+**Sub-agents are composed with their parent and may only narrow.** An `AgentProfile` takes optional `grants`,
+`security` and `access` arguments. A child's policy keeps the parent's: every read it makes must pass the child's own
+grants and level and the parent's, each decided by the file system on the file that was opened. So a grant outside the
+parent, or one that leads outside it through a link, reaches nothing; a deny pattern of the parent keeps withholding
+whether or not the profile repeats it; and the stricter level always wins. Grants are therefore never compared with the
+parent's, and cannot be made wider by how they are written.
+
+Because a grant that reaches nothing is almost certainly a mistake, composing the pack (`CreateTools`) also asks the
+parent's access about every grant location that exists and throws an `InvalidOperationException`, naming the profile,
+when the parent refuses it. A location that does not exist yet is not checked, and every read is still decided by the
+parent when it happens.
+
+`security`, omitted, is the parent's level. Stated, it must be at least as strict as the parent's: level 3 under level 2
+or 1, level 2 under level 1, and not allowing hard links or reduced guarantees where the parent allows them. A looser
+level is refused with an `InvalidOperationException`. A level 1 parent has no grants, so a profile under it that states
+grants must state a stricter level, and one that states a stricter level must state its grants.
+
+`access`, omitted, is the parent's. `AccessLevel.ReadOnly` makes the whole child read-only: grants it inherits or states
+become read-only, and under a level-1 parent the child keeps reading anywhere while writing nowhere (its write tools are
+not published). `AccessLevel.ReadWrite` is refused where the parent cannot write.
+
+```csharp
+// A reviewer that reads whatever its parent reads and never writes, whatever the parent's policy is.
+var reviewer = new AgentProfile(
+    "reviewer",
+    "You review files and report findings.",
+    ["text_file_read", "text_file_search"],
+    access: AccessLevel.ReadOnly);
+```
 
 **What this guarantees, and what it does not.** The level is judged by the file system on the file a
 tool actually opens, not on the path as spelled, so a link created after the policy was built is
@@ -2578,7 +2610,10 @@ The changes, with the remedy for each:
 | `PathPolicy.EnumerateFiles` | Removed. Call `policy.Open().EnumerateFiles(...)` |
 | `file_list` and `text_file_search` entered link folders | They never do now (4) |
 | Files referenced from a picture (5) | The level decides now; the default is as strict as before |
-| A sub-agent profile could not choose its security | `AgentProfile` takes an optional last `security` argument (6) |
+| A sub-agent profile could not choose its security | `AgentProfile` takes `security` and `access` (6) |
+| Sub-agent grants had to repeat deny patterns | A child is composed with its parent; its patterns apply (9) |
+| Deny patterns were case-sensitive on Linux | Globs that ignore case everywhere; an invalid one throws (10) |
+| A level-1 parent could not give a read-only child | Use `new AgentProfile(..., access: AccessLevel.ReadOnly)` (6) |
 | Write tools | Unchanged in this release, still lexical; they move to the levels next (8) |
 
 Notes on the table:
@@ -2591,9 +2626,14 @@ Notes on the table:
 4. A hard-linked file is listed, and refused when it is read.
 5. An SVG image, a PlantUML include, Vega-Lite data or an OpenSCAD include; they were always confined with links
    refused.
-6. It may only be stricter than the parent's.
+6. `security` may only be stricter than the parent's, and `access` of `ReadOnly` caps the whole child.
 7. A read needs the root to exist. Create the folder.
 8. Unchanged in this release and still lexical; they move to the levels in the next release.
+9. A grant outside the parent, or leading outside it through a link, reaches nothing; a profile whose grant location
+   exists and is not reachable through the parent throws at `CreateTools`. State a location inside the parent's;
+   no pattern needs repeating.
+10. `*`, `?` and `[...]` keep working as before; `[`, `]` and `**` are now special, so a pattern that used them
+    literally needs rewriting. A pattern that matched only in its exact case now matches in any case.
 
 A host that has no links, hard links or special file systems in its workspace, and that never used
 `PathRule.Unrestricted`, needs no change.

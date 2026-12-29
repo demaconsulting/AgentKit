@@ -172,6 +172,7 @@ reviews:
       - "docs/verification/agent-kit-core/path-access.md"          # unit verification
       - "src/DemaConsulting.AgentKit.Core/PathAccess.cs"            # unit source (with PathFile, PathRefusal, PathRefusalKind)
       - "test/DemaConsulting.AgentKit.Core.Tests/PathAccessTests.cs"  # unit tests
+      - "test/DemaConsulting.AgentKit.Core.Tests/PathAccessCompositionTests.cs"  # unit tests (composition with parents)
       - "test/Shared/LinkFixture.cs"                                # shared link-creation fixture
 
   # AgentKitCore-PathPolicy Review (one per unit)

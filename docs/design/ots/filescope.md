@@ -46,7 +46,12 @@ taking it directly adds no new package to an application that attaches the visua
   document renderer reads referenced files through, decorated to apply AgentKit's deny patterns on the real path of each
   opened reference and to rewrite each refusal
 - `PathIdentity.Comparer` and `PathIdentity.Comparison` — the platform-aware rule for comparing paths, used in place of
-  case rules written here
+  case rules written here: containment, the real-root test, and the comparison of the real paths two scopes report for
+  one entry
+- `GlobPattern.Parse` and `GlobOptions` (`CaseSensitive = false`) with `GlobPattern.IsMatch` — the deny patterns,
+  compiled once and matched against each name on a path, ignoring case on every platform
+- `Scope.TryGetInfo` of a parent policy's scope, with `ScopedEntryInfo.FinalPath` and `ReducedGuarantees` — the
+  metadata query by which a delegated policy's read is confirmed by each parent (see *PathAccess Unit Design*)
 
 Two library types appear in AgentKit's public surface and no more: `LinkMode`, as the type of `PathSecurity.LinkMode`
 (and so the level a host chooses), and `IResourceResolver`, as the type of `PathAccess.Resources`, which the CanvasNet
@@ -68,17 +73,20 @@ CanvasNet, and the direct reference to the newer version wins, because the newer
 license is recorded as a reviewed conclusion in each shipped project, as for the other runtime dependencies.
 
 The scope is reached from `PathAccess` (Core) for every read the policy confines, from `PathPolicy` (to create it), from
-`PathRule` (the identity comparison) and from `CopilotSignIn` (the `COPILOT_HOME` identity comparison and the
-`config.json` read in a trusted scope). `PathAccess` creates one read-only scope per tool call and disposes it with the
-call: a scope holds handles to the granted locations as they are at that moment, so a root created after the policy was
-built is granted by the next call, and a policy shared between agents holds no file system state. A root that does not
-exist is left out of the scope, and a failure to create the scope (a network share, FAT, or a file system not known to
-be local, without the host's opt-in) is stored once and returned by every later call of that access. A scope is cheap to
-create (about a millisecond), so creating one per call costs nothing a model waits for; a handle per listed file would
-cost far more, which is why a listing reads entries without opening each file. One call owns one scope.
+`PathRule` (the identity comparison and the glob matcher) and from `CopilotSignIn` (the `COPILOT_HOME` identity
+comparison and the `config.json` read in a trusted scope). `PathAccess` creates one read-only scope per tool call and
+disposes it with the call: a scope holds handles to the granted locations as they are at that moment, so a root created
+after the policy was built is granted by the next call, and a policy shared between agents holds no file system state. A
+root that does not exist is left out of the scope, and a failure to create the scope (a network share, FAT, or a file
+system not known to be local, without the host's opt-in) is stored once and returned by every later call of that access.
+A scope is cheap to create (about a millisecond), so creating one per call costs nothing a model waits for; a handle per
+listed file would cost far more, which is why a listing reads entries without opening each file. One call owns one
+scope.
 
-The deny-pattern filter is AgentKit's own, applied after the open to the real path below each grant's real root, until
-the library offers deny patterns. The library's test helpers for creating links (a junction on Windows, a symbolic link
-elsewhere, and hard links) are used by AgentKit's own tests; a link kind the machine cannot create (a symbolic link
-needs Developer Mode on Windows) skips the test unless the run sets `FILESCOPE_REQUIRE_LINKS=1`, which the CI build
-does.
+The deny-pattern filter is AgentKit's own (`DenyFilter`, built on the library's glob matcher), applied after the open to
+the real path below each grant's real root. The library's issue for deny patterns in a scope (58) would let levels 2 and
+3 hand the patterns to the scope, with the composition unchanged; it refuses patterns where links are followed, so a
+level-1 policy keeps the AgentKit filter permanently. The library's test helpers for creating links (a junction on
+Windows, a symbolic link elsewhere, and hard links) are used by AgentKit's own tests; a link kind the machine cannot
+create (a symbolic link needs Developer Mode on Windows) skips the test unless the run sets `FILESCOPE_REQUIRE_LINKS=1`,
+which the CI build does.

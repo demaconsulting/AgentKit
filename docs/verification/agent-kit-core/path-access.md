@@ -36,7 +36,13 @@ The suite also verifies:
   embeds the absolute path, so each test asserts the scratch directory's path is absent from the refusal.
 - **The deny filter on the real path**: a link with an innocent name to a folder another grant protects is refused, an
   overlapping grant without the pattern allows the file and one with it does not, and a grant root spelled through a
-  link still enforces its patterns below the real root.
+  link still enforces its patterns below the real root. Patterns ignore case on every platform: a folder whose on-disk
+  case differs from the pattern is withheld, and on Linux every case variant of a name is.
+- **Composition with the parents of a delegated policy**: a policy narrowed from another is checked through it. The
+  scenarios use the narrowed policy's public `Narrowed` method and read through the real scopes, so a child root that is
+  a link leading outside the parent, a parent's deny pattern, the stricter of two levels, a level-1 parent, a parent
+  whose scope cannot be created, the cost per level, a listing and a referenced file are each observed, and none relies
+  on a comparison of grants. The composition-time probe of a profile belongs to the agent pack and is verified there.
 - **Roots**: a root that does not exist is not granted until it exists and is named in the refusal; when no root
   exists every call is refused the same way, so the failure is loud on the first call.
 - **Refusal kinds**: a directory is reported as not a file and a missing file as not found, so a tool keeps its own
@@ -62,8 +68,10 @@ FileScope behavior the marker depends on. It is therefore **covered by review, n
 sources checks that each read tool appends the note whenever `PathFile.ReducedGuarantees` is true, and the unit tests
 assert that a plain local read reports it as false.
 
-Unit tests reside in `PathAccessTests.cs` within the `DemaConsulting.AgentKit.Core.Tests` project, using
-`Shared/LinkFixture.cs`.
+Unit tests reside in `PathAccessTests.cs` and `PathAccessCompositionTests.cs` within the
+`DemaConsulting.AgentKit.Core.Tests` project, using
+`Shared/LinkFixture.cs`. The reduced-guarantee flag a parent's query reports is merged into `PathFile.ReducedGuarantees`
+on the same footing as the single-scope flag: it needs a real network volume, so it is covered by review.
 
 ### Test Environment
 
@@ -86,14 +94,15 @@ Unit tests reside in `PathAccessTests.cs` within the `DemaConsulting.AgentKit.Co
 
 ### Acceptance Criteria
 
-A unit test run passes when all twenty-six scenarios below pass without error or exception beyond those explicitly
+A unit test run passes when all thirty-eight scenarios below pass without error or exception beyond those explicitly
 asserted, and every theory row passes. Any plain file refused, any file reached through a link that the level forbids
 that is opened, any file reached through a link that the level permits that is refused, a hard-linked file opened
-without the opt-in, a protected real name opened through an innocent link, a refusal that omits its remedy or states a
-host absolute path or the content of the refused file, a missing root that is granted or not named, a refusal that
-differs between calls, a refused or missing directory that throws instead of listing nothing, a link entered by a
-listing, a reference opened that the grants or the level forbid, or a security setting that does not reach the scope
-constitutes a failure. A test skipped for a link kind the machine cannot create is accepted only where
+without the opt-in, a protected real name opened through an innocent link, a read through a delegated policy that its
+parent forbids (a root leading outside the parent, a parent's pattern, a stricter level), a refusal that omits its
+remedy or states a host absolute path or the content of the refused file, a missing root that is granted or not named, a
+refusal that differs between calls, a refused or missing directory that throws instead of listing nothing, a link
+entered by a listing, a reference opened that the grants or the level forbid, or a security setting that does not reach
+the scope constitutes a failure. A test skipped for a link kind the machine cannot create is accepted only where
 `FILESCOPE_REQUIRE_LINKS` is not set.
 
 ### Test Scenarios
@@ -297,3 +306,95 @@ A symbolic link to a file: level 3 lists only the original, levels 2 and 1 list 
 
 A theory over `null` and an empty search pattern: the pattern belongs to the tool, not the model, so a missing one
 throws.
+
+#### AgentKitCore-PathAccess-Composition: A Plain Path Is Read Through a Chain
+
+**Test**: `PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead`
+
+A theory over the level pairs 3/3, 2/2 and 2/3. A plain file is opened through a parent, a child narrowed from it and a
+grandchild narrowed from that, each over the same folder. Each opens it and reports the lexical path. This is the guard
+for the comparison of real paths between two scopes on every operating system: the file the delegated scope opened and
+the entry the parent's scope reports must agree.
+
+#### AgentKitCore-PathAccess-Composition: A Child Root Linked Outside the Parent Yields Nothing
+
+**Test**: `PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused`
+
+A theory over levels 3 and 2. A link inside the parent's folder leads to an ungranted folder and is the narrowed
+policy's root. The same root on a policy of its own opens the file, showing why the hole exists (a scope trusts its
+roots); the narrowed policy is refused by the parent's scope with the parent's remedy (`level 3 refuses links`, or
+`outside every permitted location`) and no host path or content.
+
+#### AgentKitCore-PathAccess-Composition: A Parent's Deny Pattern Withholds the Real Path in the Child
+
+**Test**: `PathAccess_TryOpenRead_ParentDenyPatternOnTheRealPath_WithholdsInTheChild`
+
+The parent withholds `vault` in its second grant; the child states both grants with no pattern. A link with an innocent
+name to `vault` is refused with the protected-pattern remedy and no host path; a link to an ordinary folder is read.
+
+#### AgentKitCore-PathAccess-Composition: The Stricter Side Wins
+
+**Test**: `PathAccess_TryOpenRead_ChildAndParent_StricterSideWins`
+
+A level-2 parent over two roots and a link between them. The parent follows the link; a child at level 3 refuses it as a
+link; a child with only the first root refuses it as outside its locations; a plain file is read by the level-3 child.
+
+#### AgentKitCore-PathAccess-Composition: A Level-1 Parent Contributes Only Its Patterns
+
+**Test**: `PathAccess_TryOpenRead_Level1Parent_ContributesItsDenyPatternsOnly`
+
+A level-1 parent withholding `*.pem` and a level-3 child confined to one folder. The pattern withholds, a file outside
+the child's grant is refused, and an ordinary file is read, so the level-1 ancestor adds its patterns and no roots.
+
+#### AgentKitCore-PathAccess-Composition: A Parent Scope That Cannot Be Created Refuses the Child
+
+**Test**: `PathAccess_TryOpenRead_ParentScopeCannotBeCreated_RefusesTheChild`
+
+Through the scope-factory seam the parent's scope (created first) is refused as a network location while the child's is
+fine. The read is refused with the parent's explanation naming the opt-in, and exactly two scopes were requested.
+
+#### AgentKitCore-PathAccess-Composition: One Scope Per Level
+
+**Test**: `PathAccess_Open_ChainOfPolicies_CreatesOneScopePerLevel`
+
+A counting factory shows one, two and three scopes for a policy, its child and its grandchild, so the cost grows with
+the depth and not with the files read.
+
+#### AgentKitCore-PathAccess-Composition: A Listing Honors the Parent
+
+**Test**: `PathAccess_EnumerateFiles_ParentRefusesTheFolderOrTheName_ListsNothingForIt`
+
+A child whose root is a link leading outside the parent lists nothing; a child over the parent's own folder omits a file
+the parent's pattern withholds although the child states no pattern.
+
+#### AgentKitCore-PathAccess-Composition: A Parent's Refusal of a Reference Keeps Its Wording
+
+**Test**: `PathAccess_Resources_ParentRefusal_KeepsItsWording`
+
+A document folder that is a link leading outside the parent, used as the child's root. A reference beside the document
+is refused in the parent's words (`level 3 refuses links`), not as a protected pattern, and with no host path.
+
+#### AgentKitCore-PathAccess-Composition: A Reference Through a Chain Is Opened Unless Withheld
+
+**Test**: `PathAccess_Resources_ReferenceThroughTheChain_IsOpenedUnlessWithheld`
+
+A document folder under a parent that withholds `*.pem`, with a child over the same folder. A reference to an ordinary
+file opens (so the identity a resolver reports agrees with the parent's real path), and a reference to a `.pem` file is
+refused as a protected pattern although the child states no pattern.
+
+#### AgentKitCore-PathAccess-DenyOnRealPath: The On-Disk Name Is Matched Ignoring Case
+
+**Test**: `PathAccess_TryOpenRead_DenyPatternAgainstTheOnDiskName_IgnoresCase`
+
+A grant withholds `secret`; a link with an innocent name leads to a folder that is called `SeCrEt` on disk. The read is
+refused as a protected pattern on every platform, because the real path from the opened handle is matched ignoring case.
+
+#### AgentKitCore-PathAccess-DenyOnRealPath: Every Case Variant Is Withheld on a Case-Sensitive File System
+
+**Test**: `PathAccess_TryOpenRead_DenyPatternOnACaseSensitiveFileSystem_WithholdsEveryCaseVariant`
+
+Linux only (`Assert.SkipUnless`; distinct-case sibling folders cannot exist elsewhere, so the scenario is reported as
+skipped there and runs in the Linux leg of the CI matrix). Folders `secret`, `SECRET` and `Secret` each hold a file; a
+parent withholds `secret` and a child states its own grant without the pattern. All three variants are refused through
+both policies and an ordinary file is read, so neither the parent's case rule nor a child's re-cased pattern can let one
+through.

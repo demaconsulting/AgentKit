@@ -71,3 +71,17 @@ sections:
                 tests:
                   - AgentProfile_Constructor_Security_IsKept
                   - AgentProfile_Constructor_NoSecurity_SecurityIsNull
+
+              - id: AgentKitTools-Agent-Profile-Access
+                title: >-
+                  A profile shall carry the access cap the application stated, or none, in which
+                  case the child inherits its parent's access.
+                tags: [security]
+                justification: |
+                  Whether a child may write is part of what it is allowed to do, and the one
+                  least-privilege shape under an unrestricted parent (the parent's reach, read
+                  only) cannot be stated with grants, which are always rooted. Carrying no cap,
+                  rather than a default one, lets the pack tell "inherit" from "state read-only".
+                tests:
+                  - AgentProfile_Constructor_Access_IsKept
+                  - AgentProfile_Constructor_NoAccess_AccessIsNull

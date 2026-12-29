@@ -41,6 +41,11 @@ Nine properties shape the whole design of this unit:
   to another granted location, and level 1 trusts the whole file system. Level 1 has no roots, so
   it exists only as `PathPolicy.Unrestricted`; mixing "may read anything" with rooted grants in
   one policy is not expressible. A sub-agent inherits the level and may only be stricter.
+- **A narrowed policy is composed with its parent, never compared with it.** `Narrowed` derives a policy for a
+  delegated agent that keeps its parent. A decision of the narrowed policy is the decision of its own grants and level
+  *and* of each parent's, so what a delegated agent can reach is the intersection of independent decisions. Nothing
+  compares grant locations or deny patterns between levels, which is why a grant that lies outside the parent, or leads
+  there through a link, can only be inert, and why a parent's pattern cannot be dropped or replaced.
 - **The file system has the last word on a read.** A path the lexical decision permits is opened
   through `Open`, whose file scope judges the file actually opened, so a link created after the
   policy was built is still refused. The refusal is worded by AgentKit, never relayed from the
@@ -81,9 +86,10 @@ A policy is immutable after construction and is safe for concurrent use.
 | `Limits` | `ToolLimits` | Ceilings every tool governed by this policy observes. |
 | `Security` | `PathSecurity` | How links, hard links and reduced guarantees are treated; one level per policy. |
 | `IsUnrestricted` | `bool` | Internal: whether this is a level-1 policy (no roots, links followed). |
-| `HasDenyPatterns` | `bool` | Internal: whether any grant has a deny pattern, so a read can skip the filter. |
-| `WorkingDirectoryIsGranted` | `bool` | Whether the anchor is itself permitted for reading. |
-| `AnyLocationIsWritable` | `bool` | Whether any grant permits writing, anywhere at all. |
+| `Parent` | `PathPolicy?` | Internal: the policy this one was narrowed from; each decision is also its parent's. |
+| `HasDenyPatterns` | `bool` | Internal: whether any grant here has a deny pattern, so a read can skip the filter. |
+| `WorkingDirectoryIsGranted` | `bool` | Whether the anchor is itself permitted for reading, here and in every parent. |
+| `AnyLocationIsWritable` | `bool` | Whether any grant permits writing, and every parent can write too. |
 | `PlaceholderPaths` | `string[]` | Literal words a model sends in place of an absent path. |
 | `_grants` | `PathRule[]` | Private copy of the grant collection; never changes. |
 | `_workingDirectoryPrefix` | `string` | Anchor with a trailing directory delimiter for containment. |
@@ -99,8 +105,9 @@ Invariants:
   `Unrestricted`, which holds exactly one rule with no root.
 - `WorkingDirectoryIsGranted` is true only when some grant allows the working directory to be
   read.
-- `AnyLocationIsWritable` is true only when at least one grant carries `AccessLevel.ReadWrite`.
-  It is independent of `WorkingDirectoryIsGranted`: either may be true while the other is false.
+- `AnyLocationIsWritable` is true only when at least one grant carries `AccessLevel.ReadWrite` and the parent, when
+  there is one, can write too. It is independent of `WorkingDirectoryIsGranted`: either may be true while the other is
+  false.
 - All three booleans are computed once during construction and never change, because `_grants` is
   copied at construction and never mutated.
 
@@ -155,6 +162,27 @@ credential material is kept out of a wide read. Internally the policy holds one 
 `Security` is `Follow` with both flags `false`, the loosest level, so a child can only be as loose or stricter.
 
 **Throws:** `ArgumentException` when `workingDirectory` is missing or empty, or a deny pattern is null or empty.
+
+#### Narrowed(IEnumerable&lt;PathRule&gt;? grants, PathSecurity? security, AccessLevel? access)
+
+Derives the policy of a delegated agent, which can reach nothing this policy cannot. The result keeps this policy as
+`Parent`, its working directory and its limits, and is **composed** with it: `TryResolve` permits a path only when the
+result's own grants of the required access permit it and the parent's decision does too (`Permits`), and `PathAccess`
+asks the parent's scope about the opened entry (see *PathAccess Unit Design*).
+
+**Rules** (typed shape checks; each failure is an `ArgumentException`):
+
+1. A `security` looser than this policy's is refused (`PathSecurity.IsAtLeastAsStrictAs`).
+2. Under a level-1 policy (no roots), stated grants and a contained level go together, or neither is stated.
+3. `access = ReadWrite` is refused where `AnyLocationIsWritable` is false. `access = ReadOnly` caps the whole result:
+   inherited and stated grants are rebuilt read-only (`PathRule.AsReadOnly`), and a level-1 parent yields a level-1
+   read-only policy.
+4. Nothing differing (no grants, the same security, no write cap that changes anything) returns this policy.
+
+No grant location or pattern is compared with the parent's. A stated grant outside the parent is inert: the parent
+refuses what it permits.
+
+**Throws:** `ArgumentException` for the cases above; `ArgumentNullException` when a stated grant is null.
 
 #### Open(string? baseDirectory)
 
@@ -273,9 +301,10 @@ is what guarantees reads and writes differ only in which grants they consult.
 2. Normalize the candidate through `RealPathResolver`, making it absolute with relative segments
    collapsed.
 3. For a read, test the resolved location against every grant. For a write, test it only against
-   read-write grants.
+   read-write grants. For a narrowed policy the same test must also pass in each parent (`Permits`).
 4. On refusal, build a denial that echoes the request, states any working-directory
-   interpretation, and enumerates the permitted locations with access levels.
+   interpretation, and enumerates the permitted locations with access levels. The reason comes from
+   `ClassifyDenial`; when this policy's own grants permit the path, the refusing parent's reason is used.
 
 #### BuildCandidate(string? path, out bool wasRelative, out string interpretedAbsolute)
 
@@ -381,6 +410,9 @@ Private helper choosing the headline reason a denial leads with, one of three fa
    path, but none at the access the request needed. Reading is permitted by any grant, so this can
    only arise for a write into a read-only location.
 3. `outside every permitted location` — no grant covers the path at all.
+
+When this policy's own grants permit the path and a parent refused it, the parent's reason applies (the same three
+facts, from the parent's point of view).
 
 The second reason exists because the first and third are both untrue of a write into a granted
 read-only location, and headlining it as a location denial contradicts the `(read-only)` grant

@@ -245,6 +245,61 @@ data file, an OpenSCAD include), as a file and as inline source, climbs out of i
 
 **Requirement coverage**: `AgentKit-OTS-FileScope-ResolverReferences`.
 
+#### PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused
+
+**Scenario**: A link inside the first root leads to an ungranted folder holding a file, and is used as the root of a
+policy narrowed from a policy over the first root, at levels 3 and 2. The same root on a policy of its own is read for
+comparison.
+
+**Expected**: The policy of its own reads the file; the narrowed policy is refused by the parent's scope, with the
+parent's level-specific remedy and no host path or content.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-EntryQuery`.
+
+#### PathAccess_TryOpenRead_ChildAndParent_StricterSideWins
+
+**Scenario**: A level-2 policy over two roots, a link between them, and two narrowed policies: one at level 3 and one
+with only the first root.
+
+**Expected**: The parent follows the link; the level-3 child refuses it as a link; the narrower child refuses it as
+outside its locations; a plain file is read by all.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-EntryQuery`.
+
+#### PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead
+
+**Scenario**: A plain file opened through a parent, a child and a grandchild over one folder, at the level pairs 3/3,
+2/2 and 2/3.
+
+**Expected**: Each opens it, so the real path a scope reports for an entry agrees with the one the handle of another
+scope reports on every operating system the suite runs on.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-EntryQuery`.
+
+#### PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse
+
+**Scenario**: Patterns `*.pem`, `.git` and `secret` against paths whose matching name differs in case.
+
+**Expected**: Refused on every operating system, including one with a case-sensitive file system.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-GlobPatterns`.
+
+#### PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames
+
+**Scenario**: Patterns using a character set, a single-character wildcard and a star against dot names and whole names.
+
+**Expected**: Denied exactly when the glob matches a whole name.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-GlobPatterns`.
+
+#### PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException
+
+**Scenario**: A pattern with an unterminated character class.
+
+**Expected**: The library refuses it and AgentKit reports it as an `ArgumentException` when the rule is created.
+
+**Requirement coverage**: `AgentKit-OTS-FileScope-GlobPatterns`.
+
 ### Requirements Coverage
 
 - **`AgentKit-OTS-FileScope-ContainedRead`**:
@@ -275,3 +330,11 @@ data file, an OpenSCAD include), as a file and as inline source, climbs out of i
   PathAccess_Resources_ReferencesAreHeldToTheGrants,
   PathAccess_Resources_ReferenceThroughALink_FollowsTheLevel,
   ReferenceConfinement_Render_AboveTheDocumentFolderUnderAnotherGrant_IsDrawn
+- **`AgentKit-OTS-FileScope-EntryQuery`**:
+  PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused,
+  PathAccess_TryOpenRead_ChildAndParent_StricterSideWins,
+  PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead
+- **`AgentKit-OTS-FileScope-GlobPatterns`**:
+  PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse,
+  PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames,
+  PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException

@@ -108,6 +108,42 @@ sections:
               - CopilotSignIn_LookUpCopilotCliAccount_LinkToOtherFolderAsHome_ReadsTheAccount
               - CopilotSignIn_LookUpCopilotCliAccount_MissingHomeThroughLinkToMissingDataDirectory_IsNotRead
 
+          - id: AgentKit-OTS-FileScope-EntryQuery
+            title: >-
+              FileScope shall answer, from a scope's own roots and link mode, whether an entry may
+              be reached and what its real path is, without opening its content, so that a second
+              scope can confirm an entry a first scope opened.
+            justification: |
+              A delegated agent's read is confirmed by the scope of each parent policy. The
+              parent's scope is asked about the same path and must allow it and report the same
+              real path as the handle the delegated scope opened, so a root that leads outside the
+              parent yields nothing. AgentKit's own tests make a link inside the parent's folder
+              lead to an ungranted folder, use the link as the delegated policy's root, and observe
+              that the parent's scope refuses it at levels 3 and 2 while a scope of the delegated
+              policy alone reads the file.
+            tags: [ots, security]
+            tests:
+              - PathAccess_TryOpenRead_ChildRootLinkedOutsideTheParent_IsRefused
+              - PathAccess_TryOpenRead_ChildAndParent_StricterSideWins
+              - PathAccess_TryOpenRead_PlainPathThroughTheChain_IsRead
+
+          - id: AgentKit-OTS-FileScope-GlobPatterns
+            title: >-
+              FileScope shall compile a glob pattern once and decide from text alone whether a name
+              matches it, ignoring case when asked to, on every operating system.
+            justification: |
+              Denied patterns are matched against the names of a path. A matcher that follows the
+              platform's case rule would let a pattern be defeated on a case-sensitive file system,
+              so AgentKit asks for case to be ignored everywhere and relies on the library's
+              dialect (`*`, `?`, character sets, a star matching a dot name) and its refusal of an
+              invalid pattern. AgentKit's own tests state patterns in one case and paths in another,
+              and state an invalid pattern.
+            tags: [ots]
+            tests:
+              - PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse
+              - PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames
+              - PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException
+
           - id: AgentKit-OTS-FileScope-ResolverReferences
             title: >-
               FileScope shall resolve a reference a document makes - relative to the document's

@@ -1,3 +1,5 @@
+using DemaConsulting.FileScope;
+
 namespace DemaConsulting.AgentKit.Core.Tests;
 
 /// <summary>
@@ -1277,6 +1279,176 @@ public class PathPolicyTests
             Assert.Contains("Ask the host to narrow the pattern", denial, StringComparison.Ordinal);
             Assert.DoesNotContain(fixture.Root, denial, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    /// <summary>
+    ///     Proves narrowing with nothing to change returns the same policy, so a profile that states
+    ///     nothing adds no level to the chain.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_NothingStated_ReturnsTheSamePolicy()
+    {
+        // Arrange: a contained policy
+        using var fixture = new TempDirectoryFixture();
+        var policy = CreateRootedPolicy(fixture.Root);
+
+        // Act & Assert: no grants, the same security and no cap change nothing
+        Assert.Same(policy, policy.Narrowed());
+        Assert.Same(policy, policy.Narrowed([], PathSecurity.Default, AccessLevel.ReadWrite));
+    }
+
+    /// <summary>
+    ///     Proves a narrowed policy may not be looser than its parent, in the level or in either opt-in.
+    /// </summary>
+    /// <param name="mode">The link mode of the parent.</param>
+    /// <param name="allowHardLinks">Whether the parent allows hard links.</param>
+    /// <param name="childMode">The link mode asked for.</param>
+    /// <param name="childAllowsHardLinks">Whether the child asks to allow hard links.</param>
+    [Theory]
+    [InlineData(LinkMode.Block, false, LinkMode.Within, false)]
+    [InlineData(LinkMode.Block, false, LinkMode.Block, true)]
+    [InlineData(LinkMode.Within, false, LinkMode.Follow, false)]
+    public void PathPolicy_Narrowed_LooserSecurity_ThrowsArgumentException(
+        LinkMode mode,
+        bool allowHardLinks,
+        LinkMode childMode,
+        bool childAllowsHardLinks)
+    {
+        // Arrange: a contained parent
+        using var fixture = new TempDirectoryFixture();
+        var policy = new PathPolicy(
+            fixture.Root,
+            [PathRule.ReadWrite(fixture.Root)],
+            ToolLimits.Default,
+            new PathSecurity { LinkMode = mode, AllowHardLinks = allowHardLinks });
+
+        // Act & Assert: a looser level is refused
+        Assert.Throws<ArgumentException>(
+            () => policy.Narrowed(security: new PathSecurity { LinkMode = childMode, AllowHardLinks = childAllowsHardLinks }));
+    }
+
+    /// <summary>
+    ///     Proves a policy with no roots (level 1) is narrowed to a contained one only with grants and a
+    ///     stricter level together, and that the result is confined by both its grants and the parent's
+    ///     deny patterns.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_UnrestrictedParent_NeedsGrantsAndLevelTogether()
+    {
+        // Arrange: a level-1 parent withholding *.key, and a folder to confine a child to
+        using var fixture = new TempDirectoryFixture();
+        var parent = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite, ["*.key"]);
+        PathRule[] grants = [PathRule.ReadOnly(fixture.Root)];
+        var strict = new PathSecurity { LinkMode = LinkMode.Block };
+
+        // Act: the three shapes that do not fit, and the one that does
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(grants));
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(security: strict));
+        Assert.Throws<ArgumentException>(
+            () => parent.Narrowed(grants, new PathSecurity { LinkMode = LinkMode.Follow }));
+        var child = parent.Narrowed(grants, strict);
+
+        // Assert: rooted and read-only, and the parent's pattern still withholds
+        Assert.Equal(LinkMode.Block, child.Security.LinkMode);
+        Assert.True(child.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        Assert.False(child.TryResolveRead(Path.Join(fixture.Root, "server.key"), out _, out var denial));
+        Assert.Contains("matches a protected pattern", denial, StringComparison.Ordinal);
+        Assert.False(child.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a read-only cap makes the whole narrowed policy read-only, inherited and stated grants
+    ///     alike, and under a level-1 parent yields a level-1 read-only policy.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadOnlyAccess_CapsTheWholePolicy()
+    {
+        // Arrange: a read-write contained parent with an exclusion, and a read-write level-1 parent
+        using var fixture = new TempDirectoryFixture();
+        var contained = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, [".git"])]);
+        var unrestricted = PathPolicy.Unrestricted(fixture.Root, AccessLevel.ReadWrite);
+
+        // Act: cap each, and cap the contained one with a stated grant too
+        var inherited = contained.Narrowed(access: AccessLevel.ReadOnly);
+        var stated = contained.Narrowed([PathRule.ReadWrite(fixture.Root)], access: AccessLevel.ReadOnly);
+        var level1 = unrestricted.Narrowed(access: AccessLevel.ReadOnly);
+
+        // Assert: nothing is writable, reads still work, and the level-1 policy keeps following links
+        foreach (var policy in new[] { inherited, stated, level1 })
+        {
+            Assert.False(policy.AnyLocationIsWritable);
+            Assert.False(policy.TryResolveWrite(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+            Assert.True(policy.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        }
+
+        Assert.Equal([".git"], Assert.Single(inherited.Grants).DenyPatterns);
+        Assert.Equal(LinkMode.Follow, level1.Security.LinkMode);
+        Assert.True(level1.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a narrowed policy cannot be asked to write where its parent cannot, and that a stated
+    ///     read-write grant under a read-only parent writes nowhere.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ReadWriteWhereTheParentCannotWrite_IsRefusedOrInert()
+    {
+        // Arrange: a read-only parent
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadOnly(fixture.Root)]);
+
+        // Act: ask for write access, and state a read-write grant
+        Assert.Throws<ArgumentException>(() => parent.Narrowed(access: AccessLevel.ReadWrite));
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Root)]);
+
+        // Assert: the stated grant writes nowhere, because the parent decides every write too
+        Assert.False(child.AnyLocationIsWritable);
+        Assert.False(child.TryResolveWrite(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+        Assert.True(child.TryResolveRead(Path.Join(fixture.Root, "notes.txt"), out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves a grant a narrowed policy states outside its parent is inert: the parent refuses what
+    ///     the grant permits, so the narrowed policy never reaches further than its parent.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_GrantOutsideTheParent_IsRefusedByTheParent()
+    {
+        // Arrange: a parent over Root, and a child stating a grant over Outside
+        using var fixture = new TempDirectoryFixture();
+        var parent = CreateRootedPolicy(fixture.Root);
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Outside)]);
+
+        // Act: read and write inside the stated grant
+        var readable = child.TryResolveRead(Path.Join(fixture.Outside, "notes.txt"), out _, out var denial);
+        var writable = child.TryResolveWrite(Path.Join(fixture.Outside, "notes.txt"), out _, out _);
+
+        // Assert: refused, and as being outside what is permitted
+        Assert.False(readable);
+        Assert.False(writable);
+        Assert.Contains("outside every permitted location", denial, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves the parent's deny pattern withholds in a narrowed policy that states its own grant
+    ///     without it, so a pattern can be neither dropped nor replaced.
+    /// </summary>
+    [Fact]
+    public void PathPolicy_Narrowed_ParentDenyPattern_StillWithholds()
+    {
+        // Arrange: a parent withholding "secret", and a child grant over the same root with no patterns
+        using var fixture = new TempDirectoryFixture();
+        var parent = new PathPolicy(fixture.Root, [PathRule.ReadWrite(fixture.Root, ["secret"])]);
+        var child = parent.Narrowed([PathRule.ReadWrite(fixture.Root)]);
+
+        // Act: read a file in the withheld folder, and one beside it
+        var withheld = child.TryResolveRead(Path.Join(fixture.Root, "secret", "key.txt"), out _, out var denial);
+        var ordinary = child.TryResolveRead(Path.Join(fixture.Root, "open.txt"), out _, out _);
+
+        // Assert: the pattern keeps withholding, with its remedy
+        Assert.False(withheld);
+        Assert.Contains("Ask the host to narrow the pattern", denial, StringComparison.Ordinal);
+        Assert.True(ordinary);
     }
 
     /// <summary>

@@ -27,10 +27,10 @@ Unit tests reside in `Agent/AgentProfileTests.cs` within the
 
 #### Acceptance Criteria
 
-A unit test run passes when all nine scenarios below pass without error or exception beyond
+A unit test run passes when all eleven scenarios below pass without error or exception beyond
 those explicitly asserted. A stated part missing after construction, an accepted null or empty
 name or instructions, an accepted null or empty tool entry, an accepted null grant entry, a
-security level that is not kept as stated or that appears when none was stated, and a
+security level or access cap that is not kept as stated or that appears when none was stated, and a
 profile that reflected later mutations of its source collections each constitute a failure.
 
 #### Test Scenarios
@@ -105,3 +105,17 @@ parent by accident.
 Normal operation for the optional security level: a profile stating level 2 with hard links dropped exposes the very
 same `PathSecurity` instance. Whether the level is permitted is decided by the pack against the parent; this unit only
 carries it (see *AgentPack Unit Verification Design*).
+
+##### AgentKitTools-Agent-Profile-Access: No Access Cap Is Stated by Default
+
+**Test**: `AgentProfile_Constructor_NoAccess_AccessIsNull`
+
+Boundary condition: a profile constructed without an access cap reports `null`, so the pack can tell "inherit the
+parent's access" from "state read-only".
+
+##### AgentKitTools-Agent-Profile-Access: A Stated Access Cap Survives Construction
+
+**Test**: `AgentProfile_Constructor_Access_IsKept`
+
+A theory over `ReadOnly` and `ReadWrite`: the profile exposes the value it was given. Whether the cap is permitted is
+decided by the pack against the parent.

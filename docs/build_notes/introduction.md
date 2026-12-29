@@ -161,14 +161,25 @@ each has a remedy:
   and refused when it is read.
 - **Files referenced from a picture** (an SVG image, a PlantUML include, Vega-Lite data, an OpenSCAD include) were
   always confined with links refused. The level decides now, and the default is as strict as before.
-- **A sub-agent profile** could not choose its security. `AgentProfile` takes an optional last `security` argument,
-  which may only be stricter than the parent's.
+- **A sub-agent profile** could not choose its security. `AgentProfile` takes optional `security` and `access`
+  arguments: the level may only be stricter than the parent's, and `access: AccessLevel.ReadOnly` caps the whole child
+  at read-only (including a child of a level-1 parent).
+- **A sub-agent is composed with its parent.** Every read a child makes must pass its own policy and its parent's,
+  each decided by the file system on the file opened, so a profile grant outside the parent, or leading outside it
+  through a link, reaches nothing, and a parent's deny pattern keeps withholding whether or not the profile repeats it.
+  Profile grants are no longer compared with the parent's: a profile that did not repeat the parent's patterns used to
+  be refused at composition and now composes, and `CreateTools` instead throws when a grant location that exists is not
+  reachable through the parent. `PathPolicy.Narrowed(grants, security, access)` is the public method behind it.
 - **Write tools** are unchanged in this release and still lexical; they move to the levels in the next release.
 - **Reduced guarantees are marked.** A text result read under `AcceptReducedGuarantees` ends with one fixed note
   line, an image result carries the note in its caption, and the `markdown_outline` result carries
   `"reducedGuarantees": true`.
-- **Deny patterns remain an interim filter.** They only narrow what the level allows, and are applied to the path
-  as written and to the real path of the file that was opened.
+- **Deny patterns are globs that ignore case.** `*`, `?` and `[...]` patterns are matched against every name on the
+  path, on every platform ignoring case (a case-sensitive file system withholds `KEY.PEM` for `*.pem` too), and a
+  pattern that is not a valid glob throws an `ArgumentException` when the grant is created. They only narrow what the
+  level allows, are applied to the path as written and to the real path of the file that was opened, and every refusal
+  they cause states the remedy. The filter is AgentKit's own; at level 1 it stays so after FileScope offers deny
+  patterns for the other levels.
 - **The Copilot sign-in recognizes its own data directory by identity.** A `COPILOT_HOME` that is a link to AgentKit's
   data directory, or that differs from it only in case or by a trailing separator, is no longer read as a Copilot CLI
   home.

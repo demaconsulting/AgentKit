@@ -122,7 +122,8 @@ Creates the family's tools, governed by the supplied access policy.
 `InvalidOperationException` — every child inherits the policy's limits, so checking here reports
 the mistake once, at the application's composition, for every depth, rather than as an exception
 in the middle of a run when a child is composed; iterates the registered profiles and runs
-`ValidateNarrowing` against each so a widening profile fails at composition rather than at run
+`ValidateNarrowing` against each so a profile that cannot narrow, or whose grant the policy does not let a child reach,
+fails at composition rather than at run
 time; then returns `AgentRunTool.Create` of `policy`, the profile list, the runner, a
 `ChildToolComposer` closure over `this` and the policy, and `_depth`.
 
@@ -140,7 +141,7 @@ handled in `ComposeChild`.
 
 The `ChildToolComposer` implementation; the whole isolation mechanism.
 
-**Algorithm:** builds the child's policy from `BuildChildPolicy`, constructs a fresh
+**Algorithm:** builds the child's policy from `Narrow`, constructs a fresh
 `ToolPackBuilder` on that policy under `_hostCapabilities`, adds every pack in `_childPacks` to
 it, adds a new `AgentPack` one depth deeper — carrying the runner, the child packs, the host
 capabilities, the child retention options and the profiles `Reachable` reports for the child's own
@@ -182,45 +183,56 @@ profile therefore gets a working reader rather than a composition failure.
 
 ##### private Reachable(PathPolicy policy)
 
-Selects the registered profiles a child holding `policy` could still delegate to: those whose grants and security
-level that policy covers (`Narrows`). A child holds a narrower policy by design, so a sibling
-profile it can no longer reach is not a configuration error — the application's own composition
-already judged every profile against the policy the application configured — and is simply absent
-from the child. A model naming one of the others receives the ordinary unknown-profile refusal
-from `AgentRunTool`.
+Selects the registered profiles a child holding `policy` could still delegate to: those `policy` can still be narrowed
+by (`Narrows`). A child holds a narrower policy by design, so a sibling profile it no longer fits (for example one
+stating a looser security level) is not a configuration error — the application's own composition already judged every
+profile against the policy the application configured — and is simply absent from the child. A model naming one of the
+others receives the ordinary unknown-profile refusal from `AgentRunTool`. Reach is not part of this filter: a sibling
+whose grants lie wider than the child is still offered, and is inert, because every read it makes is also decided by the
+child's policy.
 
 Filtering here, rather than validating only the delegated-to profile, is what keeps the property
-at every depth. A child carrying the full registration would raise the same widening failure the
+at every depth. A child carrying the full registration would raise the same failure the
 moment it composed a grandchild, because its pack would re-judge every sibling against the
 narrowed policy it holds.
 
-##### private BuildChildPolicy(PathPolicy policy, AgentProfile profile)
+##### private Narrow(PathPolicy policy, AgentProfile profile)
 
-The child's security level is the profile's `Security`, or the parent's when the profile states none. Returns the
-parent's policy unchanged when the profile states no grants and its level equals the parent's; otherwise returns a new
-`PathPolicy` carrying the parent's working directory and limits, the profile's grants (or, when it states none, the
-parent's own grants under a stricter level), and that level. The
-working directory and limits are inherited because a child that resolved relative paths
-differently from its parent would misread every path the parent passed it in a task. The level is inherited for the
-same reason in the other direction: a child reading under a looser level than its parent would be a route around it.
+The child's policy: `policy.Narrowed(profile.Grants, profile.Security, profile.Access)`. It returns the parent's policy
+unchanged when the profile states nothing that differs; otherwise a policy whose parent is `policy`, so that every
+decision the child makes is also the parent's decision (see `PathPolicy.Narrowed` and `PathAccess`). The working
+directory and limits are inherited because a child that resolved relative paths differently from its parent would
+misread every path the parent passed it in a task. The level is inherited for the same reason in the other direction: a
+child reading under a looser level than its parent would be a route around it. Throws `ArgumentException` for a profile
+that does not fit.
 
 ##### private ValidateNarrowing(PathPolicy policy, AgentProfile profile)
 
-Enforces "grants and security level may only narrow" at the application's own composition. Every grant the profile
-states must be covered by some grant the parent holds, which is the test `Narrows` applies. Being
-covered means three things at once: the location is one the parent can reach, the access level is
-no higher than the parent's, and every deny pattern the covering parent grant imposes is carried
-by the child's grant too. The third is easy to overlook and is the one that matters most — a
-child grant over the same root with the parent's exclusions dropped is a strictly wider grant
-wearing a narrower shape. The profile is named in the message, because that is the one the
-developer has to fix, and the message names the fix for each of the two ways to widen.
+Enforces "grants, security level and access may only narrow" at the application's own composition, in two parts. The
+shape is whatever `Narrow` accepts: the level at least as strict as the parent's, grants and a contained level together
+under a parent with no roots, and no write cap where the parent cannot write; a failure is rethrown as
+`InvalidOperationException` naming the profile. Reach is **not computed**: no grant location is compared with the
+parent's, because that comparison is the second implementation of containment (lexical, case-incorrect, blind to links)
+the design removes. What a child may open is decided on each call by its own policy and its parents', each on the file
+the file system opened, so a grant outside the parent, or leading outside it through a link, can only be inert.
+
+To keep the contract that a configuration mistake is reported where it was made, the application's own composition
+(depth 0) also runs `ProbeGrants`. This probe is advisory and is not the security check.
+
+##### private ProbeGrants(PathPolicy policy, AgentProfile profile)
+
+For each grant of the profile whose location exists, asks the parent's own `PathAccess` (`policy.Open()`) to open that
+location, and, for a read-write grant, asks `TryResolveWrite`. A refusal of the path itself (outside, through a link the
+level refuses, withheld by a pattern, a write where only a read is held) is rethrown as `InvalidOperationException`
+naming the profile and carrying the refusal text; a folder is reported as "not a file" once every confinement check has
+passed, which is a pass. A location that does not exist yet is skipped, because it is not granted until it exists.
+Deeper levels skip the probe; the per-call decision still bounds them.
 
 ##### private Narrows(PathPolicy policy, AgentProfile profile)
 
-Reports whether the policy covers what the profile states. Both the parent-level rejection
-in `ValidateNarrowing` and the child-level filter in `Reachable` are written in terms of it, so
-the two cannot disagree about what "narrower" means. A profile stating no grants and no level narrows
-vacuously: it inherits the policy it is judged against. Otherwise:
+Reports whether `Narrow` accepts the profile, for the child-level filter in `Reachable`; `ValidateNarrowing` rejects
+with the same test, so the two cannot disagree about what "narrower" means. A profile stating nothing narrows
+vacuously: it inherits the policy it is judged against. Otherwise `PathPolicy.Narrowed` applies:
 
 1. The profile's level (or the parent's, when it states none) must be at least as strict as the parent's
    (`PathSecurity.IsAtLeastAsStrictAs`): level 3 under level 2 or 1 and level 2 under level 1 narrow; level 2 or 1 under
@@ -229,14 +241,8 @@ vacuously: it inherits the policy it is judged against. Otherwise:
    profile that states grants must state a contained level to confine them, and a profile that states a contained
    level must state the grants it is confined to, because there is no root to inherit. A profile that states neither
    inherits level 1.
-3. Every grant the profile states is covered by a grant the parent holds, as `Covers` decides.
-
-##### private Covers(PathRule held, PathRule wanted)
-
-Determines whether one grant is wholly contained by another. A write where the parent holds only
-a read is a widening whatever the location; a grant a profile states always has a root (a profile cannot state an
-unrestricted grant, because that grant is no longer public), and a parent grant with no root (level 1) covers any
-root; every deny pattern the parent imposes must survive in the child grant.
+3. `Access = ReadWrite` is refused where the parent cannot write. `Access = ReadOnly` caps the whole child: inherited
+   and stated grants are rebuilt read-only, and a level-1 parent yields a level-1 read-only child.
 
 #### Error Handling
 
@@ -249,11 +255,13 @@ programming error in the composing application, reported at the line that made i
 run tool's factory would raise, checked here as well so the failure names the composing
 application's mistake at the line that made it.
 
-`InvalidOperationException` is raised in `CreateTools` when a registered profile's grants or security level would widen
-the parent's policy, or when a profile under a level-1 parent states grants without a stricter level (or a stricter
-level without grants). Its message names the profile so the developer knows which one to fix and states the rule: grants
-and security level may only narrow. The exception belongs to the application's own composition; a child never raises it
-over a sibling profile, because a child carries only the profiles its own policy covers.
+`InvalidOperationException` is raised in `CreateTools` when a registered profile cannot narrow the parent's policy (a
+looser security level, a write cap where the parent cannot write, grants without a stricter level or a stricter level
+without grants under a level-1 parent), or when, at the application's own composition, a grant location that exists is
+refused by the parent's own access (see `ProbeGrants`). Its message names the profile so the developer knows which one
+to fix and states the rule: grants, security level and access may only narrow. The exception belongs to the
+application's own composition; a child never raises it over a sibling profile, because a child carries only the
+profiles its own policy can still be narrowed by.
 
 `InvalidOperationException` is also raised in `CreateTools` when retention options for children
 were supplied and the policy's result ceiling is below `ToolOutputSpill.MinimumResultCharacters`.
@@ -274,10 +282,11 @@ because `CreateTools` rejects it when the application composes the pack.
 #### Dependencies
 
 `IToolPack`, `HostCapabilities`, `PathPolicy`, `PathRule`, `PathSecurity`, `AccessLevel`, `ToolPackBuilder`, `ToolName`,
-`ToolLimits`, `ToolOutputOptions` and `ToolOutputSpill` from AgentKitCore, and `LinkMode` from the file-scope library
-(see *FileScope Design*) to tell a level-1 parent from a contained one. `AgentProfile`, `ChildAgentRequest`,
+`ToolLimits`, `ToolOutputOptions` and `ToolOutputSpill` from AgentKitCore (`PathPolicy.Narrowed` derives each child's
+policy, and `PathPolicy.Open` and `PathAccess` answer the composition probe). `AgentProfile`, `ChildAgentRequest`,
 `AgentRunTool` and `ChildToolComposer` from this subsystem. `AIFunction` from `Microsoft.Extensions.AI.Abstractions`, as
-the type the created tools take.
+the type the created tools take. The file-scope library is not used directly: the link mode is part of the narrowing
+rules inside `PathPolicy`.
 
 #### Callers
 

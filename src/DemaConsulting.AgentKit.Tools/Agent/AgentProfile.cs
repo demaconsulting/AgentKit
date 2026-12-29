@@ -27,10 +27,12 @@ namespace DemaConsulting.AgentKit.Tools.Agent;
 ///     <para>
 ///     <b><see cref="Grants"/> may only narrow.</b> A profile that omits them gives the child the
 ///     parent's policy unchanged. A profile that states them is checked against the parent's policy
-///     when the family is composed, and a grant reaching outside what the parent holds — a location
-///     the parent cannot reach, a write where the parent has only a read, or a deny pattern the
-///     parent imposes and the profile drops — is a programming error in the composing application
-///     and is reported there. Delegation is not a route by which an agent acquires reach its
+///     when the family is composed: a grant the parent's policy does not let a child reach — a
+///     location outside it, one that leads outside it through a link, or a write where the parent
+///     has only a read — is a programming error in the composing application and is reported there.
+///     Every path a child then opens is also checked by the parent's own policy, so a grant can
+///     only ever be inert, never wider, and the parent's deny patterns keep withholding whether or
+///     not the profile repeats them. Delegation is not a route by which an agent acquires reach its
 ///     operator did not give it.
 ///     </para>
 ///     <para>
@@ -119,6 +121,13 @@ public sealed class AgentProfile
     ///     grants must also state a stricter level, and a profile that states a stricter level must
     ///     state the grants it is confined to.
     /// </param>
+    /// <param name="access">
+    ///     A cap on the access of the whole child, or <see langword="null"/> to inherit the parent's.
+    ///     <see cref="AccessLevel.ReadOnly"/> makes the child read-only whatever the parent may write,
+    ///     including under a parent with no roots (level 1), where it yields an unrestricted
+    ///     read-only child. Asking for <see cref="AccessLevel.ReadWrite"/> is refused at composition
+    ///     where the parent cannot write.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     ///     Thrown when <paramref name="name"/>, <paramref name="instructions"/> or
     ///     <paramref name="tools"/> is <see langword="null"/>.
@@ -134,7 +143,8 @@ public sealed class AgentProfile
         IEnumerable<string> tools,
         IEnumerable<PathRule>? grants = null,
         string? description = null,
-        PathSecurity? security = null)
+        PathSecurity? security = null,
+        AccessLevel? access = null)
     {
         // A nameless profile could not be selected, and a silent profile has no job. Both are
         // programming errors in the composing application.
@@ -165,6 +175,7 @@ public sealed class AgentProfile
         Instructions = instructions;
         Description = description;
         Security = security;
+        Access = access;
     }
 
     /// <summary>
@@ -217,4 +228,17 @@ public sealed class AgentProfile
     ///     strict. See <see cref="AgentPack.CreateTools"/>.
     /// </remarks>
     public PathSecurity? Security { get; }
+
+    /// <summary>
+    ///     Gets the cap this profile puts on the child's access, or <see langword="null"/> for none.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="AccessLevel.ReadOnly"/> makes the whole child read-only: inherited and stated
+    ///     grants alike are read-only, and a child of a policy with no roots (level 1) stays
+    ///     unrestricted but read-only. It is the way to give a child the parent's reach without its
+    ///     ability to write. <see cref="AccessLevel.ReadWrite"/> adds nothing a parent that can write
+    ///     does not already give, and is refused where the parent cannot write. See
+    ///     <see cref="AgentPack.CreateTools"/>.
+    /// </remarks>
+    public AccessLevel? Access { get; }
 }

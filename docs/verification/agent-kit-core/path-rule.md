@@ -42,12 +42,11 @@ Unit tests reside in `PathRuleTests.cs` within the `DemaConsulting.AgentKit.Core
 
 ### Acceptance Criteria
 
-A unit test run passes when all nineteen scenarios below pass without error or unexpected
-exception.
-Any permitted location that should have been refused, any refused location that should have been
-permitted, any access level not carried exactly as requested, an access level added or removed from
-the enumeration, any malformed grant accepted, or any
-grant description that omits its location or access level constitutes a failure.
+A unit test run passes when all twenty-two scenarios below pass without error or unexpected exception. Any permitted
+location that should have been refused, any refused location that should have been permitted, a pattern that a
+differently cased name evades, any access level not carried exactly as requested, an access level added or removed from
+the enumeration, any malformed grant (including an invalid glob) accepted, or any grant description that omits its
+location or access level constitutes a failure.
 
 ### Test Scenarios
 
@@ -133,6 +132,29 @@ that patterns apply to enclosing names and not only to the last one.
 
 A read-write grant excluding `*.key` refuses a contained location matching the pattern, verifying
 that patterns override containment.
+
+#### AgentKitCore-PathRule-DenyPatterns: A Pattern Differing Only in Case Still Denies
+
+**Test**: `PathRule_Allows_DenyPatternDiffersInCaseOnly_ReturnsFalse`
+
+A theory over `*.pem` against `KEY.PEM`, `.git` against `.GIT/config` and `secret` against `nested/SeCrEt/key.txt`. Each
+is refused on every platform, including Linux, where a file system's own rule would call the names different: patterns
+ignore case so that a protected name cannot be reached by respelling it. This scenario fails on a case-sensitive
+platform rule.
+
+#### AgentKitCore-PathRule-DenyPatterns: A Pattern Is a Glob That Matches Whole Names
+
+**Test**: `PathRule_Allows_DenyPatternIsAGlob_MatchesWholeNames`
+
+A theory over a character set, a single-character wildcard and a star against a dot name: `[ab].txt` denies `a.txt` and
+not `c.txt`, `key?.pem` denies `key1.pem` and not `key12.pem`, `.env*` denies `.env.local`, and `*.pem` does not deny a
+name that is merely `pem`.
+
+#### AgentKitCore-PathRule-RejectInvalidRule: An Invalid Glob Throws ArgumentException
+
+**Test**: `PathRule_ReadOnly_InvalidGlobPattern_ThrowsArgumentException`
+
+A pattern with an unterminated character class is refused at construction, not when it is first used.
 
 #### AgentKitCore-PathRule-RootNormalizedAtConstruction: A Root Spelled With Relative Segments Permits Its Contents
 
