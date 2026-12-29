@@ -195,6 +195,25 @@ an in-memory blob carrying the image's base64 data, its media type and a generat
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle` (above the seam only).
 
+#### CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
+
+**Scenario**: A run is canceled while its turn is in flight.
+
+**Expected**: The cancellation reaches the caller, the runtime is asked once to abort the turn while the
+session is still held, the scripted runtime's idle ends the wait, and the session is then released.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle` (above the seam only).
+
+#### CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
+
+**Scenario**: A run is canceled and the runtime accepts the abort but never reports the session idle, under a
+fifty-millisecond bound.
+
+**Expected**: The wait ends at the bound, one warning is logged, the session is released and the cancellation
+reaches the caller.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionLifecycle` (above the seam only).
+
 #### AgentKitAgentsCopilot_Session_RuntimeCompactionIsHeldClearOfRotationOnEverySessionItBuilds
 
 **Scenario**: A run that rotates once, so a first session and a replacement are both created.
@@ -220,6 +239,33 @@ belong to.
 
 **Expected**: The input, output, total and cached-input token counts and the cache-write count are
 streamed as usage content.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`.
+
+#### CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent
+
+**Scenario**: The runtime dispatches two reasoning deltas and an empty one.
+
+**Expected**: Each non-empty delta is streamed as its own reasoning update, and nothing is streamed as text.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`.
+
+#### CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced
+
+**Scenario**: The runtime dispatches two tool-call argument deltas of one call, a response-size tick, an intent
+change and a tool progress report.
+
+**Expected**: Five updates arrive in order, each one bare content item carrying its event as the raw
+representation; none is merged or dropped.
+
+**Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`.
+
+#### CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding
+
+**Scenario**: A run is canceled after the runtime reported a sub-agent's session idle, and the root agent's
+never.
+
+**Expected**: The turn is still treated as not ended, so the runtime is asked to abort it.
 
 **Requirement coverage**: `AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`.
 
@@ -490,12 +536,17 @@ the older protocol is refused (recorded in *AgentKitAgentsCopilot System Verific
   AgentKitAgentsCopilot_Session_AnswersAndReportsTheRuntimesOccupancy,
   AgentKitAgentsCopilot_Session_RotatesOnTheRuntimesUsage_AndSeedsTheReplacement,
   AgentKitAgentsCopilot_Agent_SerializedSession_ResumesUnderTheSameConfinement,
-  CopilotAgent_Run_DataContent_IsSentAsABlobAttachment
+  CopilotAgent_Run_DataContent_IsSentAsABlobAttachment,
+  CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession,
+  CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
 - **`AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents`**:
   AgentKitAgentsCopilot_Session_AnswersAndReportsTheRuntimesOccupancy,
   AgentKitAgentsCopilot_Session_RuntimeCompactionIsHeldClearOfRotationOnEverySessionItBuilds,
   CopilotAgent_RunStreaming_TextDeltas_AreStreamedAsTextContent,
   CopilotAgent_RunStreaming_AssistantUsage_IsStreamedAsUsageContent,
+  CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent,
+  CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced,
+  CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding,
   CopilotSessionObserver_OnEvent_ContextClearedOrRewound_MarksHistoryRewritten
 - **`AgentKit-OTS-MicrosoftCopilotSDK-McpAndPluginControl`** _(evidence above the runtime only)_:
   CopilotSessionChannel_Seal_ServerStillEnabledAfterCreation_IsDisabledThenVerified,
@@ -546,8 +597,10 @@ The live suite's supplementary evidence for the same functionality, by scenario:
   `AgentKitAgentsCopilotLive_DefaultDeny_OnlyCustomToolRequestsAreApproved`
 - **Session lifecycle**: `AgentKitAgentsCopilotLive_Agent_SerializedSession_ResumesOnANewAgent`,
   `AgentKitAgentsCopilotLive_Agent_ImageAttachment_ReachesTheModel`,
+  `AgentKitAgentsCopilotLive_Agent_CanceledRun_AbortsTheTurn` (compile-only so far),
   `AgentKitAgentsCopilotLive_Usage_RotationOnTheRuntimesUsage_PreservesTheCodeword`
 - **Session events**: `AgentKitAgentsCopilotLive_Agent_Streams_TextDeltas`,
+  `AgentKitAgentsCopilotLive_Agent_Streams_ProgressEvents` (compile-only so far),
   `AgentKitAgentsCopilotLive_ImageDelivery_ImageReadResult_ReachesTheModel`,
   `AgentKitAgentsCopilotLive_Usage_RotationOnTheRuntimesUsage_PreservesTheCodeword`
 - **MCP and plugin control**: `AgentKitAgentsCopilotLive_Confinement_AmbientMcpServerOnACodingAgentClient_IsDisabled`,

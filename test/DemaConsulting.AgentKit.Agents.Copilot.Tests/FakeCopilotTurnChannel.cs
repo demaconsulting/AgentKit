@@ -23,11 +23,17 @@ namespace DemaConsulting.AgentKit.Agents.Copilot.Tests;
 ///     for a turn that ends at once. Given the turn's token, so a test can model a turn that is still
 ///     running when it is canceled, or one held open until the test releases it.
 /// </param>
+/// <param name="OnAbort">
+///     What the runtime does when asked to abort this turn, or <see langword="null"/> for the usual
+///     behavior: the session goes idle, flagged as aborted. A script can throw, to model an abort the
+///     runtime refuses, or return without an idle, to model a turn that never stops.
+/// </param>
 internal sealed record ScriptedTurn(
     IReadOnlyList<SessionEvent> Events,
     AssistantMessageEvent? Answer = null,
     Exception? Failure = null,
-    Func<CancellationToken, Task>? During = null);
+    Func<CancellationToken, Task>? During = null,
+    Func<CancellationToken, Task>? OnAbort = null);
 
 /// <summary>
 ///     A turn channel that contacts nothing: it records the prompts it was sent, replays scripted
@@ -57,6 +63,11 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
     ///     The turns this channel will perform, in order.
     /// </summary>
     private readonly Queue<ScriptedTurn> _turns;
+
+    /// <summary>
+    ///     The turn most recently started, which an abort acts on.
+    /// </summary>
+    private ScriptedTurn? _activeTurn;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="FakeCopilotTurnChannel"/> class.
@@ -90,13 +101,40 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
     internal int DisposeCount { get; private set; }
 
     /// <summary>
-    ///     Gets the order of the operations this channel performed: <c>send</c> for each prompt.
+    ///     Gets the number of times the runtime was asked to abort a turn.
+    /// </summary>
+    internal int AbortCount { get; private set; }
+
+    /// <summary>
+    ///     Gets whether the channel was still unreleased when it was last asked to abort.
+    /// </summary>
+    internal bool OpenAtAbort { get; private set; }
+
+    /// <summary>
+    ///     Gets the order of the operations this channel performed: <c>send</c> for each prompt and
+    ///     <c>abort</c> for each abort.
     /// </summary>
     /// <remarks>
     ///     There is deliberately no limit operation: a session's AI-credit ceiling is set once, in its
     ///     creation options, so nothing on a channel can change it afterwards.
     /// </remarks>
     internal List<string> Operations { get; } = [];
+
+    /// <inheritdoc/>
+    public Task AbortAsync(CancellationToken cancellationToken)
+    {
+        AbortCount++;
+        OpenAtAbort = DisposeCount == 0;
+        Operations.Add("abort");
+
+        if (_activeTurn?.OnAbort is { } onAbort)
+        {
+            return onAbort(cancellationToken);
+        }
+
+        _onEvent?.Invoke(CopilotEvents.Idle(aborted: true));
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -115,6 +153,7 @@ internal sealed class FakeCopilotTurnChannel : ICopilotTurnChannel
         // A turn beyond the script dispatches nothing and answers nothing, which is the shape a test
         // wants when it is asserting that no further turn was taken.
         var turn = _turns.Count > 0 ? _turns.Dequeue() : new ScriptedTurn([]);
+        _activeTurn = turn;
 
         foreach (var dispatched in turn.Events)
         {
@@ -440,6 +479,66 @@ internal static class CopilotEvents
     /// <returns>The compaction-start event.</returns>
     internal static SessionCompactionStartEvent CompactionStart() =>
         new() { Data = new SessionCompactionStartData() };
+
+    /// <summary>
+    ///     Builds the event the runtime raises when a root agent's session goes idle.
+    /// </summary>
+    /// <param name="aborted">Whether the preceding turn was aborted.</param>
+    /// <param name="agentId">The sub-agent instance that produced the event, when it belongs to one.</param>
+    /// <returns>The session idle event.</returns>
+    internal static SessionIdleEvent Idle(bool aborted = false, string? agentId = null) =>
+        new()
+        {
+            Data = new SessionIdleData { Aborted = aborted ? true : null },
+            AgentId = agentId,
+        };
+
+    /// <summary>
+    ///     Builds one streamed fragment of the model's reasoning.
+    /// </summary>
+    /// <param name="content">The fragment's text.</param>
+    /// <returns>The reasoning delta event.</returns>
+    internal static AssistantReasoningDeltaEvent ReasoningDelta(string content) =>
+        new() { Data = new AssistantReasoningDeltaData { DeltaContent = content, ReasoningId = "reasoning-1" } };
+
+    /// <summary>
+    ///     Builds one fragment of a tool call's arguments being generated.
+    /// </summary>
+    /// <param name="toolCallId">The call the fragment belongs to.</param>
+    /// <param name="inputDelta">The fragment.</param>
+    /// <param name="agentId">The sub-agent instance that produced the event, when it belongs to one.</param>
+    /// <returns>The tool-call delta event.</returns>
+    internal static AssistantToolCallDeltaEvent ToolCallDelta(string toolCallId, string inputDelta, string? agentId = null) =>
+        new()
+        {
+            Data = new AssistantToolCallDeltaData { ToolCallId = toolCallId, ToolName = "doc_write", InputDelta = inputDelta },
+            AgentId = agentId,
+        };
+
+    /// <summary>
+    ///     Builds a response-size tick.
+    /// </summary>
+    /// <param name="totalBytes">The response's size so far.</param>
+    /// <returns>The streaming delta event.</returns>
+    internal static AssistantStreamingDeltaEvent StreamingDelta(long totalBytes) =>
+        new() { Data = new AssistantStreamingDeltaData { TotalResponseSizeBytes = totalBytes } };
+
+    /// <summary>
+    ///     Builds a change of what the model says it is doing.
+    /// </summary>
+    /// <param name="intent">The stated intent.</param>
+    /// <returns>The intent event.</returns>
+    internal static AssistantIntentEvent Intent(string intent) =>
+        new() { Data = new AssistantIntentData { Intent = intent } };
+
+    /// <summary>
+    ///     Builds a running tool's progress report.
+    /// </summary>
+    /// <param name="toolCallId">The call that reports progress.</param>
+    /// <param name="message">The progress message.</param>
+    /// <returns>The tool progress event.</returns>
+    internal static ToolExecutionProgressEvent ToolProgress(string toolCallId, string message) =>
+        new() { Data = new ToolExecutionProgressData { ToolCallId = toolCallId, ProgressMessage = message } };
 
     /// <summary>
     ///     Builds a session error the runtime reported.

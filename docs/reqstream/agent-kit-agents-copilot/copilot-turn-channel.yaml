@@ -112,6 +112,22 @@ sections:
             tests:
               - CopilotAgent_Run_LaterRun_ResumesTheRecordedSessionWithTheSameConfinement
 
+          - id: AgentKitAgentsCopilot-CopilotTurnChannel-AbortsTheTurn
+            title: >-
+              The turn channel shall let the agent ask the runtime to abort the turn in flight,
+              leaving the session usable, and shall be injectable on that path too.
+            justification: |
+              Canceling a turn's token stops only the local wait, so stopping the runtime's work needs
+              an operation of its own, reachable through the same seam as the turn so a canceled run's
+              abort can be exercised without a live runtime. The runtime reports the session going
+              idle afterwards through the event handler, so the channel only forwards the request and
+              the agent observes the idle. The tests listed below are the agent's, run against the
+              scripted channel; that the production channel's forward takes effect on a live runtime
+              is shown only by the opt-in live suite.
+            tests:
+              - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
+              - CopilotAgent_RunStreaming_AbandonedEnumeration_AbortsTheTurn
+
           - id: AgentKitAgentsCopilot-CopilotTurnChannel-ClosesAmbientMcpServersAndPlugins
             title: >-
               The production channel shall, before creating or resuming a session, disable every MCP

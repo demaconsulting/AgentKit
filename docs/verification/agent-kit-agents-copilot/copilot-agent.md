@@ -17,13 +17,14 @@ factory's real configuration builders. Its creation and resumption options are t
 production ones, and the confinement assertions below test what an application actually gets rather
 than a configuration a test assembled itself.
 
-**The runtime is scripted by `FakeCopilotRuntime`.** Its `Opener` and `Resumer` record every
-configuration a session was created with and every identifier and configuration a session was
-resumed with, and hand back a scripted channel per run. Each channel records the prompts and the
-whole messages it was sent, including attachments, and counts its releases. Each turn is a
-`ScriptedTurn` that dispatches a list of events into the handler on the configuration, then returns
-an answer, throws a chosen failure, or runs a test-supplied step that can hold the turn open until
-released or canceled. Identifiers are allocated in order, so the first session is always
+**The runtime is scripted by `FakeCopilotRuntime`.** Its `Opener` and `Resumer` record every configuration a session was
+created with and every identifier and configuration a session was resumed with, and hand back a scripted channel per
+run. Each channel records the prompts and the whole messages it was sent, including attachments, and counts its
+releases. Each turn is a `ScriptedTurn` that dispatches a list of events into the handler on the configuration, then
+returns an answer, throws a chosen failure, or runs a test-supplied step that can hold the turn open until released or
+canceled. A turn can also script what an abort does: by default the channel answers it with a root idle event flagged as
+aborted, and a turn can make it throw or return without any idle. Each channel counts the aborts it received and records
+whether it was still unreleased at the last one. Identifiers are allocated in order, so the first session is always
 `session-1`.
 
 **Every event replayed is a real SDK event object.** The assistant message, its deltas, the tool
@@ -37,9 +38,13 @@ constructed in a test, so nothing here proves that the runtime keeps a released 
 that it accepts an in-memory attachment, or that it emits deltas when streaming is on. Those are
 shown on the real runtime by the opt-in live Copilot suite —
 `AgentKitAgentsCopilotLive_Agent_Streams_TextDeltas`,
+`AgentKitAgentsCopilotLive_Agent_Streams_ProgressEvents`,
+`AgentKitAgentsCopilotLive_Agent_CanceledRun_AbortsTheTurn`,
 `AgentKitAgentsCopilotLive_Agent_SerializedSession_ResumesOnANewAgent` and
 `AgentKitAgentsCopilotLive_Agent_ImageAttachment_ReachesTheModel` — which is supplementary evidence
-outside the trace matrix, described in *AgentKitAgentsCopilot System Verification Design*. The
+outside the trace matrix, described in *AgentKitAgentsCopilot System Verification Design*. That the
+runtime reports the session idle after an abort, and that an abort lets the next message start promptly, is
+likewise shown only there. The
 agent's intentional gaps — no typed resume-by-identifier method, no pass-through of runtime events
 other than those mapped, no mapping of a URI or hosted-file content, and run options ignored — are
 design decisions recorded in *CopilotAgent Design*, not untested behavior.
@@ -63,8 +68,12 @@ both within the `DemaConsulting.AgentKit.Agents.Copilot.Tests` project.
 A unit test run passes when every scenario below passes without error or exception beyond those
 explicitly asserted. Any conversation whose first run does not create one confined session and record
 its identity, any later run that creates instead of resuming or resumes under a different
-confinement, any run that leaves its session unreleased on success, failure or cancellation, any text
-streamed twice or not at all, any tool call or result streamed without the runtime's call identifier,
+confinement, any run that leaves its session unreleased on success, failure or cancellation, any canceled run
+that releases its session while the runtime's turn has not ended without first asking for the abort, any turn that
+ended on its own that is aborted, any abort failure or timeout that is thrown instead of logged, any text
+streamed twice or not at all, any reasoning delta streamed as text, any progress event dropped, merged or
+forwarded for a sub-agent, any non-streaming response whose text or messages change with progress events, any tool
+call or result streamed without the runtime's call identifier,
 any sub-agent event streamed, any usage figure not carried, any root session error that does not fail
 the run, any non-streaming response that differs from the stream, any inline data not sent as an
 attachment, any serialized form that loses the identity or the state bag, any concurrent runs that
@@ -107,7 +116,38 @@ the failure reaches the caller unchanged, the channel was released once, and the
 a failed run does not orphan the conversation. The fourth holds a turn open until the caller cancels it and asserts the
 cancellation reaches the caller and the channel was released once. That a release does not delete the session is
 asserted on the channel itself, in *CopilotTurnChannel Unit Verification Design*; the scripted channel used here has no
-delete step, and no test could detect a deletion through it.
+delete step, and no test could detect a deletion through it. The fifth is
+`CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession`, described in the next scenario.
+
+#### AgentKitAgentsCopilot-CopilotAgent-AbortsACanceledTurn: A Canceled Run Stops the Runtime's Turn
+
+**Tests**:
+
+- `CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession`
+- `CopilotAgent_RunStreaming_AbandonedEnumeration_AbortsTheTurn`
+- `CopilotAgent_Run_Completed_DoesNotAbort`
+- `CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding`
+- `CopilotAgent_Run_AbortFails_StillReleasesAndSurfacesTheCancellation`
+- `CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases`
+
+The scripted channel counts the aborts it receives, records whether it was still unreleased when one
+arrived, and by default answers an abort with a root `session.idle` flagged as aborted, as the runtime
+does; a scripted turn can instead make the abort throw or return without any idle.
+
+The first holds a turn open, cancels the run, and asserts the cancellation reaches the caller, exactly one
+abort was made, the channel was still held when it was made, and it was released once after it (the channel's
+operations read `send`, `abort`). The second reads one update of a streamed run and disposes the enumeration,
+and asserts the same abort and release: an abandoned reader stops the turn it no longer reads. The third
+asserts the negative: a turn that completed is never aborted, and neither is a run canceled after the runtime had
+already reported the session idle. The fourth cancels a run whose only idle event is a sub-agent's and asserts
+the abort is still made, because only the root agent's idle ends the turn.
+
+The fifth scripts an abort that throws, under the default ten-second bound, and asserts the cancellation still
+surfaces, the channel is still released once, one warning naming the failed abort is logged with the exception,
+and the test does not wait out the bound. The sixth scripts an abort the runtime accepts but never follows with an
+idle, under a fifty-millisecond bound, and asserts the run still ends with the cancellation, the channel is
+released once and one warning says the turn did not go idle. That the ten-second bound is the production default
+is a constant the design records; the tests shorten it through the same constructor parameter.
 
 #### AgentKitAgentsCopilot-CopilotAgent-StreamsUpdates: What the Root Agent Produces, as It Arrives
 
@@ -133,6 +173,28 @@ The fifth replays a sub-agent's call, result, delta, message and session error a
 all is streamed and the run does not fail: none of it was part of this conversation, and a sub-agent's
 error is the sub-agent's to report. The sixth asserts the runtime's per-request usage is streamed as
 usage content carrying the input, output, total and cached-input counts and the cache-write count.
+
+#### AgentKitAgentsCopilot-CopilotAgent-StreamsProgressEvents: Reasoning and Progress, Raw and Not Coalesced
+
+**Tests**:
+
+- `CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent`
+- `CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced`
+- `CopilotAgent_RunStreaming_NestedProgressEvents_AreNotForwarded`
+- `CopilotAgent_Run_ProgressEvents_LeaveTheResponseTextUnchanged`
+- `CopilotAgent_RunStreaming_NoToolsAgent_ForwardsProgressEventsAndRuns`
+
+The first replays two reasoning deltas and an empty one and asserts two reasoning updates carrying the
+fragments, and no text. The second replays two argument deltas of one tool call, a response-size tick, an intent
+change and a tool progress report, and asserts five updates, one per event and in order, each carrying exactly
+one bare `AIContent` whose raw representation is that event: nothing merged, nothing dropped, the repeated deltas
+of one call still two. The third replays the same kinds, and a reasoning delta, attributed to a sub-agent, and
+asserts nothing is forwarded.
+
+The fourth runs the same answer without streaming, once plain and once with every progress kind interleaved
+between its deltas, and asserts the response text and the sequence of message roles and texts are identical: the
+forwarded raw items add content, never text or messages. The fifth builds the agent with no tools and asserts the
+progress events are forwarded, the answer is delivered, and the channel is released: no tool state is involved.
 
 #### AgentKitAgentsCopilot-CopilotAgent-ReturnsTheStreamAsOneResponse: The Same Content, Gathered
 

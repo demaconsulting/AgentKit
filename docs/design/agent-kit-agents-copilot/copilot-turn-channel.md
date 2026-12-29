@@ -65,7 +65,9 @@ proof that no server runs. On the runtime AgentKit owns the user, workspace and 
 nothing to begin with; *Runtime Ownership* in *AgentKitAgentsCopilot System Design* states the
 guarantee per source.
 
-**What it deliberately does not do.** It exposes no event subscription and no configuration. A
+**What it deliberately does not do.** It exposes no event subscription and no configuration, and it
+does not wait for an aborted turn to go idle: that is observed through the event handler the agent
+already owns. A
 session's event handler and every other setting are reached through the session options at creation
 or resumption, where they are decided once and can be asserted on — including the agent's streaming,
 which arrives through the handler like every other event. A wider seam would be a second
@@ -84,14 +86,15 @@ has no use for it.
 
 ### Data Model
 
-**`ICopilotTurnChannel`** (interface) — One live Copilot session reduced to its identity, a turn and
-a release. Extends `IAsyncDisposable`, because releasing the session is one of the three.
+**`ICopilotTurnChannel`** (interface) — One live Copilot session reduced to its identity, a turn, the
+request to abort it, and a release. Extends `IAsyncDisposable`, because releasing the session is one of them.
 Implementations are not safe for concurrent use: one channel serves one conversation.
 
 - **`SessionId`** (`string`) — The runtime's identifier for the session the channel carries. The
   agent records it after opening a conversation's first session, so a later run — on the same agent
   instance or on a new one given the serialized session — can resume the same runtime session.
 - **`SendAndWaitAsync(MessageOptions, CancellationToken)`** — One turn; see below.
+- **`AbortAsync(CancellationToken)`** — Asks the runtime to stop the turn in flight; see below.
 
 There is deliberately no operation that sets the session's AI-credit limit after creation. The SDK's limit belongs to
 the session's accounting window, a later update cannot clear or restore it (the typed patch omits a null `Limits`,
@@ -304,6 +307,22 @@ through that handler and takes only the final answer from the return value.
 **Postconditions:** The final assistant message, or null when the session went idle without
 producing one.
 
+#### AbortAsync(CancellationToken cancellationToken)
+
+**Purpose:** Ask the runtime to stop the turn in flight.
+
+**Algorithm:** Forward to the SDK's abort of the message being processed, under the caller's token.
+
+Canceling the token of `SendAndWaitAsync` only stops the caller waiting: the SDK documents that its
+timeout does not abort in-flight agent work, and the runtime keeps generating and holds the session
+busy. The SDK documents the session as remaining valid after an abort, and reports an idle with its
+aborted flag set; that idle arrives through the event handler, not here, so this returns once the
+runtime has accepted the request and the agent observes the idle through its own handler. The seam
+stays thin: the bound and the idle wait are the agent's, not the channel's.
+
+**Postconditions:** The runtime has been asked to abort; the session is idle some time later. May
+throw, for example when the connection is lost; the agent logs and continues.
+
 #### DisposeAsync()
 
 **Purpose:** Release the session handle without releasing the client, and delete the session when the
@@ -349,6 +368,7 @@ recoverable disk state.
 | Condition | Handling |
 | --- | --- |
 | Turn canceled by the caller | `OperationCanceledException` propagates |
+| Abort refused or failing in transit | `AbortAsync` propagates it; the agent logs it and carries on |
 | Runtime failure during a turn | Propagates to the provider session, summarizer or agent |
 | Starting the client fails while opening | Explained by `CopilotRuntime.StartClientAsync`; nothing opened |
 | Runtime disposed before an open or resume | `ObjectDisposedException` from `Client`; nothing started |

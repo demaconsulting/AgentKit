@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text.Json;
 using DemaConsulting.AgentKit.Core;
 using DemaConsulting.AgentKit.Tools.Visual.Diagram;
@@ -455,6 +456,102 @@ public sealed class CopilotLiveTests
             // Assert
             Assert.Contains("blue", answer.Text, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("yellow", answer.Text, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await DeleteAsync(session);
+        }
+    }
+
+    /// <summary>
+    ///     L10d: the runtime's progress events — tool-call argument deltas, response-size ticks, intent
+    ///     changes and tool progress — reach the host as raw updates, among the text and tool calls.
+    /// </summary>
+    [Fact]
+    public async Task AgentKitAgentsCopilotLive_Agent_Streams_ProgressEvents()
+    {
+        // Arrange
+        _live.RequireOptIn();
+        var agent = CreateAgent();
+        var session = (CopilotAgentSession)await agent.CreateSessionAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            // Act
+            var updates = new List<AgentResponseUpdate>();
+            await foreach (var update in agent.RunStreamingAsync(
+                "Read notes.txt with text_file_read and tell me the CODEWORD in one sentence.",
+                session,
+                cancellationToken: TestContext.Current.CancellationToken))
+            {
+                updates.Add(update);
+            }
+
+            // Assert: at least one progress event arrived raw, beside the tool call
+            var raw = updates.SelectMany(update => update.Contents).Select(content => content.RawRepresentation).ToList();
+            _live.Log($"L10d progress events: {raw.Count(item => item is AssistantToolCallDeltaEvent)} tool-call deltas, "
+                + $"{raw.Count(item => item is AssistantStreamingDeltaEvent)} streaming deltas, "
+                + $"{raw.Count(item => item is AssistantIntentEvent)} intents, "
+                + $"{raw.Count(item => item is ToolExecutionProgressEvent)} tool progress, "
+                + $"{raw.Count(item => item is AssistantReasoningDeltaEvent)} reasoning deltas");
+            Assert.Contains(
+                raw,
+                item => item is AssistantToolCallDeltaEvent or AssistantStreamingDeltaEvent or AssistantIntentEvent or ToolExecutionProgressEvent);
+            Assert.Contains(updates.SelectMany(update => update.Contents), content => content is FunctionCallContent { Name: "text_file_read" });
+        }
+        finally
+        {
+            await DeleteAsync(session);
+        }
+    }
+
+    /// <summary>
+    ///     L10e: a canceled run aborts the runtime's turn, so the next message on the same
+    ///     conversation starts promptly instead of queuing behind the abandoned generation.
+    /// </summary>
+    [Fact]
+    public async Task AgentKitAgentsCopilotLive_Agent_CanceledRun_AbortsTheTurn()
+    {
+        // Arrange: a conversation the runtime has taken a turn on, so it can be resumed
+        _live.RequireOptIn();
+        var agent = CreateAgent();
+        var session = (CopilotAgentSession)await agent.CreateSessionAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            await agent.RunAsync("Reply with OK only.", session, cancellationToken: TestContext.Current.CancellationToken);
+
+            // Act: cancel a long generation once it has started, and time how long the run takes to end
+            using var cancellation = new CancellationTokenSource();
+            var stopwatch = new Stopwatch();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            {
+                await foreach (var _ in agent.RunStreamingAsync(
+                    "Write a very long essay of at least two thousand words about periwinkle flowers.",
+                    session,
+                    cancellationToken: cancellation.Token))
+                {
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        stopwatch.Start();
+                        await cancellation.CancelAsync();
+                    }
+                }
+            });
+            stopwatch.Stop();
+
+            var next = Stopwatch.StartNew();
+            var answer = await agent.RunAsync(
+                "Reply with the single word PONG, without calling any tool.",
+                session,
+                cancellationToken: TestContext.Current.CancellationToken);
+            next.Stop();
+            _live.Log($"L10e canceled run ended in {stopwatch.Elapsed.TotalSeconds:F1} s; the next message answered in {next.Elapsed.TotalSeconds:F1} s");
+
+            // Assert: the abort bound held, and the conversation answered the next message promptly
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15));
+            Assert.Contains("PONG", answer.Text, StringComparison.OrdinalIgnoreCase);
+            Assert.True(next.Elapsed < TimeSpan.FromSeconds(30));
         }
         finally
         {

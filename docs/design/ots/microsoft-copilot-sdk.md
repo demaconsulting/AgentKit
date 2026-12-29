@@ -56,12 +56,17 @@ runtime NuGet dependency of the AgentKitAgentsCopilot package only, deliberately
 - **The session lifecycle** — creating a session from options, resuming a recorded session by its
   identifier with fresh options, sending one message (`MessageOptions`, with its prompt and any
   in-memory `AttachmentBlob` attachments) and waiting for the session to become idle under a
-  caller-supplied deadline, releasing the session handle, and deleting the session. The deadline
+  caller-supplied deadline, aborting the message in flight (`AbortAsync`: the session then reports idle,
+  with an aborted flag on the idle event, and stays valid), releasing the session handle, and deleting
+  the session. The deadline
   matters as much as the operations: the SDK applies a sixty-second default when told none, so
-  AgentKit states an infinite one and lets the caller's cancellation token be the turn's only deadline
+  AgentKit states an infinite one and lets the caller's cancellation token be the turn's only deadline;
+  a cancelled token only stops the local wait, and the SDK documents that its timeout does not abort
+  in-flight agent work, so a canceled run asks for the abort and waits for the idle
 - **The session event stream** — the usage-information event carrying the occupancy, the limit and the
-  conversation's share; the tool-execution start and completion events; the assistant message, its
-  streamed deltas and the per-request assistant usage event; the session error event; and the events
+  conversation's share; the tool-execution start, progress and completion events; the assistant message, its
+  streamed deltas, its reasoning deltas, its tool-call argument deltas, its response-size ticks, its intent
+  events and the per-request assistant usage event; the session idle event; the session error event; and the events
   by which the runtime reports reshaping a conversation itself — a compaction starting, summarized or
   completed, a truncation, a cleared context window and a snapshot rewind. Each event's envelope
   carries an `AgentId`, absent for the root agent and naming a sub-agent otherwise, which is how

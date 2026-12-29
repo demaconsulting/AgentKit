@@ -1441,7 +1441,25 @@ await foreach (var update in agent.RunStreamingAsync("Summarize welcome.txt.", s
 
 A streamed run yields the answer's text as it is generated, a `FunctionCallContent` and a
 `FunctionResultContent` for every tool call, and a `UsageContent` reporting the turn's token usage.
+It also yields the model's reasoning as `TextReasoningContent`, and the progress of a long generation:
+each tool-call argument delta, response-size tick, intent change and tool progress report the runtime
+sends arrives as its own update carrying a bare `AIContent`, whose `RawRepresentation` is the
+runtime's event (`AssistantToolCallDeltaEvent`, `AssistantStreamingDeltaEvent`, `AssistantIntentEvent`
+or `ToolExecutionProgressEvent`, from `Microsoft.Copilot`) — read the tool's name and the argument
+fragment, the byte count, the intent or the message from it. Nothing is coalesced or throttled, so a
+host that shows progress decides how often to redraw. Only the root agent's events are forwarded.
+`RunAsync` gathers the same stream, so its response carries these raw items too — a large tool
+call can add thousands — while its text and messages are unchanged; filter them out by content type
+if you do not want them.
 An error the runtime reports for the session fails the run with an `InvalidOperationException`.
+
+**Cancellation stops the runtime's turn.** When a run is canceled — by its token, or by abandoning
+the enumeration — while the model is still working, the agent asks the runtime to abort the turn and
+waits for the session to go idle, for at most ten seconds, before releasing it, so the next message
+on the conversation starts at once instead of queuing behind the abandoned generation. Your
+cancellation still reaches you as before; if the runtime refuses the abort or does not finish in
+time, a warning is logged to the logger you gave `CopilotRuntimeOptions` and the run ends anyway.
+The wait is not configurable, and a tool handler that is already running cannot be interrupted.
 
 **Attachments**: an image or any other `DataContent` in the input is sent to the runtime as an
 in-memory attachment — nothing is written to disk, and no file permission is needed:

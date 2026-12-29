@@ -53,7 +53,8 @@ sections:
               Microsoft.Copilot.SDK shall provide a session lifecycle that creates a session from
               options, resumes a session by its identifier under new options, sends one message with
               optional in-memory attachments and waits for the session to become idle under a
-              caller-supplied deadline, releases a session handle while preserving its state, and
+              caller-supplied deadline, aborts the message in flight, after which the session goes
+              idle and stays usable, releases a session handle while preserving its state, and
               deletes a session.
             justification: |
               The Copilot provider session is one AgentKit session over one runtime session, created
@@ -61,24 +62,30 @@ sections:
               run, resumes it on every later run, and releases it without deleting it. The deadline
               matters as much as the operations: the SDK applies a sixty-second default when told none,
               so the package states an infinite one and governs a turn with the caller's cancellation
-              token. The lifecycle calls reach the runtime, so AgentKit reaches them through one
+              token — which only stops the local wait, so a canceled run asks the runtime to abort the
+              message and waits for the idle it reports. The lifecycle calls reach the runtime, so
+              AgentKit reaches them through one
               internal seam; the tests above that seam prove AgentKit uses the lifecycle correctly, and
               the opt-in live suite shows the runtime implements it — including a resumption on a new
-              agent instance after the session was released, and an in-memory image attachment
-              reaching the model.
+              agent instance after the session was released, an in-memory image attachment
+              reaching the model, and a canceled run's abort letting the next message start promptly.
             tags: [ots]
             tests:
               - AgentKitAgentsCopilot_Session_AnswersAndReportsTheRuntimesOccupancy
               - AgentKitAgentsCopilot_Session_RotatesOnTheRuntimesUsage_AndSeedsTheReplacement
               - AgentKitAgentsCopilot_Agent_SerializedSession_ResumesUnderTheSameConfinement
               - CopilotAgent_Run_DataContent_IsSentAsABlobAttachment
+              - CopilotAgent_Run_OnCancellation_AbortsTheTurnBeforeReleasingTheSession
+              - CopilotAgent_Run_AbortNeverGoesIdle_IsBoundedAndStillReleases
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-SessionEvents
             title: >-
               Microsoft.Copilot.SDK shall dispatch session events — token usage against a limit, tool
               executions and their outcomes, assistant messages and their streamed deltas, per-request
-              usage, session errors, and the runtime's own compaction, truncation, context clearing and
-              snapshot rewind — attributed to the agent that produced them, to a handler registered on
+              usage, session errors, the runtime's own compaction, truncation, context clearing and
+              snapshot rewind, and the progress of a long generation — reasoning deltas, tool-call
+              argument deltas, response-size ticks, intent changes and tool progress — and the
+              session going idle, attributed to the agent that produced them, to a handler registered on
               the session options before the session is created.
             justification: |
               A Copilot turn reveals what it did through events rather than through a return value, so
@@ -96,6 +103,9 @@ sections:
               - AgentKitAgentsCopilot_Session_RuntimeCompactionIsHeldClearOfRotationOnEverySessionItBuilds
               - CopilotAgent_RunStreaming_TextDeltas_AreStreamedAsTextContent
               - CopilotAgent_RunStreaming_AssistantUsage_IsStreamedAsUsageContent
+              - CopilotAgent_RunStreaming_ReasoningDeltas_AreStreamedAsReasoningContent
+              - CopilotAgent_RunStreaming_ProgressEvents_AreForwardedRawAndNotCoalesced
+              - CopilotAgent_Run_SubAgentIdle_DoesNotCountAsTheTurnEnding
               - CopilotSessionObserver_OnEvent_ContextClearedOrRewound_MarksHistoryRewritten
 
           - id: AgentKit-OTS-MicrosoftCopilotSDK-McpAndPluginControl

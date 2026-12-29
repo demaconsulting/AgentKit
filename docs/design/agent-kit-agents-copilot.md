@@ -546,7 +546,8 @@ runtime, and the model catalog.
   reasoning effort and context tier only when chosen.
 - **CopilotAgent (Unit)** — AgentKit's own `AIAgent` over confined Copilot sessions, and the public
   `CopilotAgentSession` that names one conversation: creates a runtime session on a conversation's first run and resumes
-  it on every later one, streams the runtime's events as agent updates, sends inline data as in-memory attachments,
+  it on every later one, streams the runtime's events as agent updates (including reasoning and the progress of a long
+  generation), sends inline data as in-memory attachments, aborts the runtime's turn when a run is canceled,
   releases a conversation's runtime session without deleting it after every run (deleting only the session of a run made
   without a conversation), serializes a conversation so it can outlive the process, and serializes runs on one
   conversation.
