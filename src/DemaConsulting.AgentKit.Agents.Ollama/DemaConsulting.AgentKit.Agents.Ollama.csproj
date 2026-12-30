@@ -116,26 +116,26 @@
   <!-- Reviewed license conclusions of the shipped third-party packages. The System.* packages that come with the
        .NET 10 and later framework are not shipped, so none is concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
-    <SbomMarkConclude Include="OllamaSharp" Version="[5.0.0, 6.0.0)" Declared="LicenseRef-sbommark-OllamaSharp-8191d3f20998"
+    <SbomMarkConclude Include="OllamaSharp" Declared="LicenseRef-sbommark-OllamaSharp-8191d3f20998"
                       License="MIT" Reason="nuspec license file; in-package LICENSE (MIT text, matches upstream) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.3.0, 0.4.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression, no dependencies, upstream LICENSE (MIT) reviewed 2026-12-29" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Caching.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Caching.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Primitives" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Primitives" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
   </ItemGroup>
 
   <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
-    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 12.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Numerics.Tensors" Declared="MIT"
                       License="MIT AND BSD-3-Clause" Reason="nuspec MIT; aocl-libm-ose BSD-3-Clause code; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 
