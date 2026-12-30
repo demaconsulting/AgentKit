@@ -84,6 +84,18 @@ find or read.
 
 **Requirement coverage**: `AgentKit-OTS-PrintMark`.
 
+#### PrintMark_PermissionsModelPdf
+
+**Scenario**: FileAssert asserts the permissions model PDF file exists, carries the expected metadata, contains at
+least three pages, includes expected document content, contains the caption that PrintMark writes beneath each of the
+two figures of the document (a marker that the figure is in the document), and contains no placeholder for a picture
+that PrintMark could not find or read. FileAssert reads only the text of a PDF document, so it cannot read the text
+inside a drawn diagram, and a caption together with the absence of a placeholder is the evidence it has.
+
+**Expected**: FileAssert exits 0 for the permissions model PDF document.
+
+**Requirement coverage**: `AgentKit-OTS-PrintMark`.
+
 #### PrintMark_RequirementsPdf
 
 **Scenario**: FileAssert asserts the requirements PDF file exists, carries the expected metadata, contains at least
@@ -108,4 +120,4 @@ pass 1 and its result is available to the final ReqStream enforcement.
 
 - **`AgentKit-OTS-PrintMark`**: PrintMark_BuildNotesPdf, PrintMark_CodeQualityPdf, PrintMark_ReviewPlanPdf,
   PrintMark_ReviewReportPdf, PrintMark_DesignPdf, PrintMark_VerificationPdf, PrintMark_UserGuidePdf,
-  PrintMark_RequirementsPdf, PrintMark_TraceMatrixPdf
+  PrintMark_PermissionsModelPdf, PrintMark_RequirementsPdf, PrintMark_TraceMatrixPdf

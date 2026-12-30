@@ -749,5 +749,7 @@ Each software item has corresponding artifacts in parallel directory trees:
 ## References
 
 - AgentKit User Guide — the compiled User Guide document for this repository.
+- AgentKit Permissions Model — the compiled specification of path levels, access and sub-agent narrowing, with the
+  status of its implementation.
 - AgentKit Repository — the AgentKit source repository hosted on
   GitHub.

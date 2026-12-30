@@ -103,7 +103,9 @@ with a reason the model can act on. The policy is a path guardrail, not an OS sa
 three security levels (level 1 trusts the file system and follows links, level 2 follows a link only to another
 granted location, and level 3, the default, refuses links), while the write tools still decide lexically in this
 release, so a link inside a write grant is not yet a boundary. Read *Path Policy* and *Security Levels* in the
-[User Guide][link-releases] for the levels and the race caveats. To keep a long
+[User Guide][link-releases] for the levels and the race caveats; the *AgentKit Permissions Model*, published with each
+release, specifies the levels, access and sub-agent rules in full, including the write-side behavior that is still to
+come, and its status section says what is implemented. To keep a long
 conversation alive past the model's context window, run the agent on a `CompactingAgentSession`, as the User Guide
 describes.
 
@@ -188,7 +190,8 @@ Three runnable [samples][link-samples] show AgentKit end to end:
 
 ## Documentation
 
-Each release publishes build notes, the User Guide, requirements, a trace matrix, the software and verification design
+Each release publishes build notes, the User Guide, the Permissions Model, requirements, a trace matrix, the software
+and verification design
 documents, the code review plan and report, and a code quality report. Each NuGet package also ships its API reference
 in its `api/` folder: an index, then a page per namespace, type, and member, with every example compiled against the
 real API by the build.

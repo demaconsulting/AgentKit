@@ -1,0 +1,13 @@
+---
+title: AgentKit Permissions Model
+subtitle: How AgentKit composes path policy on FileScope
+author: DEMA Consulting
+description: Permissions model specification for AgentKit path confinement
+lang: en-US
+keywords:
+  - AgentKit
+  - .NET
+  - Permissions
+  - Path Policy
+  - Security
+---

@@ -34,6 +34,7 @@ throughout the repository.
 │   ├── code_review_plan/
 │   ├── code_review_report/
 │   ├── design/
+│   ├── permissions_model/
 │   ├── requirements_doc/
 │   ├── requirements_report/
 │   ├── reqstream/
