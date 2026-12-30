@@ -108,42 +108,42 @@
        third-party code) are concluded in the 2026-12-17 group below. The System.* packages that come with the
        .NET 10 and later framework are not shipped, so none is concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
-    <SbomMarkConclude Include="Google.Protobuf" Version="[3.0.0, 4.0.0)" Declared="BSD-3-Clause"
+    <SbomMarkConclude Include="Google.Protobuf" Declared="BSD-3-Clause"
                       License="BSD-3-Clause" Reason="nuspec BSD-3-Clause expression; upstream LICENSE at the nuspec commit (BSD-3) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Agents.AI" Version="[1.0.0, 2.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Agents.AI" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE at tag dotnet-1.28.0 (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Agents.AI.Abstractions" Version="[1.0.0, 2.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Agents.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE at tag dotnet-1.28.0 (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.3.0, 0.4.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression, no dependencies, upstream LICENSE (MIT) reviewed 2026-12-29" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI.Evaluation" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI.Evaluation" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Compliance.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Compliance.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.VectorData.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.VectorData.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Caching.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Caching.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.FileSystemGlobbing" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.FileSystemGlobbing" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-13" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.ObjectPool" Version="[8.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.ObjectPool" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.txt (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Primitives" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Primitives" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
   </ItemGroup>
 
   <ItemGroup Label="Reviewed license conclusions (decided 2026-12-17)">
-    <SbomMarkConclude Include="Microsoft.ML.Tokenizers" Version="[2.0.0, 2.1.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.ML.Tokenizers" Declared="MIT"
                       License="MIT AND Apache-2.0 AND BSD-2-Clause" Reason="nuspec MIT; ported Apache-2.0 and BSD-2 code; decided 2026-12-17 under owner AND policy" />
-    <SbomMarkConclude Include="System.Numerics.Tensors" Version="[10.0.0, 12.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="System.Numerics.Tensors" Declared="MIT"
                       License="MIT AND BSD-3-Clause" Reason="nuspec MIT; aocl-libm-ose BSD-3-Clause code; decided 2026-12-17 under owner AND policy" />
   </ItemGroup>
 

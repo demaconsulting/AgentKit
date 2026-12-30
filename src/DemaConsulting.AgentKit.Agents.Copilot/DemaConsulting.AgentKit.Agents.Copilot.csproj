@@ -137,17 +137,17 @@
   <!-- Reviewed license conclusions of the shipped third-party packages. The System.* packages that come with the
        .NET 10 and later framework are not shipped, so none is concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
-    <SbomMarkConclude Include="Microsoft.Agents.AI.Abstractions" Version="[1.0.0, 2.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Agents.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE at tag dotnet-1.28.0 (MIT text) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Copilot.SDK" Version="[2.0.0, 3.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Copilot.SDK" Declared="MIT"
                       License="MIT" Reason="nuspec MIT; LICENSE of public github/copilot-sdk v2.0.16 (MIT) re-checked 2026-12-27" />
-    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.3.0, 0.4.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression, no dependencies, upstream LICENSE (MIT) reviewed 2026-12-29" />
-    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.DependencyInjection.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
-    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.Logging.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression; upstream LICENSE.TXT (MIT); notices are repo-wide, N/A reviewed 2026-12-16" />
   </ItemGroup>
 

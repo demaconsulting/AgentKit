@@ -106,9 +106,9 @@
        System.IO.Pipelines, System.Text.Encodings.Web) come with the .NET 10 and later framework, so none is shipped
        or concluded here. -->
   <ItemGroup Label="Reviewed license conclusions (agent-reviewed libraries 2026-12-16 and license register 2026-12-13)">
-    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Version="[10.0.0, 11.0.0)" Declared="MIT"
+    <SbomMarkConclude Include="Microsoft.Extensions.AI.Abstractions" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression and upstream LICENSE at the nuspec commit (MIT) reviewed 2026-12-16" />
-    <SbomMarkConclude Include="DemaConsulting.FileScope" Version="[0.3.0, 0.4.0)" Declared="MIT"
+    <SbomMarkConclude Include="DemaConsulting.FileScope" Declared="MIT"
                       License="MIT" Reason="nuspec MIT expression, no dependencies, upstream LICENSE (MIT) reviewed 2026-12-29" />
   </ItemGroup>
 
