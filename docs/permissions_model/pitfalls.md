@@ -27,8 +27,9 @@ These are the mistakes the model invites. Each entry gives the symptom you see, 
 6. **Grants nested through a link.** *Symptom:* a read-only grant inside a read-write one behaves unexpectedly. *Cause:*
    a scope trusts a root and the folders above it when it is created, and content under an outer grant could redirect an
    inner root. *Remedy:* grant real folders that do not nest through links.
-7. **Hard-linked files are refused.** *Symptom:* a file that works for the user is refused to the model. *Cause:* it has
-   more than one name (`PERM-LINK-3`). *Remedy:* set `AllowHardLinks` if the host uses hard-linked trees knowingly.
+7. **Hard-linked files are refused at levels 2 and 3.** *Symptom:* a file that works for the user is refused to the
+   model. *Cause:* it has more than one name (`PERM-LINK-3`); level 1 allows such a file. *Remedy:* set
+   `AllowHardLinks` if the host uses hard-linked trees knowingly.
 8. **A network share or FAT volume is refused.** *Symptom:* every call under a mapped drive fails, with a message that
    names the granted root and the reason (from step B; step A names the path as written and gives all three reasons,
    `GAP-12`). *Cause:* `PERM-ENV-1`. *Remedy:* move the workspace to a local file system, or

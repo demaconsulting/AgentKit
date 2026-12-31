@@ -64,8 +64,9 @@ granted, and the refusal says so. Read-modify-write tools read through this same
 Used by `file_list` and by the walk of `text_file_search`.
 
 - **PERM-TOOL-LIST** A listing never enters a link, at any level. A link to a file is listed only when the level follows
-  it and every ancestor of a sub-agent confirms the file it leads to. A hard-linked file is listed as a file and refused
-  when it is read, because opening each entry to count its names would cost far more than the listing.
+  it and every ancestor of a sub-agent confirms the file it leads to. A hard-linked file is listed as a file at every
+  level. At levels 2 and 3 it is refused when it is read, unless `AllowHardLinks`, and at level 1 it is readable,
+  because opening each entry to count its names would cost far more than the listing.
 
 A name that a deny pattern withholds is not offered to the model as a file it can read. A listing is a snapshot: each
 file is decided again when it is opened.
@@ -132,8 +133,8 @@ Used by `file_move` and `file_move_directory`. A move is a **name** operation, a
   Levels 1 and 2 move a link as a name. A destination is replaced only when the caller asked for overwrite, and a file
   replaces a file as a name, so a link at the destination is replaced and never followed. A folder never replaces
   anything. A move is refused across file systems (nothing is copied), for a root or a folder holding a root, into or
-  out of a read-only root, onto itself, for a folder into its own subtree, and for a hard-linked name unless
-  `AllowHardLinks` at levels 2 and 3.
+  out of a read-only root, onto itself, and for a folder into its own subtree. At levels 2 and 3 a move is also refused
+  for a hard-linked name, unless `AllowHardLinks`; at level 1 a hard-linked name is moved like any other file.
 
 Because a move changes names and never puts content at a link's target, it cannot become a write-through. A deny pattern
 is checked on both ends: a move of a withheld entry, or into a withheld area, is refused.

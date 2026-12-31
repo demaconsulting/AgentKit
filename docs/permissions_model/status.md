@@ -29,7 +29,7 @@ minimum release is the one in the package reference of `DemaConsulting.AgentKit.
 | --- | --- |
 | Write scope | A writable scope per call over the read-write folder grants; writes decided by it (`PERM-SCOPE-1`) |
 | Writes at a link | Block refuses, Within writes through to a writable target, Follow replaces the name |
-| Hard links | A hard-linked target is refused unless `AllowHardLinks`, then copy-on-write (`PERM-LINK-3`) |
+| Hard links | Levels 2 and 3 refuse a hard-linked target unless `AllowHardLinks`: copy-on-write (`PERM-LINK-3`) |
 | Moves | A move is a name operation, through FileScope (`PERM-TOOL-MOVE`, `PERM-LINK-4`) |
 | Create folder | `file_create_directory` through FileScope's folder creation (`PERM-TOOL-MKDIR`) |
 | Removed code | The link pre-flights and hand-written temporary-file and move code of the write tools (`PERM-LINK-8`) |

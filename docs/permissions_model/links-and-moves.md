@@ -108,7 +108,7 @@ volume (`GAP-14`).
 | --- | --- |
 | A link was refused | The link, as written. Level 3 refuses links; use level 2 and grant the target, or level 1. |
 | Outside the roots | The path, or a link on it, leads outside every permitted location. |
-| A hard link was refused | The file has more than one name; set `AllowHardLinks`, or choose level 1. |
+| A hard link was refused | Levels 2 and 3: the file has several names; set `AllowHardLinks`, or choose level 1. |
 | Network or reduced refused | The granted root, the reason, and `AcceptReducedGuarantees` (step B, `GAP-12`). |
 | Denied by a pattern | The name is withheld by a pattern; choose another file, or ask to narrow it. |
 | Exists | Something is already at the name; choose a new name, or ask for overwrite where it exists. |
