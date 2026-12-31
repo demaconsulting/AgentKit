@@ -13,6 +13,9 @@ needs-review:
   - "docs/design/**/*.md"         # Design documentation files
   - "docs/verification/**/*.md"  # Verification documentation files
   - "docs/user_guide/**/*.md"    # User guide documentation
+  - "docs/permissions_model/**/*.md"   # Permissions model specification
+  - "docs/permissions_model/**/*.svg"  # Permissions model diagram sources (reviewed like code)
+  - "docs/permissions_model/**/*.mmd"  # Permissions model diagram sources (reviewed like code)
   - "docs/sysml2/**/*.sysml"     # SysML2 architecture model
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
@@ -76,6 +79,25 @@ reviews:
       - "docs/verification/agent-kit.md"                            # product capability verification
       - "docs/design/introduction.md"                               # design introduction
       - "docs/sysml2/**/*.sysml"                                    # SysML2 model (authoritative structure)
+
+  # PermissionsModel Review (only one per repository)
+  # The permissions model is a specification, not a software item: it belongs to no system, so no
+  # {SystemName}-Design or -Architecture set can own it. It is judged against the step A design chapters
+  # it must agree with. Context is not fingerprinted.
+  - id: PermissionsModel
+    title: Review that the Permissions Model Specifies Path Confinement Completely and Consistently
+    context:
+      - "docs/design/agent-kit-core/path-policy.md"                 # path policy design
+      - "docs/design/agent-kit-core/path-access.md"                 # per-call access design
+      - "docs/design/agent-kit-core/path-security.md"               # security level design
+      - "docs/design/agent-kit-core/path-rule.md"                   # grant design
+      - "docs/design/agent-kit-tools/agent/agent-pack.md"           # sub-agent composition design
+      - "docs/design/agent-kit-tools/agent/agent-profile.md"        # profile design
+      - "docs/design/ots/filescope.md"                              # FileScope design
+    paths:
+      - "docs/permissions_model/**/*.md"                            # the specification
+      - "docs/permissions_model/**/*.svg"                           # diagram sources
+      - "docs/permissions_model/**/*.mmd"                           # diagram sources
 
   # AgentKitCore-Architecture Review (one per system)
   - id: AgentKitCore-Architecture

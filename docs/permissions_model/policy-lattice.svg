@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" width="1000" height="640">
+  <defs>
+    <style>
+      .head { font: bold 20px sans-serif; fill: #14202c; }
+      .mode { font: 14px monospace; fill: #475569; }
+      .ctitle { font: bold 18px sans-serif; fill: #14202c; }
+      .body { font: 16px sans-serif; fill: #14202c; }
+      .label { font: italic 15px sans-serif; fill: #9a3412; }
+      .note { font: italic 15px sans-serif; fill: #475569; }
+      .panelhead { font: bold 17px sans-serif; fill: #14202c; }
+      .arrow { fill: none; stroke: #c2410c; stroke-width: 3; marker-end: url(#tip); }
+      .card { stroke: #2f6db3; stroke-width: 2; }
+    </style>
+    <marker id="tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="640" fill="#ffffff"/>
+
+  <!-- Column headings: the three levels, strictness increasing to the right -->
+  <text class="head" x="160" y="40" text-anchor="middle">Level 1: trusted</text>
+  <text class="mode" x="160" y="62" text-anchor="middle">LinkMode.Follow</text>
+  <text class="head" x="500" y="40" text-anchor="middle">Level 2: within</text>
+  <text class="mode" x="500" y="62" text-anchor="middle">LinkMode.Within</text>
+  <text class="head" x="840" y="40" text-anchor="middle">Level 3: block (default)</text>
+  <text class="mode" x="840" y="62" text-anchor="middle">LinkMode.Block</text>
+
+  <!-- Row 1: the policy can write. Strictness rank 1 to 3 -->
+  <rect class="card" x="40" y="84" width="240" height="126" rx="12" fill="#f1f6fc"/>
+  <text class="ctitle" x="56" y="116">Level 1, read-write</text>
+  <text class="body" x="56" y="144">No roots; the host trusts</text>
+  <text class="body" x="56" y="166">the whole file system.</text>
+  <text class="body" x="56" y="188">Links are followed.</text>
+
+  <rect class="card" x="380" y="84" width="240" height="126" rx="12" fill="#dce9f7"/>
+  <text class="ctitle" x="396" y="116">Level 2, read-write</text>
+  <text class="body" x="396" y="144">Roots; reads and writes</text>
+  <text class="body" x="396" y="166">inside read-write grants.</text>
+  <text class="body" x="396" y="188">Links only into a root.</text>
+
+  <rect class="card" x="720" y="84" width="240" height="126" rx="12" fill="#c3d9f1"/>
+  <text class="ctitle" x="736" y="116">Level 3, read-write</text>
+  <text class="body" x="736" y="144">Roots; reads and writes</text>
+  <text class="body" x="736" y="166">inside read-write grants.</text>
+  <text class="body" x="736" y="188">Every link is refused.</text>
+
+  <!-- Row 2: the policy can only read -->
+  <rect class="card" x="40" y="284" width="240" height="126" rx="12" fill="#dce9f7"/>
+  <text class="ctitle" x="56" y="316">Level 1, read-only</text>
+  <text class="body" x="56" y="344">No roots; reads anywhere.</text>
+  <text class="body" x="56" y="366">Links are followed.</text>
+  <text class="body" x="56" y="388">Nothing is written.</text>
+
+  <rect class="card" x="380" y="284" width="240" height="126" rx="12" fill="#c3d9f1"/>
+  <text class="ctitle" x="396" y="316">Level 2, read-only</text>
+  <text class="body" x="396" y="344">Roots; reads only.</text>
+  <text class="body" x="396" y="366">Links only into a root.</text>
+  <text class="body" x="396" y="388">Nothing is written.</text>
+
+  <rect class="card" x="720" y="284" width="240" height="126" rx="12" fill="#a9c8ea"/>
+  <text class="ctitle" x="736" y="316">Level 3, read-only</text>
+  <text class="body" x="736" y="344">Roots; reads only.</text>
+  <text class="body" x="736" y="366">Every link is refused.</text>
+  <text class="body" x="736" y="388">Nothing is written.</text>
+
+  <!-- Arrows to the next stricter level (right) -->
+  <path class="arrow" d="M290,147 L370,147"/>
+  <path class="arrow" d="M630,147 L710,147"/>
+  <path class="arrow" d="M290,347 L370,347"/>
+  <path class="arrow" d="M630,347 L710,347"/>
+  <text class="label" x="330" y="136" text-anchor="middle">stricter</text>
+  <text class="label" x="670" y="136" text-anchor="middle">stricter</text>
+  <text class="label" x="330" y="336" text-anchor="middle">stricter</text>
+  <text class="label" x="670" y="336" text-anchor="middle">stricter</text>
+
+  <!-- Arrows to read-only (down) -->
+  <path class="arrow" d="M160,218 L160,276"/>
+  <path class="arrow" d="M500,218 L500,276"/>
+  <path class="arrow" d="M840,218 L840,276"/>
+  <text class="label" x="174" y="252">read-only</text>
+  <text class="label" x="514" y="252">read-only</text>
+  <text class="label" x="854" y="252">read-only</text>
+
+  <text class="note" x="840" y="436" text-anchor="middle">With no grants it reaches nothing.</text>
+
+  <!-- Panel: direction of travel and the two flags -->
+  <rect x="40" y="468" width="920" height="144" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="2"/>
+  <text class="panelhead" x="64" y="500">A sub-agent moves right or down only</text>
+  <text class="body" x="64" y="530">It may take a stricter level, or read-only,</text>
+  <text class="body" x="64" y="552">and it can never move back to a looser one.</text>
+  <text class="body" x="64" y="574">Its parent is always asked as well.</text>
+  <line x1="500" y1="486" x2="500" y2="594" stroke="#fdba74" stroke-width="2"/>
+  <text class="panelhead" x="524" y="500">Two flags, each with its own order</text>
+  <text class="body" x="524" y="530">AllowHardLinks and AcceptReducedGuarantees</text>
+  <text class="body" x="524" y="552">apply at levels 2 and 3. A sub-agent may turn</text>
+  <text class="body" x="524" y="574">one on only where its parent has it on.</text>
+</svg>

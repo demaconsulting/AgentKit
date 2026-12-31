@@ -119,6 +119,8 @@ words:
   - Landlock
   - inodes
   - TOCTOU
+  # Cymulate is the security company that reported the MCP Filesystem server advisories (prior-art.md)
+  - Cymulate
   - canvasnet
   - helpcards
   - filescope

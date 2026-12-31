@@ -388,6 +388,9 @@ levels in the next release. The one exception is the **source** of `file_copy`, 
 other file, so a link the level refuses is refused; its destination stays lexical, except that a
 destination which is itself a link is refused.
 
+The *AgentKit Permissions Model*, published with each release, specifies these levels, access, and how a sub-agent is
+narrowed, including the write-side behavior that is still to come; its status section says what is implemented.
+
 ## Tool Limits
 
 `ToolLimits` carries the ceilings a tool observes: the bytes it may read, the characters its

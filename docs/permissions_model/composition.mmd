@@ -1,0 +1,35 @@
+---
+config:
+  themeVariables:
+    fontSize: 20px
+  flowchart:
+    wrappingWidth: 340
+    nodeSpacing: 60
+    rankSpacing: 36
+    padding: 12
+---
+flowchart TB
+  start(["A sub-agent names a path"])
+  own["1. Child policy: grants, access and deny patterns, on the path as written"]
+  open["2. Child scope: opens the entry at the child's level, inside the child's roots"]
+  parent["3. Each ancestor, nearest first: its own scope looks at the same entry and must allow it"]
+  deny["4. Deny patterns of every level, on the real path of the entry"]
+  allowed(["Allowed: the content is read from the handle the child opened"])
+  refused(["Refused, in the words of the level that refused, with how to resolve it"])
+
+  start --> own --> open --> parent --> deny
+  deny -->|"all four agreed"| allowed
+  own -.->|"refused"| refused
+  open -.->|"refused"| refused
+  parent -.->|"refused"| refused
+  deny -.->|"refused"| refused
+
+  classDef step fill:#eef4fb,stroke:#2f6db3,color:#14202c,stroke-width:2px
+  classDef good fill:#ecfdf5,stroke:#15803d,color:#14202c,stroke-width:2px
+  classDef bad fill:#fff7ed,stroke:#c2410c,color:#14202c,stroke-width:2px
+  classDef plain fill:#f8fafc,stroke:#475569,color:#14202c,stroke-width:2px
+  class own,open,parent,deny step
+  class allowed good
+  class refused bad
+  class start plain
+  linkStyle 5,6,7,8 stroke:#c2410c,stroke-width:2px
